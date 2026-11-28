@@ -8,6 +8,8 @@ a point, several points or one of these selections.
     lp.Arc(0.3, range(0, 91, 2))        the same for several angles: an "angle" dimension [°]
     lp.Line((0, 0.05), (0, 0.5), n=100) points along a segment: an "s" dimension (distance [m])
     lp.On("coil1"), lp.On("cone", reduce="mean")   a named boundary or region (loudpy.results.places)
+    lp.Plane(origin, u, v, n=(60, 60))  a grid on a plane: a cut through a 3D scene, a rectangle in 2D (two
+                                        dimensions; NaN outside the mesh)
 
 3D: Polar / Arc take center=(x, y, z), the axis (direction of 0°) and the plane of the angles:
     lp.Arc(1.0, range(-180, 181, 5), center=(0.1, 0.3, 0.03), axis="z", toward="x")
@@ -54,8 +56,10 @@ class Point(Selection):
 
 
 class Points(Selection):
-    """Several points; labels name them along the "point" dimension (default: their coordinates)."""
+    """Several points; labels name them along the "point" dimension (default: their coordinates). outside: a point
+    in no cell of the mesh takes the nearest node's value ("nearest") or NaN ("nan")."""
     dim = "point"
+    outside = "nearest"
 
     def __init__(self, points, labels=None):
         self.xyz = np.atleast_2d(np.asarray(points, float))
@@ -149,6 +153,102 @@ class Line(Selection):
 
     def __repr__(self):
         return f"Line({tuple(self.start)} → {tuple(self.end)}, n={self.n})"
+
+
+class Plane(Selection):
+    """
+    A grid of points on a plane — a cut through a 3D scene, a rectangle of the r–z section in 2D: `origin` (a corner)
+    plus i/(nu−1)·u + j/(nv−1)·v. Two dimensions, named after the axes u and v run along ("r", "z" / "x", "y", "z";
+    "u", "v" when oblique), their values the distances [m] from the origin. Points outside the mesh give NaN (a
+    pressure map stops at the structure), not the nearest node's value.
+
+        lp.Plane((0, 0), (0.2, 0), (0, 0.3), n=(40, 60))                 2D: r 0…0.2 m, z 0…0.3 m
+        lp.Plane((0.1, -0.2, -0.3), (0, 0.6, 0), (0, 0, 0.8))            3D: the plane x = 0.1
+        lp.Plane.through(center, normal="x", size=(0.6, 0.8), n=60)      3D: centred on a point, across an axis
+    """
+    outside = "nan"
+
+    def __init__(self, origin, u, v, n=(60, 60)):
+        self.origin, self.u, self.v = (np.asarray(x, float) for x in (origin, u, v))
+        nu, nv = (int(n), int(n)) if np.ndim(n) == 0 else (int(n[0]), int(n[1]))
+        if nu < 2 or nv < 2:
+            raise ValueError("lp.Plane: n is at least 2 points along each side")
+        self.n = (nu, nv)
+        self.names = (_axis_name(self.u, "u"), _axis_name(self.v, "v"))
+        if self.names[0] == self.names[1]:
+            self.names = ("u", "v")
+        self.dims = self.names
+
+    @classmethod
+    def through(cls, center, normal="x", size=(1.0, 1.0), n=60):
+        """A plane centred on `center`, across `normal` (an axis name or a vector): its two sides along the
+        other axes (the lowest-numbered first), size (along u, along v) [m]."""
+        c = np.asarray(center, float)
+        nrm = np.asarray(_AXES.get(normal, normal), float)
+        nrm = nrm / np.linalg.norm(nrm)
+        others = [np.asarray(_AXES[a]) for a in "xyz" if abs(np.dot(_AXES[a], nrm)) < 0.9]
+        e1 = others[0] - np.dot(others[0], nrm) * nrm
+        e1 /= np.linalg.norm(e1)
+        e2 = np.cross(nrm, e1)
+        if np.dot(e2, others[-1]) < 0:
+            e2 = -e2
+        w, h = (float(size), float(size)) if np.ndim(size) == 0 else (float(size[0]), float(size[1]))
+        return cls(c - 0.5 * w * e1 - 0.5 * h * e2, w * e1, h * e2, n)
+
+    def points(self, d):
+        nu, nv = self.n
+        a, b = np.linspace(0.0, 1.0, nu), np.linspace(0.0, 1.0, nv)
+        o, u, v = self.origin[:d], self.u[:d], self.v[:d]
+        if len(o) < d:
+            o, u, v = (np.r_[x, np.zeros(d - len(x))] for x in (o, u, v))
+        return (o[None, None, :] + a[:, None, None] * u[None, None, :] + b[None, :, None] * v[None, None, :]
+                ).reshape(-1, d)
+
+    @property
+    def grid(self) -> dict:
+        """The two dimensions and their values (distances from the origin along u and v [m])."""
+        return {self.names[0]: np.linspace(0.0, float(np.linalg.norm(self.u)), self.n[0]) + self._start(self.u),
+                self.names[1]: np.linspace(0.0, float(np.linalg.norm(self.v)), self.n[1]) + self._start(self.v)}
+
+    def _start(self, e) -> float:
+        """Along an axis: the origin's coordinate there (so "z" reads as z); along an oblique side: 0."""
+        name = _axis_name(e, "")
+        if not name:
+            return 0.0
+        k = {"r": 0, "x": 0, "y": 1, "z": len(self.origin) - 1}[name]
+        return float(self.origin[k]) if np.dot(e, np.eye(len(e))[k]) > 0 else 0.0
+
+    @property
+    def coord(self):
+        return None
+
+    def describe(self):
+        return f"plane {self.names[0]}–{self.names[1]} ({self.n[0]} × {self.n[1]} points)"
+
+    def __repr__(self):
+        return f"Plane(origin={tuple(self.origin)}, u={tuple(self.u)}, v={tuple(self.v)}, n={self.n})"
+
+
+def _axis_name(e, default: str) -> str:
+    """The axis a vector runs along (2D: "r", "z"; 3D: "x", "y", "z"), or `default`."""
+    e = np.asarray(e, float)
+    k = np.flatnonzero(np.abs(e) > 1e-12 * max(np.abs(e).max(), 1e-300))
+    if len(k) != 1:
+        return default
+    return ("r", "z")[k[0]] if len(e) == 2 else "xyz"[k[0]]
+
+
+def shaped(values: np.ndarray, sel, coords: dict) -> np.ndarray:
+    """Values at a selection's points (n, n_points[, …]) as its dimensions: a plane's grid (n, nu, nv[, …]) with its
+    two coordinates added to `coords`; other selections as they are (their one dimension, or none)."""
+    grid = getattr(sel, "grid", None)
+    if grid is None:
+        if sel.dim is None:
+            return values[:, 0]
+        coords[sel.dim] = sel.coord
+        return values
+    coords.update(grid)
+    return values.reshape(values.shape[:1] + tuple(sel.n) + values.shape[2:])
 
 
 class On(Selection):

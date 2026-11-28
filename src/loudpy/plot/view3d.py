@@ -348,6 +348,7 @@ def field_view(f, show=None, cut=None, cmap=None, vmin=None, vmax=None, colorbar
     """
     from loudpy.errors import ResultsError
     from loudpy.plot.fields import scalar_values
+    component, phase = kwargs.pop("component", None), kwargs.pop("phase", None)
     v = View3D(size)
     if f.mesh.dim == 2:
         if np.ndim(f.values) != 2:
@@ -360,7 +361,7 @@ def field_view(f, show=None, cut=None, cmap=None, vmin=None, vmax=None, colorbar
         else:
             v.camera(*camera)
         return v
-    vals, q, cm, symmetric = scalar_values(f, show)
+    vals, q, cm, symmetric = scalar_values(f, show, component, phase)
     if symmetric and vmin is None and vmax is None:
         vmax = float(np.nanmax(np.abs(vals))) or 1.0
         vmin = -vmax

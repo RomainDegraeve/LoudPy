@@ -57,7 +57,7 @@ def _chain(edges) -> list[list[int]]:
     return pieces
 
 
-def _boundary_nodes(bd, mesh):
+def boundary_nodes(bd, mesh):
     """(tags in order, rows on `mesh`, s, weights 2πr ds, piece of each node) of a stored boundary {"node_tags",
     "edges"} on the mesh of a field; the edges whose nodes are not all on that mesh left out."""
     edges = np.asarray(bd["edges"])
@@ -137,7 +137,7 @@ def _place(res, block, on, mesh):
                 bd = {"edges": np.concatenate([np.asarray(bds[n]["edges"]) for n in hit])}
             else:
                 bd = bds[hit[0]]
-            tags, rows, s, w, piece = _boundary_nodes(bd, mesh)
+            tags, rows, s, w, piece = boundary_nodes(bd, mesh)
             return "boundary", on, tags, rows, s, w, piece
         names = [n for n in mesh.names(2) if n == on] or [n for n in mesh.names(2) if matches(on, n)]
         if not names:

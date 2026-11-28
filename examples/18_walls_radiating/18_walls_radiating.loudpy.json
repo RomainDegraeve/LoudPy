@@ -1,198 +1,330 @@
 {
- "format": "loudpy.document/1",
- "name": "18_walls_radiating",
- "scene": {
-  "type": "Scene",
-  "params": {
-   "cabinet": {
-    "type": "cabinets.Step",
+  "format": "loudpy.document/1",
+  "name": "18_walls_radiating",
+  "scene": {
+    "type": "Scene",
     "params": {
-     "path": "cabinet.step",
-     "openings": [
-      [
-       0.14,
-       0.053000000000000005,
-       0.023
-      ]
-     ]
-    }
-   }
-  },
-  "drivers": [
-   {
-    "driver": {
-     "type": "Driver.from_modes",
-     "params": {
-      "path": "../02_azimuthal_modes/Results/Files/eigen_fourier.h5",
-      "orders": [
-       0,
-       1,
-       2,
-       3
-      ],
-      "geometry": "../Geometries/Loudspeaker/HPNEW-Sketch.geo",
-      "rear": {
-       "type": "Profile",
-       "params": {
-        "on": {
-         "type": "BoundaryOf",
-         "params": {
-          "a": {
-           "type": "Group",
-           "params": {
-            "labels": [
-             "air_rear"
+      "cabinet": {
+        "type": "cabinets.Step",
+        "params": {
+          "path": "cabinet.step",
+          "openings": [
+            [
+              0.14,
+              0.053000000000000005,
+              0.023
             ]
-           }
-          }
-         }
-        },
-        "start": [
-         0.05435,
-         0.031
-        ],
-        "end": [
-         0.00633,
-         0.0052
-        ]
-       }
-      },
-      "f_max": 10000.0,
-      "front": {
-       "type": "Profile",
-       "params": {
-        "on": {
-         "type": "Interface",
-         "params": {
-          "a": {
-           "type": "Group",
-           "params": {
-            "labels": [
-             "cone",
-             "coil",
-             "surround",
-             "spider",
-             "former",
-             "glue",
-             "dustcap"
-            ]
-           }
-          },
-          "b": {
-           "type": "Group",
-           "params": {
-            "labels": [
-             "air_front"
-            ]
-           }
-          }
-         }
-        },
-        "start": [
-         0.05735,
-         0.032
-        ]
-       }
-      },
-      "coil": "interface_forced",
-      "name": "driver",
-      "motor": {
-       "type": "circuit.Semi",
-       "params": {
-        "Re": 8.0,
-        "Bl": 7.0,
-        "Le": 0.004,
-        "n": 0.8
-       }
+          ]
+        }
       }
-     }
     },
-    "place": {
-     "type": "Driver.place",
-     "params": {
-      "name": "main",
-      "at": [
-       0.125,
-       0.25,
-       0.0
-      ]
-     }
-    }
-   }
-  ],
-  "settings": [
-   {
-    "type": "Scene.merged",
-    "params": {}
-   },
-   {
-    "type": "Scene.walls",
-    "params": {
-     "thickness": null,
-     "panels": {
-      "4": {
-       "type": "cabinets.Panel",
-       "params": {
-        "material": "Plywood"
-       }
+    "drivers": [
+      {
+        "driver": {
+          "type": "Driver.from_modes",
+          "params": {
+            "path": "../02_azimuthal_modes/Results/Files/eigen_fourier.h5",
+            "orders": [
+              0,
+              1,
+              2,
+              3
+            ],
+            "geometry": "../Geometries/Loudspeaker/HPNEW-Sketch.geo",
+            "rear": {
+              "type": "Profile",
+              "params": {
+                "on": {
+                  "type": "BoundaryOf",
+                  "params": {
+                    "a": {
+                      "type": "Group",
+                      "params": {
+                        "labels": [
+                          "air_rear"
+                        ]
+                      }
+                    }
+                  }
+                },
+                "start": [
+                  0.05435,
+                  0.031
+                ],
+                "end": [
+                  0.00633,
+                  0.0052
+                ]
+              }
+            },
+            "f_max": 10000.0,
+            "front": {
+              "type": "Profile",
+              "params": {
+                "on": {
+                  "type": "Interface",
+                  "params": {
+                    "a": {
+                      "type": "Group",
+                      "params": {
+                        "labels": [
+                          "cone",
+                          "coil",
+                          "surround",
+                          "spider",
+                          "former",
+                          "glue",
+                          "dustcap"
+                        ]
+                      }
+                    },
+                    "b": {
+                      "type": "Group",
+                      "params": {
+                        "labels": [
+                          "air_front"
+                        ]
+                      }
+                    }
+                  }
+                },
+                "start": [
+                  0.05735,
+                  0.032
+                ]
+              }
+            },
+            "coil": "interface_forced",
+            "name": "driver",
+            "motor": {
+              "type": "circuit.Semi",
+              "params": {
+                "Re": 8.0,
+                "Bl": 7.0,
+                "Le": 0.004,
+                "n": 0.8
+              }
+            }
+          }
+        },
+        "place": {
+          "type": "Driver.place",
+          "params": {
+            "name": "main",
+            "at": [
+              0.125,
+              0.25,
+              0.0
+            ]
+          }
+        }
       }
-     }
-    }
-   }
-  ]
- },
- "circuits": {
-  "amp": {
-   "type": "Circuit",
-   "params": {
-    "parts": [
-     {
-      "type": "circuit.Source",
-      "params": {
-       "name": "amp",
-       "a": "in",
-       "U": 2.83
+    ],
+    "settings": [
+      {
+        "type": "Scene.merged",
+        "params": {}
+      },
+      {
+        "type": "Scene.walls",
+        "params": {
+          "thickness": null,
+          "panels": {
+            "4": {
+              "type": "cabinets.Panel",
+              "params": {
+                "material": "Plywood"
+              }
+            }
+          }
+        }
       }
-     },
-     {
-      "type": "circuit.Coil",
-      "params": {
-       "name": "coil",
-       "a": "in",
-       "b": "0",
-       "driver": "main"
-      }
-     }
     ]
-   }
-  }
- },
- "studies": [
-  {
-   "name": "walls_modes",
-   "type": "Modes",
-   "params": {
-    "physics": "walls",
-    "f_max": 2000.0
-   }
   },
-  {
-   "name": "elastic",
-   "type": "FrequencyResponse",
-   "params": {
-    "drive": {
-     "type": "Force",
-     "params": {
-      "amplitude": 1.0
-     }
-    },
-    "freqs": {
-     "from": 20.0,
-     "to": 1000.0,
-     "points": 150,
-     "spacing": "log"
+  "circuits": {
+    "amp": {
+      "type": "Circuit",
+      "params": {
+        "parts": [
+          {
+            "type": "circuit.Source",
+            "params": {
+              "name": "amp",
+              "a": "in",
+              "U": 2.83
+            }
+          },
+          {
+            "type": "circuit.Coil",
+            "params": {
+              "name": "coil",
+              "a": "in",
+              "b": "0",
+              "driver": "main"
+            }
+          }
+        ]
+      }
     }
-   }
-  }
- ]
+  },
+  "studies": [
+    {
+      "name": "walls_modes",
+      "type": "Modes",
+      "params": {
+        "physics": "walls",
+        "f_max": 2000.0
+      }
+    },
+    {
+      "name": "elastic",
+      "type": "FrequencyResponse",
+      "params": {
+        "drive": {
+          "type": "Force",
+          "params": {
+            "amplitude": 1.0
+          }
+        },
+        "freqs": {
+          "from": 20.0,
+          "to": 1000.0,
+          "points": 150,
+          "spacing": "log"
+        }
+      },
+      "plots": [
+        {
+          "name": "spl_on_axis",
+          "quantity": "spl",
+          "where": {
+            "kind": "point",
+            "point": [
+              0.1,
+              0.0,
+              0.5
+            ]
+          }
+        },
+        {
+          "name": "spl_map_cut",
+          "quantity": "spl",
+          "where": {
+            "kind": "plane",
+            "origin": [
+              0.1,
+              0.0,
+              -0.536898
+            ],
+            "u": [
+              0.0,
+              0.461899,
+              0.0
+            ],
+            "v": [
+              0.0,
+              0.0,
+              0.924027
+            ],
+            "n": [
+              60,
+              60
+            ]
+          },
+          "view": "map",
+          "at": {
+            "f": 300.0
+          }
+        },
+        {
+          "name": "pressure_map_instant",
+          "quantity": "pressure",
+          "where": {
+            "kind": "plane",
+            "origin": [
+              0.1,
+              0.0,
+              -0.536898
+            ],
+            "u": [
+              0.0,
+              0.461899,
+              0.0
+            ],
+            "v": [
+              0.0,
+              0.0,
+              0.924027
+            ],
+            "n": [
+              60,
+              60
+            ]
+          },
+          "view": "map",
+          "style": {
+            "show": "instant"
+          },
+          "at": {
+            "f": 300.0
+          }
+        },
+        {
+          "name": "directivity",
+          "quantity": "spl",
+          "view": "polar",
+          "axes": [
+            "angle"
+          ],
+          "at": {
+            "f": 500.0
+          },
+          "where": {
+            "kind": "arc",
+            "radius": 0.63,
+            "from": -90.0,
+            "to": 90.0,
+            "step": 2.0,
+            "center": [
+              0.1,
+              0.0,
+              -0.075
+            ],
+            "axis": "z",
+            "toward": "x"
+          }
+        },
+        {
+          "name": "pressure_field_cut",
+          "quantity": "field",
+          "field": "p",
+          "where": {
+            "kind": "plane",
+            "origin": [
+              0.1,
+              0.0,
+              -0.536898
+            ],
+            "u": [
+              0.0,
+              0.461899,
+              0.0
+            ],
+            "v": [
+              0.0,
+              0.0,
+              0.924027
+            ],
+            "n": [
+              60,
+              60
+            ]
+          },
+          "at": {
+            "f": 300.0
+          }
+        }
+      ]
+    }
+  ]
 }

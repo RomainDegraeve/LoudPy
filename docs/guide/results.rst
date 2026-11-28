@@ -36,6 +36,10 @@ Every ``at=`` argument takes a point or a *selection* (like the cut points and c
      - the same for several angles: an ``angle`` dimension [°]
    * - ``lp.Line((0, .05), (0, .5), n=100)``
      - along a segment: an ``s`` dimension (distance [m])
+   * - ``lp.Plane(origin, u, v, n=(60, 60))``
+     - a grid on a plane (``lp.Plane.through(center, normal="x", size=(0.6, 0.8))`` in 3D): two dimensions named
+       after the axes they run along (``r``, ``z`` / ``x``, ``y``, ``z``), NaN outside the mesh — a pressure map, a
+       cut through a 3D scene
 
 In 3D, ``lp.Arc(R, angles, center=..., axis="z", toward="x")`` sets the plane of the angles (0° along
 ``axis``, 90° along ``toward``). Values are interpolated with the elements of the mesh themselves (any

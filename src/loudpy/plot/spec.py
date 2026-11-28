@@ -1,140 +1,70 @@
 """
-A plot described as plain data (JSON): what to plot (a quantity, where), over which axes, at which values of the
-other dimensions, shown how — resolved on results to labelled data (lp.Data) or a field (lp.Field) by slicing named
-dimensions (the xarray idea). Every dimension that is not plotted becomes a *control* (a slider over numbers — a
-frequency, a time, a mode, a sweep run, the phase of a harmonic field — or a choice among names), so a program can
-generate its widgets, step through them or play them as an animation.
+A plot described as plain data (JSON), resolved on results by one pipeline — the same for every kind of result
+(modes, frequency responses, transients, sweeps, 2D and 3D scenes), every quantity, every view and every export:
+
+    1. what   the quantity (loudpy.plot.catalog), evaluated whole at a place (loudpy.plot.where: a point, a line,
+              an arc, a plane, a named boundary or region) — or an FE field at one entry
+    2. transform   optionally: the spectrum of a time signal, the impulse response of a frequency response
+    3. component   of a vector: one of them, its magnitude, or all of them (a curve each, arrows on a field)
+    4. show   the part shown (loudpy.plot.display): modulus, real, imaginary, phase, dB, SPL, instant (a phase
+              control: the rolling phase)
+    5. view   chosen among those the data's dimensions allow; every other dimension is a control (a slider over
+              frequencies, times, modes, sweep runs, distances … or the phase), so a program builds its widgets,
+              steps through them or plays them as an animation
+
+options(res, spec) gives, for every setting, the choices that work with the others (read from the data, never a fixed
+list), and every_spec(res) every combination these results offer — what a program offers, and what the tests run, so
+an offered choice always resolves and draws.
 
     spec = lp.plot.PlotSpec(quantity="spl", where={"kind": "arc", "radius": 0.5, "to": 180}, axes=["angle"],
                             view="polar", at={"f": 1000.0})
-    out = spec.resolve(res)          Resolved: out.data (Data over angle), out.view "polar",
-                                     out.controls [Control f: 200 values, index at 1000 Hz]
-    out.controls[0].index = 10;  spec.at["f"] = out.controls[0].values[10]      (or spec.step(res, "f", +1))
-    out.plot()                       the same in matplotlib (loudpy's style): a publication figure
-    spec.to_dict()                   plain data, saved with a simulation; PlotSpec.from_dict(…) back
+    out = spec.resolve(res)          Resolved: out.data, out.view "polar", out.controls [Control f …]
+    out.shown()                      the values as shown (lp.Data, or lp.Field on its mesh)
+    out.plot()                       the same in matplotlib (loudpy's style)
+    spec.to_dict() / PlotSpec.from_dict(…)        plain data, saved with a simulation
 
-    PlotSpec(quantity="field", field="u", view="field", style={"show": "real"})     a harmonic field at one phase:
-                                     controls entry (the solved axis) and phase (0…360°: play it to animate)
-
-QUANTITIES lists what can be plotted (each says when results offer it); WHERE the places a quantity is evaluated
-at (a point, a line, an arc, a named boundary or region: {"kind": "on", "name": "coil1", "reduce": "mean"}); VIEWS
-the ways of showing it (curve, map, polar, table, field, view3d, bode, nyquist, balloon); quantities(res) what these
-results offer. spec.style: how it is shown — the options of loudpy.plot.options (show, normalize, axis scales and
-limits, line style, marker, colours, colormap and range, levels, contours, deformed shape …), checked here and
-applied by Resolved.plot (loudpy.plot.draw); Resolved.table() the rows of a table.
+    PlotSpec(quantity="field", field="p", view="field", style={"show": "instant"})    the pressure at one phase of
+                                     the period: controls f and phase (0…345°: play it to animate)
+    PlotSpec(quantity="pressure", where={"kind": "plane", …}, view="map")              a pressure map on a plane
+    PlotSpec(quantity="displacement", where={"kind": "point", …}, transform="spectrum")    the spectrum of a transient
 """
 from __future__ import annotations
 
+import collections
 import copy
 import dataclasses
 from dataclasses import dataclass
-from typing import Any, Callable
+from typing import Any
 
 import numpy as np
 
 from loudpy.errors import ResultsError
+from loudpy.plot import display
+from loudpy.plot.catalog import (COUPLED, QUANTITIES, TRANSFORMS, Quantity, field_at, fields,  # noqa: F401
+                                 quantities, transform, transforms)
+from loudpy.plot.where import default as default_where
+from loudpy.plot.where import dim_of, kinds, places, where  # noqa: F401  (re-exported)
 
+_CACHE: "collections.OrderedDict" = collections.OrderedDict()   # (id(res), what) → (res, Data): the last evaluations
 VIEWS = ("curve", "map", "polar", "table", "field", "view3d", "bode", "nyquist", "balloon")
 PHASES = tuple(float(x) for x in range(0, 360, 15))                  # the phase control's values [°]
+PLACE_DIMS = ("s", "angle", "node", "point", "r", "z", "x", "y", "u", "v")
+LABELS = {"f": "frequency", "t": "time", "mode": "mode", "s": "distance", "angle": "angle", "node": "node",
+          "run": "run", "phase": "phase", "point": "point"}
+UNITS = {"f": "Hz", "t": "s", "s": "m", "angle": "°", "r": "m", "z": "m", "x": "m", "y": "m", "u": "m", "v": "m",
+         "phase": "°"}
 
 
-@dataclass(frozen=True)
-class Quantity:
-    """A plottable quantity: its title, whether results offer it, and how it is evaluated (res, where, spec) →
-    lp.Data | lp.Field; `where`: the places it takes (none: its own dimensions, e.g. an impedance over f)."""
-    title: str
-    offered: Callable
-    evaluate: Callable
-    where: tuple = ("point", "line", "arc", "on")
-    components: tuple = ()
-
-
-def _names(res) -> list:
-    return list(getattr(res, "names", ()) or ())
-
-
-def _forced(res) -> bool:
-    return getattr(res, "kind", "") in ("frequency", "time")
-
-
-def _component(spec):
-    return spec.component or None
-
-
-QUANTITIES: dict[str, Quantity] = {
-    "spl": Quantity("SPL", lambda r: getattr(r, "kind", "") == "frequency" and "p" in _names(r),
-                    lambda r, at, s: r.spl(at=at)),
-    "pressure": Quantity("Pressure", lambda r: _forced(r) and "p" in _names(r), lambda r, at, s: r.pressure(at=at)),
-    "displacement": Quantity("Displacement", lambda r: "u" in _names(r),                 # modes too: their shapes
-                             lambda r, at, s: r.displacement(at=at, component=_component(s)), components=("z", "r")),
-    "velocity": Quantity("Velocity", lambda r: _forced(r) and "u" in _names(r),
-                         lambda r, at, s: r.velocity(at=at, component=_component(s)), components=("z", "r")),
-    "acceleration": Quantity("Acceleration", lambda r: _forced(r) and "u" in _names(r),
-                             lambda r, at, s: r.acceleration(at=at, component=_component(s)), components=("z", "r")),
-    "impedance": Quantity("Electrical impedance", lambda r: getattr(r, "kind", "") == "frequency" and
-                          "I_coil" in getattr(r.blocks[0], "extra", {}), lambda r, at, s: r.impedance(), where=()),
-    "field": Quantity("A field at one entry", lambda r: bool(_names(r)), lambda r, at, s: _field(r, s), where=()),
-}
-
-
-def quantities(res) -> list[str]:
-    """The quantities these results offer (one run of a sweep)."""
-    out = []
-    for name, q in QUANTITIES.items():
-        try:
-            if q.offered(res):
-                out.append(name)
-        except Exception:                                            # noqa: BLE001  (results without that part)
-            continue
-    return out
-
-
-def fields(res) -> list[str]:
-    """The FE fields these results offer to quantity "field": the stored ones, and the velocity "v" and acceleration
-    "a" of a stored displacement of a harmonic result (jω u, −ω² u: Results.field)."""
-    out = _names(res)
-    if "u" in out and getattr(res, "kind", "") == "frequency" and not getattr(res, "real", False):
-        out += [n for n in ("v", "a") if n not in out]
-    return out
-
-
-def where(spec_where: dict | None, dim: int):
-    """The selection of a `where` (plain data) for results of dimension `dim` (2: r, z; 3: x, y, z):
-    {"kind": "point", "point": [r, z]}, {"kind": "line", "start": […], "end": […], "n": 100},
-    {"kind": "arc", "radius": R, "from": 0, "to": 90, "step": 2, "center": […]}, {"kind": "on", "name": "coil1",
-    "reduce": None | "mean" | "integral" | "max"} (a named boundary or region: lp.On); None: no place."""
-    from loudpy.results.selection import Arc, Line, On, Point
-    w = dict(spec_where or {})
-    kind = w.get("kind")
-    if kind is None:
-        return None
-    if kind == "point":
-        return Point(*[float(x) for x in w["point"]])
-    if kind == "line":
-        return Line(np.asarray(w["start"], float), np.asarray(w["end"], float), int(w.get("n", 100)))
-    if kind == "on":
-        return On(w["name"], w.get("reduce") or None)
-    if kind == "arc":
-        lo, hi, step = float(w.get("from", 0.0)), float(w.get("to", 90.0)), float(w.get("step", 2.0))
-        center = w.get("center") or [0.0] * dim
-        return Arc(float(w["radius"]), np.arange(lo, hi + 1e-9, step), np.asarray(center, float))
-    raise ResultsError(f"where: kind point, line, arc or on, got {kind!r}")
+def _dim(res) -> int:
+    """The coordinate dimension of results (2: r, z; 3: x, y, z)."""
+    return dim_of(res)
 
 
 def _axis(res) -> tuple[str, str, np.ndarray]:
     """(dimension, unit, values) of the results' solved axis: f [Hz] (frequencies, modes), t [s]."""
-    kind = getattr(res, "kind", "")
-    return ("mode" if kind == "modes" else "t" if kind == "time" else "f",
-            "s" if kind == "time" else "Hz", np.asarray(res.values, float))
-
-
-def _field(res, spec):
-    """The FE field of the spec at the entry it names (index or nearest value)."""
-    dim, _, values = _axis(res)
-    k = _index(values, spec.at.get(dim if dim != "mode" else "mode"))
-    if getattr(res, "kind", "") == "modes":
-        return res.mode(k)
-    return res.field(spec.field or ("p" if "p" in _names(res) else "u"), index=k)
+    k = getattr(res, "kind", "")
+    return ("mode" if k == "modes" else "t" if k == "time" else "f",
+            "s" if k == "time" else "Hz", np.asarray(res.values, float))
 
 
 def _index(values, at) -> int:
@@ -184,19 +114,39 @@ class Control:
                 "texts": [self.text(i) for i in range(len(self.values))], "numeric": self.numeric}
 
 
+def _control(dim, values, index) -> Control:
+    return Control(dim, LABELS.get(dim, dim), list(values), int(index), UNITS.get(dim, ""))
+
+
 @dataclass
 class Resolved:
-    """A spec resolved on results: the data (lp.Data, a list of them, or an lp.Field), the view, the controls of the
-    dimensions not plotted, a title."""
+    """A spec resolved on results: the data as evaluated (lp.Data, or an lp.Field: complex amplitudes and vectors
+    kept), the view, the controls of the dimensions not plotted, a title, the style, and how it is shown: the
+    component, the phase [°] of an instant, the displacement that deforms a field (deform), the structure drawn on
+    top of a pressure field (field "p+u": its displacement field), the plane cutting a 3D field (cut: normal,
+    origin)."""
     data: Any
     view: str
     controls: list
     title: str = ""
     style: dict = dataclasses.field(default_factory=dict)
+    component: str | None = None
+    phase: float = 0.0
+    deform: Any = None
+    structure: Any = None
+    cut: Any = None
 
     def control(self, dim: str) -> Control | None:
         """The control of a dimension (None: it has none)."""
         return next((c for c in self.controls if c.dim == dim), None)
+
+    def shown(self):
+        """The values as shown (real numbers): component, show, then for Data mirror and normalize
+        (loudpy.plot.draw.prepare); a field's "vector" component: the field itself (drawn as arrows)."""
+        from loudpy.plot.draw import prepare
+        if display.is_field(self.data):
+            return display.component(self.data, self.component, self.style.get("show"), self.phase)
+        return prepare(self.data, self.style, self.component, self.phase)
 
     def plot(self, ax=None, **kwargs):
         """The same plot in matplotlib, loudpy's style, with the spec's style options (loudpy.plot.draw); returns
@@ -204,26 +154,47 @@ class Resolved:
         from loudpy.plot.draw import draw
         return draw(self, ax=ax, style=self.style, **kwargs)
 
-    def shown(self):
-        """The data as the style shows it (show, normalize, mirror: loudpy.plot.draw.prepare); a field as it is."""
-        from loudpy.plot.draw import prepare
-        return self.data if hasattr(self.data, "mesh") else prepare(self.data, self.style)
-
     def table(self) -> tuple[list, list]:
         """(header, rows) of the data as shown, as text (the table view)."""
         from loudpy.plot.draw import table_rows
         from loudpy.plot.options import get
         return table_rows(self.shown(), int(get(self.style, "digits")))
 
+    def deformed_points(self, points=None, fraction: float | None = None) -> np.ndarray:
+        """The mesh points moved by the displacement (deform): the instant at the shown phase (show "instant"),
+        else the real part at the phase of the largest displacement; the largest displacement over the period is
+        `fraction` of the drawing's size (style deform_scale, default 0.05), the same scale at every phase."""
+        u = self.deform
+        pts = np.array(points if points is not None else (u.mesh.coords if u is not None else self.data.mesh.coords),
+                       float)
+        if u is None:
+            return pts
+        U = np.asarray(u.values)
+        if U.ndim == 1:
+            return pts
+        if np.iscomplexobj(U):
+            if self.style.get("show") == "instant":
+                U = np.real(U * np.exp(1j * np.deg2rad(self.phase)))
+            else:
+                j = np.unravel_index(np.argmax(np.abs(U)), U.shape)
+                U = np.real(U * np.exp(-1j * np.angle(U[j])))
+        peak = float(np.abs(np.asarray(u.values)).max()) or 1.0
+        frac = float(fraction if fraction is not None else (self.style.get("deform_scale") or 0.05))
+        d = min(pts.shape[1], U.shape[1], u.mesh.dim)
+        size = float(max(np.ptp(pts[:, k]) for k in range(d))) or 1.0
+        pts[:, :d] += (frac * size / peak) * U[:, :d]
+        return pts
+
 
 @dataclass
 class PlotSpec:
     """
-    What to plot, as plain data (module docstring): quantity (QUANTITIES), where (a point, a line, an arc), component
-    ("z" / "r" of a vector), field (the FE field of quantity "field"), axes (the dimensions plotted; default: the
-    view's), at ({dimension: a value, or {"index": k}} for the others; "run" for a sweep, "phase" [°]), view
-    (VIEWS), style (show: abs / real / spl / phase, scale, cut, cmap, range_db …: what the view uses), preset and
-    params (a plot made by a program's own recipe: kept here, not resolved here), name.
+    What to plot, as plain data (module docstring): quantity (QUANTITIES), where (a place: loudpy.plot.where),
+    field (the FE field of quantity "field"), transform ("", "spectrum", "impulse"), component (of a vector: "r",
+    "z", "theta" / "x", "y", "z", "magnitude", "vector"), axes (the dimensions plotted; default: the view's), at
+    ({dimension: a value, or {"index": k}} for the others; "run" for a sweep, "phase" [°]), view (VIEWS), style
+    (loudpy.plot.options: show, scales, colours, deform …), preset and params (a plot made by a program's own
+    recipe: kept here, not resolved here), name.
     """
     quantity: str = "spl"
     where: dict = dataclasses.field(default_factory=dict)
@@ -236,11 +207,13 @@ class PlotSpec:
     preset: str = ""
     params: dict = dataclasses.field(default_factory=dict)
     name: str = ""
+    transform: str = ""
 
     def to_dict(self) -> dict:
         """As plain data (JSON): only what differs from an empty spec, and the quantity."""
         out: dict = {"quantity": self.quantity}
-        for k in ("where", "component", "field", "axes", "at", "view", "style", "preset", "params", "name"):
+        for k in ("where", "component", "field", "transform", "axes", "at", "view", "style", "preset", "params",
+                  "name"):
             v = getattr(self, k)
             if v not in ("", [], {}, None):
                 out[k] = copy.deepcopy(v)
@@ -255,84 +228,169 @@ class PlotSpec:
             raise ResultsError(f"PlotSpec: unknown keys {sorted(bad)} (keys: {sorted(known)})")
         return cls(**copy.deepcopy(d))
 
-    # ── resolving ──────────────────────────────────────────────────────────
+    # ── resolving: the pipeline ─────────────────────────────────────────────
     def resolve(self, res) -> Resolved:
         """The data this spec shows on `res` (a sweep: the run at["run"]) and the controls of every dimension not
-        plotted."""
+        plotted (module docstring); a choice that does not apply is refused with the ones that do."""
         from loudpy.plot.options import check
+        style, comp = display.legacy(self.style, self.component or None)
         try:
-            style = check(self.style, self.view)
+            style = check(style, self.view)
         except ValueError as e:
             raise ResultsError(str(e)) from None
         controls: list = []
+        res = self._run(res, controls)
+        q = self._quantity(res)
+        if self.quantity == "field":
+            return self._field(res, controls, style, comp)
+        d = self.evaluate(res)
+        comp = self._component(d, comp)
+        if comp in display.component_names(d):                       # one component: a selection of the data
+            d = display.data_component(d, comp)
+        cplx = display.is_complex(d)
+        show_ = style.get("show")
+        self._check_show(d, comp, show_)
+        dims = [n for n in d.dims if n != "component" or comp == "vector"]
+        offered = views_for(dims, cplx, comp, _dim(res))
+        view = self.view or _default_view(dims, self.where)
+        if view not in offered:
+            raise ResultsError(f"view {view!r} does not apply to {q.title.lower()} here (dimensions {dims}): "
+                               f"views {offered}")
+        axes = list(self.axes) or _default_axes(dims, view, getattr(res, "kind", ""))
+        bad = [a for a in axes if a not in dims]
+        if bad:
+            raise ResultsError(f"axes {bad} are not dimensions of {self.quantity} here ({dims})")
+        need = {"map": 2, "polar": 1, "balloon": 1, "bode": 1, "nyquist": 1, "curve": 1}.get(view)
+        if need == 2 and len(axes) < 2:
+            raise ResultsError(f"a map takes two axes (dimensions {dims})")
+        for name in [n for n in dims if n not in axes and n != "component"]:
+            values = np.asarray(d.coords[name]).tolist()
+            k = _index(values, self.at.get(name))
+            controls.append(_control(name, values, k))
+            d = d.isel(**{name: k})
+        phase = self._phase(d, show_, controls)
+        sel = where(self.where, _dim(res)) if q.where else None
+        title = f"{TRANSFORMS[self.transform].split(' (')[0].capitalize()} of {q.title.lower()}" if self.transform \
+            else q.title
+        title += f" at {sel.describe()}" if sel is not None else ""
+        return Resolved(d, view, controls, title, style, comp, phase)
+
+    def evaluate(self, res):
+        """Step 1 and 2 of the pipeline: the quantity at its place, every entry and point and component, transformed
+        (lp.Data; for quantity "field" use resolve). The last few evaluations are kept (a slider, a show, a view
+        changed: nothing evaluated again)."""
+        import json
+        key = (id(res), json.dumps([self.quantity, self.where, self.transform], sort_keys=True, default=str))
+        hit = _CACHE.get(key)
+        if hit is not None and hit[0] is res:
+            _CACHE.move_to_end(key)
+            return hit[1]
+        d = self._evaluate(res)
+        _CACHE[key] = (res, d)
+        while len(_CACHE) > 24:
+            _CACHE.popitem(last=False)
+        return d
+
+    def _evaluate(self, res):
+        q = self._quantity(res)
+        sel = where(self.where, _dim(res)) if q.where else None
+        if q.where and sel is None:
+            raise ResultsError(f"{self.quantity}: where is it evaluated? (places: {kinds(res, q.reads)})")
+        if sel is not None and self.where.get("kind") not in kinds(res, q.reads):
+            raise ResultsError(f"{self.quantity}: no place of kind {self.where.get('kind')!r} here "
+                               f"(places: {kinds(res, q.reads)})")
+        if self.where.get("kind") == "on" and self.where.get("name") not in places(res, q.reads):
+            raise ResultsError(f"{self.quantity}: {self.where.get('name')!r} is not a named part of the "
+                               f"{q.reads or ''} mesh (parts: {places(res, q.reads)})")
+        d = q.evaluate(res, sel, self)
+        if self.transform:
+            if self.transform not in transforms(res):
+                raise ResultsError(f"transform {self.transform!r} does not apply to {getattr(res, 'kind', '')} "
+                                   f"results (transforms: {transforms(res)[1:]})")
+            d = transform(d, self.transform)
+        return d
+
+    def _run(self, res, controls):
         if getattr(res, "is_sweep", False):
             runs = [", ".join(f"{k} = {v:g}" for k, v in r.items()) for r in res.runs]
-            k = _index(list(range(len(runs))), self.at.get("run", {"index": 0}))
-            controls.append(Control("run", "run", list(range(len(runs))), k))
             if not len(res):
                 raise ResultsError("the sweep has no run")
-            res = res.results[k]
+            k = _index(list(range(len(runs))), self.at.get("run", {"index": 0}))
+            controls.append(Control("run", "run", list(range(len(runs))), k))
+            return res.results[k]
+        return res
+
+    def _quantity(self, res) -> Quantity:
         if self.quantity not in QUANTITIES:
             raise ResultsError(f"no quantity {self.quantity!r}; quantities: {list(QUANTITIES)}")
-        q = QUANTITIES[self.quantity]
         if self.quantity not in quantities(res):
             raise ResultsError(f"these {getattr(res, 'kind', '')} results do not offer {self.quantity!r} "
                                f"(they offer {quantities(res)})")
-        if self.quantity == "field":
-            out = self._field(res, controls)
-            out.style = style
-            return out
-        dim = _dim(res)
-        sel = where(self.where, dim) if q.where else None
-        if q.where and sel is None:
-            raise ResultsError(f"{self.quantity}: where is it evaluated? (where: {list(q.where)})")
-        d = q.evaluate(res, sel, self)
-        view = self.view or ("polar" if "angle" in d.dims and len(d.dims) == 2 and self.axes == ["angle"] else "")
-        axes = list(self.axes) or self._default_axes(d.dims, view)
-        bad = [a for a in axes if a not in d.dims]
-        if bad:
-            raise ResultsError(f"axes {bad} are not dimensions of {self.quantity} here ({list(d.dims)})")
-        for name in [n for n in d.dims if n not in axes]:
-            values = list(np.asarray(d.coords[name]).tolist())
-            k = _index(values, self.at.get(name))
-            unit = {"f": "Hz", "t": "s", "s": "m", "angle": "°"}.get(name, "")
-            controls.append(Control(name, {"f": "frequency", "t": "time", "s": "distance", "angle": "angle",
-                                           "node": "node"}.get(name, name), values, k, unit))
-            d = d.isel(**{name: k})
-        view = view or {0: "table", 1: "polar" if axes == ["angle"] and self.view == "polar" else "curve",
-                        2: "map"}.get(len(axes), "table")
-        if view not in VIEWS:
-            raise ResultsError(f"view: one of {VIEWS}, got {view!r}")
-        title = f"{q.title}" + (f" at {sel.describe()}" if sel is not None else "")
-        return Resolved(d, view, controls, title, style)
+        return QUANTITIES[self.quantity]
 
     @staticmethod
-    def _default_axes(dims, view) -> list:
-        if view in ("polar", "balloon") and "angle" in dims:
-            return ["angle"]
-        if view == "map" and len(dims) >= 2:
-            return list(dims[:2])
-        return list(dims[:1])
+    def _component(x, comp):
+        """The component used: as given (checked), else z for a vector at points, the magnitude on a field."""
+        choices = display.components(x)
+        if not choices:
+            if comp not in (None, "", "magnitude"):
+                raise ResultsError(f"component {comp!r}: {x.quantity.label.lower()} is not a vector")
+            return None
+        if comp in (None, ""):
+            if display.is_field(x):
+                return "magnitude"
+            return "z" if "z" in choices else choices[0]
+        if comp not in choices:
+            raise ResultsError(f"component {comp!r}: the choices are {choices}")
+        return comp
 
-    def _field(self, res, controls) -> Resolved:
+    @staticmethod
+    def _check_show(x, comp, show_):
+        ok = shows_for(x, comp)
+        if (show_ or "auto") not in ok:
+            raise ResultsError(f"show {show_!r} does not apply here: shows {ok}")
+
+    def _phase(self, x, show_, controls) -> float:
+        if display.needs_phase(x, show_ or "auto"):
+            j = _index(list(PHASES), self.at.get("phase", 0.0))
+            controls.append(_control("phase", PHASES, j))
+            return PHASES[j]
+        return 0.0
+
+    def _field(self, res, controls, style, comp) -> Resolved:
         dim, unit, values = _axis(res)
         k = _index(list(values), self.at.get(dim))
-        controls.append(Control(dim, {"f": "frequency", "t": "time", "mode": "mode"}[dim], list(values), k, unit))
-        spec = copy.copy(self)
-        spec.at = {**self.at, dim: {"index": k}}
-        f = _field(res, spec)
-        if self.component and f.is_vector:
-            f = f.component(self.component)
-        show = self.style.get("show", "")
-        if show == "real" and np.iscomplexobj(f.values):              # one instant: the phase is a control
-            j = _index(list(PHASES), self.at.get("phase", 0.0))
-            controls.append(Control("phase", "phase", list(PHASES), j, "°"))
-            amplitude = float(np.abs(np.asarray(f.values)).max())      # (one scale for every phase: a deformed
-            f = f.at_phase(np.deg2rad(PHASES[j]))                      # shape swings with the motion)
-            f.meta["amplitude"] = amplitude
-        what = f"{f.quantity.name} at {values[k]:.4g} {unit}" if dim != "mode" else f"mode {k} ({values[k]:.4g} Hz)"
-        return Resolved(f, self.view or "field", controls, what)
+        controls.append(_control(dim, values, k))
+        offered = fields(res)
+        name = self.field or ("p" if "p" in offered and getattr(res, "kind", "") != "modes" else offered[0])
+        f = field_at(res, name, k)
+        comp = self._component(f, comp)
+        self._check_show(f, comp, style.get("show"))
+        u = f
+        if comp in display.component_names(f):
+            f = f.component(comp)
+        if self.view and self.view != "field":
+            raise ResultsError(f"a field is drawn on its mesh: view 'field' (got {self.view!r})")
+        phase = self._phase(f, style.get("show"), controls)
+        structure = field_at(res, "u", k) if name == COUPLED else None
+        deform = None
+        if style.get("deform"):
+            if name not in ("u", "v", "a", COUPLED):
+                raise ResultsError(f"deform: a field of the structure (u, v, a, or the structure of p+u) moves with "
+                                   f"the displacement; {name!r} does not")
+            deform = u if name == "u" else structure if structure is not None else field_at(res, "u", k)
+        cut = None
+        if self.where:
+            if self.where.get("kind") != "plane" or f.mesh.dim != 3:
+                raise ResultsError("a field takes a place only to cut a 3D field: {'kind': 'plane', …}")
+            pl = where(self.where, 3)
+            normal = np.cross(pl.u, pl.v)
+            cut = (normal / np.linalg.norm(normal), pl.origin + 0.5 * (pl.u + pl.v))
+        what = f"{f.quantity.label} at {values[k]:.4g} {unit}" if dim != "mode" else \
+            f"{f.quantity.label}, mode {k} ({values[k]:.4g} Hz)"
+        return Resolved(f, "field", controls, what, style, comp, phase, deform, structure, cut)
 
+    # ── stepping and animations ────────────────────────────────────────────
     def step(self, res, dim: str, by: int = 1, wrap: bool = True) -> "PlotSpec":
         """The spec with the control `dim` moved by `by` positions (wrapping round, as a player does)."""
         out = self.resolve(res)
@@ -346,9 +404,9 @@ class PlotSpec:
         return new
 
     def animate(self, res, dim: str, path, fps: float = 6.0, **kwargs):
-        """Play the control `dim` (every value in turn: the frequencies, the times, the runs, the phase of a
-        harmonic field …) into an animation: .gif (Pillow) or .mp4 (ffmpeg from imageio-ffmpeg); each frame is the
-        spec resolved at that value and drawn by Resolved.plot (kwargs: passed to it). Returns the path."""
+        """Play the control `dim` (every value in turn: the frequencies, the times, the runs, the phase …) into an
+        animation: .gif (Pillow) or .mp4 (ffmpeg from imageio-ffmpeg); each frame is the spec resolved at that value
+        and drawn by Resolved.plot (kwargs: passed to it). Returns the path."""
         import matplotlib.pyplot as plt
         from matplotlib import animation
         from loudpy.plot.animate import writer as _movie_writer
@@ -360,30 +418,199 @@ class PlotSpec:
         polar = first.view == "polar"
         with style.context():
             fig = plt.figure(figsize=(6.4, 4.8))
-            ax = fig.add_subplot(projection="polar" if polar else None)
 
             def draw(i):
                 fig.clear()
                 axes = fig.add_subplot(projection="polar" if polar else None)
                 spec = copy.deepcopy(self)
                 spec.at[dim] = {"index": i}
-                out = spec.resolve(res)
-                out.plot(ax=axes, **kwargs)
+                spec.resolve(res).plot(ax=axes, **kwargs)
                 axes.set_title(f"{c.label} = {c.text(i)}", fontsize=10)
                 return []
-            del ax
             anim = animation.FuncAnimation(fig, draw, frames=len(c.values), blit=False)
             anim.save(str(path), writer=_movie_writer(path, fps))
             plt.close(fig)
         return path
 
 
-def _dim(res) -> int:
-    """The coordinate dimension of the results' meshes (2: r, z; 3: x, y, z)."""
+# ── what applies: views, shows, every setting ────────────────────────────────
+def views_for(dims, complex_: bool, component: str | None = None, dim: int = 2) -> list[str]:
+    """The views data of these dimensions allow: curve and table (one or more dimensions), map (two), polar and
+    balloon (over an angle; a balloon revolves an axisymmetric directivity), bode and nyquist (complex values over
+    f); a vector's components together ("vector"): curves and tables."""
+    dims = [d for d in dims if d != "component"]
+    if not dims:
+        return ["table"]
+    out = ["curve", "table"]
+    if component == "vector":
+        return out
+    if len(dims) >= 2:
+        out.append("map")
+    if "angle" in dims:
+        out.append("polar")
+        if dim == 2:
+            out.append("balloon")
+    if "f" in dims and complex_:
+        out += ["bode", "nyquist"]
+    return out
+
+
+def shows_for(x, component: str | None) -> list[str]:
+    """The shows that apply to a value with this component choice (loudpy.plot.display)."""
+    if display.is_vector(x):
+        names = display.component_names(x)
+        if component in names:
+            part = x.component(component) if display.is_field(x) else display.data_component(x, component)
+            return display.shows(part)
+        base = display.shows(display.first_component(x))
+        if component == "magnitude":
+            return [s for s in base if s not in ("phase", "spl")]
+        return base                                                  # "vector": each component shown alike
+    if str(getattr(x.quantity, "unit", "")).startswith("dB"):
+        return ["auto"]                                               # (already a level)
+    return display.shows(x)
+
+
+def _default_view(dims, where_) -> str:
+    if (where_ or {}).get("kind") == "plane":
+        return "map"
+    return "curve" if [d for d in dims if d != "component"] else "table"
+
+
+def _default_axes(dims, view, kind) -> list:
+    dims = [d for d in dims if d != "component"]
+    if view in ("polar", "balloon") and "angle" in dims:
+        return ["angle"]
+    if view == "map" and len(dims) >= 2:
+        space = [d for d in dims if d in PLACE_DIMS]
+        return space[:2] if len(space) >= 2 else dims[:2]
+    if view in ("bode", "nyquist") and "f" in dims:
+        return ["f"]
+    if kind == "modes":                                               # a mode shape: along its place
+        space = [d for d in dims if d in PLACE_DIMS]
+        if space:
+            return space[:1]
+    return dims[:1]
+
+
+def options(res, spec: dict | PlotSpec) -> dict:
+    """
+    For every setting of a spec, the choices that work with the others on these results — read from the data:
+        quantity, field (quantity "field"), where (the kinds of place) and places (named parts, kind "on"),
+        transform, component, show, view, axes (the dimensions a view can plot).
+    A setting that does not apply has no key. Choices of a setting depend on those before it (in that order), so a
+    program fills a form top to bottom with them.
+    """
+    s = spec if isinstance(spec, PlotSpec) else PlotSpec.from_dict({k: v for k, v in spec.items()
+                                                                    if k not in ("result", "export")})
+    run = res.results[0] if getattr(res, "is_sweep", False) and len(res) else res
+    out: dict = {"quantity": quantities(run)}
+    if s.quantity not in out["quantity"]:
+        return out
+    q = QUANTITIES[s.quantity]
+    if s.quantity == "field":
+        out["field"] = fields(run)
+        k = _index(list(np.asarray(run.values)), s.at.get(_axis(run)[0]))
+        name = s.field if s.field in out["field"] else out["field"][0]
+        try:
+            f = field_at(run, name, k)
+        except Exception:                                            # noqa: BLE001
+            return out
+        comp = PlotSpec._component(f, s.component or None) if (not s.component or s.component in
+                                                                display.components(f)) else None
+        if display.components(f):
+            out["component"] = display.components(f)
+        out["show"] = shows_for(f, comp)
+        out["view"] = ["field"]
+        out["deform"] = name in ("u", "v", "a", COUPLED)
+        if f.mesh.dim == 3:
+            out["where"] = ["plane"]                                  # (optional: a cut through the 3D field)
+        return out
+    if q.where:
+        out["where"] = kinds(run, q.reads)
+        if "on" in out["where"]:
+            out["places"] = places(run, q.reads)
+    out["transform"] = transforms(run)
     try:
-        return int(np.asarray(next(iter(res.blocks[0].meshes.values())).coords).shape[1])
-    except Exception:                                                # noqa: BLE001  (no mesh: a 3D scene's air)
-        return 3
+        d = s.evaluate(run)
+    except Exception:                                                # noqa: BLE001  (an unfinished spec)
+        return out
+    comp = s.component or None
+    if display.components(d):
+        out["component"] = display.components(d)
+        comp = PlotSpec._component(d, comp if comp in out["component"] else None)
+    out["show"] = shows_for(d, comp)
+    dims = [n for n in d.dims if n != "component" or comp == "vector"]
+    out["view"] = views_for(dims, display.is_complex(d), comp, _dim(run))
+    out["axes"] = [n for n in dims if n != "component"]
+    return out
 
 
-__all__ = ["PlotSpec", "Resolved", "Control", "Quantity", "QUANTITIES", "VIEWS", "PHASES", "quantities", "where"]
+def every_spec(res, places_per_kind: int = 1):
+    """Every spec these results offer (default places): each quantity at each kind of place, each transform,
+    component, show and view, and each field with each component, show and deform — what a program offers, what
+    the tests resolve and draw. Yields plain dicts."""
+    run = res.results[0] if getattr(res, "is_sweep", False) and len(res) else res
+    for qname in quantities(run):
+        q = QUANTITIES[qname]
+        if qname == "field":
+            for name in fields(run):
+                fbase = {"quantity": "field", "field": name, "view": "field"}
+                o = options(run, fbase)
+                for comp in o.get("component") or [None]:
+                    for sh in shows_for(field_at(run, name, 0), comp):
+                        spec = {**fbase, **({"component": comp} if comp else {}), "style": {"show": sh}}
+                        yield spec
+                        if o.get("deform") and comp in (None, "magnitude", "vector"):
+                            yield {**spec, "style": {"show": sh, "deform": True}}
+                        if "plane" in o.get("where", []):
+                            yield {**spec, "where": default_where(run, "plane", "p")}
+            continue
+        wheres = [default_where(run, k, q.reads) for k in kinds(run, q.reads)] if q.where else [None]
+        for w in wheres:
+            base: dict = {"quantity": qname, **({"where": w} if w else {})}
+            for tr in transforms(run):
+                b = {**base, **({"transform": tr} if tr else {})}
+                o = options(run, b)
+                if "show" not in o:
+                    continue
+                for comp in o.get("component") or [None]:
+                    oc = options(run, {**b, **({"component": comp} if comp else {})})
+                    for view in oc.get("view", []):
+                        for sh in oc.get("show", ["auto"]):
+                            yield {**b, **({"component": comp} if comp else {}), "view": view,
+                                   **({"axes": ["angle"]} if view in ("polar", "balloon") else {}),
+                                   "style": {"show": sh}}
+
+
+def save_plots(res, specs, folder, fmt: str = "png") -> list:
+    """Draw plots (PlotSpec dicts, e.g. a study's kept plots) of results and save each to folder/<name>.<fmt>
+    (its name, else its quantity and position); the paths. A plot that cannot be drawn on these results is said
+    and skipped, the others are saved."""
+    import re
+    from pathlib import Path
+
+    import matplotlib.pyplot as plt
+
+    from loudpy._log import logger
+    from loudpy.plot import style
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    out = []
+    for i, spec in enumerate(specs):
+        d = {k: v for k, v in dict(spec).items() if k not in ("result", "export", "study")}
+        name = re.sub(r"[^\w\-.]+", "_", str(d.get("name") or f"{d.get('quantity', 'plot')}_{i}")).strip("_.")
+        try:
+            r = PlotSpec.from_dict(d).resolve(res)
+            with style.context():
+                drawn = r.plot()
+                fig = (drawn[0] if isinstance(drawn, (tuple, list)) else drawn).figure
+                out.append(style.save(fig, folder / f"{name}.{fmt}"))
+                plt.close(fig)
+        except Exception as e:                                       # noqa: BLE001  (said; the next one is drawn)
+            logger.warning("plot %r not drawn: %s", name, e)
+    return out
+
+
+__all__ = ["save_plots", "PlotSpec", "Resolved", "Control", "Quantity", "QUANTITIES", "VIEWS", "PHASES", "TRANSFORMS",
+           "quantities", "fields", "where", "options", "every_spec", "views_for", "shows_for"]

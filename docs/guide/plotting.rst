@@ -123,12 +123,70 @@ them):
    out.plot()                          # the same in matplotlib, loudpy's style
    spec.step(res, "f", +1)             # the next frequency (a player wraps round)
    spec.animate(res, "f", "polar.gif") # every frequency in turn (.gif, .mp4)
-   lp.plot.PlotSpec(quantity="field", field="u", style={"show": "real"}).animate(res, "phase", "u.mp4")
+   lp.plot.PlotSpec(quantity="field", field="u", style={"show": "instant"}).animate(res, "phase", "u.mp4")
    spec.to_dict()                      # kept with a simulation: lp.Document(...).plots
 
-``lp.plot.spec.quantities(res)`` lists what results offer (SPL, pressure, displacement, velocity, acceleration,
-impedance, a field at one entry); ``where`` is a point, a line (dimension ``s``), an arc (dimension ``angle``)
-or a named boundary or region (``{"kind": "on", "name": "coil1", "reduce": "mean"}``: :doc:`results`).
+One pipeline
+~~~~~~~~~~~~
+
+Every spec is resolved by the same steps, whatever the results (modes, frequency responses, transients, sweeps, 2D and
+3D scenes), the quantity or the view — and exports reuse them, so what can be plotted can be exported:
+
+1. **what** — a quantity (:mod:`loudpy.plot.catalog`: SPL, pressure, displacement, velocity, acceleration, impedance,
+   or an FE field at one entry: u, v, a, p), evaluated whole at a place (:mod:`loudpy.plot.where`): a point, a line
+   (dimension ``s``), an arc (``angle``), a plane (two dimensions: ``r``–``z`` in 2D, a cut ``y``–``z`` through a
+   3D scene; NaN outside the mesh), a named boundary or region (``{"kind": "on", "name": "coil1", "reduce":
+   "mean"}``: :doc:`results`);
+2. **transform** (optional) — ``"spectrum"``: the FFT of a time signal; ``"impulse"``: the impulse response of a
+   frequency response (resolution: the lowest computed frequency);
+3. **component** of a vector — ``"r"``, ``"z"``, ``"theta"`` (``"x"``, ``"y"``, ``"z"`` in 3D), ``"magnitude"`` (its
+   length) or ``"vector"`` (all of them: a curve each, arrows on a field);
+4. **show** (:mod:`loudpy.plot.display`) — ``abs``, ``real``, ``imag``, ``phase``, ``db`` (dB re 1 unit), ``spl``
+   (a pressure only), ``instant`` (Re(x e^{iφ}): a phase control 0…345°, the rolling phase), ``auto``;
+5. **view** — among those the data's dimensions allow (curve, table, map, polar, balloon, Bode, Nyquist, field); every
+   other dimension becomes a control.
+
+The choices are read from the data, never from a fixed list: :func:`lp.plot.spec.options(res, spec)
+<loudpy.plot.spec.options>` gives, for every setting, the choices that work with the others (a real transient offers
+no imaginary part, a displacement no SPL, a scalar no component, a frequency response Bode and Nyquist), and
+:func:`lp.plot.spec.every_spec(res) <loudpy.plot.spec.every_spec>` every combination results offer. The tests resolve,
+show and export every one of them on results of every kind (``tests/test_plot_contract.py``), so a program that offers
+only these choices offers nothing that fails.
+
+.. code-block:: python
+
+   P = lp.plot.PlotSpec
+   P(quantity="pressure", where={"kind": "plane", "origin": [0, -0.05], "u": [0.15, 0], "v": [0, 0.25]},
+     view="map", style={"show": "instant"})                     # a pressure map at a phase of the period
+   P(quantity="displacement", where={"kind": "point", "point": [0, 0.01]}, transform="spectrum")    # transient
+   P(quantity="impedance", transform="impulse")                 # impulse response of the impedance
+   P(quantity="displacement", where={"kind": "point", "point": [0, 0.01]}, component="vector")     # u_r and u_z
+   P(quantity="field", field="a", component="vector", style={"deform": True})   # arrows on the deformed shape
+   P(quantity="field", field="p+u", style={"show": "instant", "deform": True})  # the pressure and the structure
+   P(quantity="field", field="p", where={"kind": "plane", ...})  # a 3D scene's pressure field cut by a plane
+   lp.plot.spec.options(res, {"quantity": "displacement"})     # {"where": [...], "component": [...], "show": [...]}
+
+Field ``"p+u"`` (2D results with both fields) draws the pressure in the air with the structure on top, coloured by
+``|u|`` and deformed with ``deform``; it is framed on the structure. A plane place on a 3D field cuts its view.
+
+Plots kept with a study
+~~~~~~~~~~~~~~~~~~~~~~~
+
+A study of a simulation's document may keep its plots — plain PlotSpec dicts, the same as above — in its ``"plots"``
+(``.loudpy.json``); the document checks them, and its generated script draws and saves them after the study runs
+(``plots/<study>/<name>.png``) with :func:`lp.plot.save_plots(res, plots, folder) <loudpy.plot.spec.save_plots>`
+(a plot that cannot be drawn on these results is said and skipped):
+
+.. code-block:: json
+
+   {"name": "elastic", "type": "FrequencyResponse", "params": {"...": "..."},
+    "plots": [{"name": "spl_map_cut", "quantity": "spl", "view": "map", "at": {"f": 300.0},
+               "where": {"kind": "plane", "origin": [0.1, 0.0, -0.54], "u": [0, 0.46, 0], "v": [0, 0, 0.92]}}]}
+
+Examples: ``18_walls_radiating/18_walls_radiating.loudpy.json`` (SPL on axis, maps on a cut, directivity, the
+pressure field cut by a plane), and the "kept plots" blocks of ``05_response_coupled/plot.py`` (an instant pressure
+map, p+u, the cone tip's u_r and u_z, an impulse response) and ``07_transient/plot.py`` (a spectrum, a velocity, the
+acceleration field with arrows).
 
 How a plot is shown
 -------------------

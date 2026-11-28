@@ -18,8 +18,8 @@ from loudpy.results.output import Output
 from loudpy.results.io import load
 from loudpy.results.quantities import Quantity, quantity
 from loudpy.results.results import Block, FrequencyResults, ModeResults, Results, TimeResults
-from loudpy.results.selection import Arc, Line, On, Point, Points, Polar
+from loudpy.results.selection import Arc, Line, On, Plane, Point, Points, Polar
 from loudpy.results.sweep import SweepResults
 
 __all__ = ["load_data", "Output", "read_reference", "compare", "ReferenceTable", "Comparison", "load", "SweepResults", "Results", "FrequencyResults", "ModeResults", "TimeResults", "Block", "Data", "Field",
-           "Quantity", "quantity", "Point", "Points", "Polar", "Arc", "Line", "On", "spl"]
+           "Quantity", "quantity", "Point", "Points", "Polar", "Arc", "Line", "On", "Plane", "spl"]

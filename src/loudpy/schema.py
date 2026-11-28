@@ -684,7 +684,7 @@ NOT_BLOCKS = {
     "Results": "results", "FrequencyResults": "results", "ModeResults": "results", "TimeResults": "results",
     "SweepResults": "results", "Data": "results", "Field": "results",
     "Point": "evaluation of results", "Points": "evaluation of results", "Polar": "evaluation of results",
-    "Arc": "evaluation of results", "Line": "evaluation of results", "On": "evaluation of results",
+    "Arc": "evaluation of results", "Line": "evaluation of results", "On": "evaluation of results", "Plane": "evaluation of results",
     "spl": "evaluation of results",
     "load": "reads results", "load_data": "reads results", "compare": "compares results",
     "read_reference": "reads reference tables (text exports of commercial FE software)", "set_verbosity": "logging",

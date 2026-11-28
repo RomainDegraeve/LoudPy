@@ -24,8 +24,10 @@ The JSON:
      "plots": [PlotSpec dicts]                 (optional) plots kept with the simulation (lp.plot.PlotSpec.to_dict;
                                                each may name its result: "result", and a kept export how it
                                                is written: "export": {"format", "file", "entries"})
-     "studies": [{"name": …, "type": "Modes", "params": {…}}, {"name": …, "type": "Sweep", "params": {…},
-                  "study": the swept study's node}, …]}
+     "studies": [{"name": …, "type": "Modes", "params": {…}, "plots": [PlotSpec dicts]}, {"name": …,
+                  "type": "Sweep", "params": {…}, "study": the swept study's node}, …]}
+                                               a study's "plots" (optional) are drawn on its results and saved by
+                                               the generated script (plots/<study>/<name>.png)
 
 A study driven by one of the circuits names it: "drive": {"type": "CircuitRef", "params": {"name": …}}; the script
 writes each circuit once as a variable (its name) and the studies use it (drive=xo).
@@ -165,13 +167,17 @@ class Document:
                 out.append((f"circuits/{cname}", f"circuit {cname!r}: a Circuit node, got {node!r}"))
                 continue
             out += [(f"circuits/{cname}", f"circuit {cname!r}: {e}") for e in schema.check(node)]
-        for i, spec in enumerate(self.plots):
-            from loudpy.plot.spec import PlotSpec
-            where = f"plots/{spec.get('name') or i}" if isinstance(spec, dict) else f"plots/{i}"
+        from loudpy.plot.spec import PlotSpec
+        kept = [(f"plots/{spec.get('name') or i}" if isinstance(spec, dict) else f"plots/{i}", f"plot {i}", spec)
+                for i, spec in enumerate(self.plots)]
+        kept += [(f"studies/{s.get('name')}/plots/{p.get('name') or i}" if isinstance(p, dict) else
+                  f"studies/{s.get('name')}/plots/{i}", f"study {s.get('name')!r}, plot {i}", p)
+                 for s in self.studies for i, p in enumerate(s.get("plots") or [])]
+        for where, what, spec in kept:
             try:
-                PlotSpec.from_dict({k: v for k, v in spec.items() if k not in ("result", "export")})
+                PlotSpec.from_dict({k: v for k, v in spec.items() if k not in ("result", "export", "study")})
             except Exception as e:                                   # noqa: BLE001  (said with its path)
-                out.append((where, f"plot {i}: {e}"))
+                out.append((where, f"{what}: {e}"))
         names = [s.get("name") for s in self.studies]
         if len(set(names)) != len(names):
             out.append(("studies", f"studies: names must differ, got {names}"))
@@ -451,10 +457,16 @@ def _study_code(s: dict, target: str, path) -> list[str]:
     else:
         study, solve = make(_node(s), target)
     name = s["name"]
+    plots = [f"lp.plot.save_plots(res, {_plots_code(s['plots'])}, HERE / 'plots' / {name!r})"] if s.get("plots") else []
     if s["type"] == "FrequencyResponse" and target == "scene" and not any(a.startswith("store=") for a in solve):
         return [f"study = {study}",
-                f"study.solve({', '.join(solve + [f'store=lp.result_path(HERE, {name!r}, study)'])})"]
-    return [f"study = {study}", f"res = study.solve({', '.join(solve)})", f"res.save(HERE, name={name!r})"]
+                f"res = study.solve({', '.join(solve + [f'store=lp.result_path(HERE, {name!r}, study)'])})"] + plots
+    return [f"study = {study}", f"res = study.solve({', '.join(solve)})", f"res.save(HERE, name={name!r})"] + plots
+
+
+def _plots_code(plots) -> str:
+    """A study's kept plots as a Python literal (plain data: PlotSpec dicts)."""
+    return repr([{k: v for k, v in p.items() if k not in ("result", "export", "study")} for p in plots])
 
 
 def _relative(p: str, base: Path) -> str:

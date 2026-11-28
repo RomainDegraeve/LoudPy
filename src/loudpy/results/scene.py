@@ -29,7 +29,7 @@ import numpy as np
 
 from loudpy.results.data import Data
 from loudpy.results.results import FrequencyResults
-from loudpy.results.selection import Arc, as_selection
+from loudpy.results.selection import Arc, as_selection, shaped
 from loudpy.errors import ResultsError, SelectionError
 
 
@@ -319,10 +319,7 @@ class SceneResults(FrequencyResults):
 
     def _pressure_data(self, P, sel):
         coords = {"f": self.frequencies}
-        if sel.dim is None:
-            P = P[:, 0]
-        else:
-            coords[sel.dim] = sel.coord
+        P = shaped(P, sel, coords)
         return Data(P, coords, "p", meta=self._meta(at=sel.describe()))
 
     # ── elastic walls ─────────────────────────────────────────────────────
@@ -452,15 +449,23 @@ class SceneResults(FrequencyResults):
             raise ResultsError("these results have no cavity modes")
         return self.scene["c"] * np.sqrt(np.maximum(np.asarray(cav["kappa2"]), 0.0)) / (2 * np.pi)
 
-    def _cavity(self, pts):
+    def _cavity(self, pts, outside: str = "nearest"):
+        """Cavity pressure at points (nearest cavity node); outside="nan": NaN farther than twice the node spacing
+        from every cavity node (a plane through the scene: the cavity's values inside it only)."""
+        from scipy.spatial import cKDTree
         cav = self.attachments.get("cavity")
         if cav is None:
             raise ResultsError("these results have no cavity modes")
         nodes = np.asarray(cav["nodes"])
-        rows = np.array([int(np.argmin(np.linalg.norm(nodes - p, axis=1))) for p in pts])
+        tree = cKDTree(nodes)
+        dist, rows = tree.query(np.asarray(pts, float))
         uniq, inv = np.unique(rows, return_inverse=True)                  # increasing rows (lazy datasets)
         psi = np.asarray(cav["psi"][uniq])
-        return self._stacked("P_cavity") @ psi[inv].T
+        P = self._stacked("P_cavity") @ psi[inv].T
+        if outside == "nan" and len(nodes) > 1:
+            spacing = float(np.median(tree.query(nodes, k=2)[0][:, 1]))
+            P[:, dist > 2.0 * spacing] = np.nan
+        return P
 
     def cavity_mesh(self, cavity=None):
         """The cavity mesh (geometry.Mesh, TET10 group "air"): from the results, or from a CavityModes
@@ -510,12 +515,22 @@ class SceneResults(FrequencyResults):
             np.linalg.norm(pts - np.asarray(h["center"]), axis=1) >= h["radius"]
         if out.any():
             P[:, out] = self._far(pts[out])
-        if (~out).any():
+        if h and getattr(sel, "outside", "nearest") == "nan":         # below the ground of a half-space: no air
+            up = int(h.get("up", 1))
+            below = pts[:, up] < float(h["center"][up]) - 1e-9 * float(h["radius"])
+            out &= ~below
+        else:
+            below = np.zeros(len(pts), bool)
+        if (~out & ~below).any():
+            inner_pts = ~out & ~below
             if "p" in self.names:
                 from loudpy.results.selection import Points
-                P[:, ~out] = np.asarray(self.probe("p", Points(pts[~out])))
+                inner = Points(pts[inner_pts])
+                inner.outside = getattr(sel, "outside", "nearest")    # (a plane: NaN inside the solids)
+                P[:, inner_pts] = np.asarray(self.probe("p", inner))
             else:
-                P[:, ~out] = self._cavity(pts[~out])
+                P[:, inner_pts] = self._cavity(pts[inner_pts], getattr(sel, "outside", "nearest"))
+        P[:, below] = np.nan
         return self._pressure_data(P, sel)
 
     def spl(self, at, rms: bool = True) -> Data:

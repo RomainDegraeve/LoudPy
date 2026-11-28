@@ -5,6 +5,32 @@ versions follow [Semantic Versioning](https://semver.org/) (0.x: the API may sti
 
 ## [Unreleased]
 
+- Plotting rebuilt as one pipeline (`lp.plot.spec`), the same for every kind of result, quantity, view and export:
+  what (`lp.plot.catalog`: a quantity evaluated whole at a place, or an FE field) → transform (`"spectrum"` of a
+  time signal, `"impulse"` response of a frequency response: PlotSpec `transform`) → component (`"r"`, `"z"`,
+  `"theta"` / `"x"`, `"y"`, `"z"`, `"magnitude"`, `"vector"`) → show (`lp.plot.display`: abs, real, imag, phase,
+  dB re 1 unit, SPL for a pressure only, instant with a phase control) → view (chosen among those the data's
+  dimensions allow). `lp.plot.spec.options(res, spec)` gives the choices that work for every setting, read from the
+  data, and `every_spec(res)` every combination; `tests/test_plot_contract.py` resolves, shows and exports all of
+  them on results of every kind and checks for silent failures (before: 692 of 2953 combinations offered by the
+  interface failed, 18 silently). Changed: the rolling phase is show `"instant"` (`"real"` is the real part, no
+  phase control); `"db"` is dB re 1 unit (SPL only for a pressure); a field's component and the magnitude of a vector
+  are a `component`, not a show (former specs still read); `Resolved.data` is the data as evaluated (complex
+  values kept), `Resolved.shown()` as shown; a deformed field moves by `Resolved.deformed_points()` (one scale over
+  the phases; v and a drawn on the shape u gives); arrows for a vector field.
+- Field `"p+u"`: the pressure in the air with the structure on top (coloured by |u|, deformed with `deform`, framed
+  on the structure); a 3D field takes a plane place: its view cut by that plane.
+- Plots kept with a study: a study of a document may hold `"plots"` (PlotSpec dicts, checked by the document); the
+  generated script draws and saves them after the study (`lp.plot.save_plots(res, plots, folder)`: one file per plot,
+  a plot that cannot be drawn said and skipped). Example 18 keeps five; examples 05 and 07 draw kept plots.
+- A plane through a half-space scene: no air below the ground (NaN), the default plane starts at the ground.
+- `lp.Plane(origin, u, v, n)` (and `Plane.through(center, normal, size)`): a grid of points — a pressure map in 2D, a
+  cut through a 3D scene — evaluated like any place (NaN outside the mesh: `Mesh.interpolation(outside="nan")`);
+  places offered per quantity (`lp.plot.where`): a region of the solid is no longer offered for an air pressure.
+- 3D scenes with cavity modes only (no stored pressure field) offer the pressure, the SPL and the cavity pressure
+  field (they offered nothing).
+- Transients: velocity and acceleration at points (du/dt, d²u/dt²) and as fields (v, a); `Data.impulse_response`
+  for data with other dimensions (a line, a plane), vectorised, resolution the lowest computed frequency by default.
 - Renamed, without vendor names: the reader of reference results is `lp.read_reference` (its table
   `ReferenceTable`, module `loudpy.results.reference`): the same reader of text exports with `%` headers; the
   reference cases live in `tests/data/reference`.

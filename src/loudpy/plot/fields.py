@@ -53,32 +53,37 @@ def field_title(f) -> str:
     return head
 
 
-def scalar_values(f, show):
-    """(values, quantity, cmap, symmetric) of what is shown of a field."""
-    if show is None:
-        show = "spl" if f.name == "p" and np.iscomplexobj(f.values) else "abs"
-    if show == "spl":
-        s = f.spl()
-        return s.values, s.quantity, style.CMAPS["spl"], False
+def scalar_values(f, show, component=None, phase=None):
+    """(values, quantity, cmap, symmetric) of what is shown of a field (loudpy.plot.display: the component — one,
+    or the magnitude of a vector — then the show; "instant" at `phase` [°], or at the phase of the peak when None).
+    Former shows "r", "z", "theta" stand for that component's modulus."""
+    from loudpy.plot import display
     if show in ("r", "z", "theta"):
-        c = f.component(show)
-        return np.abs(c.values), c.quantity.part("abs"), style.CMAPS["displacement"], False
-    if show == "abs":
-        m = f.magnitude() if (f.is_vector or np.iscomplexobj(f.values)) else f
-        kind = "pressure" if f.name == "p" else "displacement"
-        return np.asarray(m.values, float), m.quantity, style.CMAPS.get(kind if kind != "pressure" else "spl"), False
-    if show in ("real", "imag"):
-        v = getattr(f, show)
-        vals = v.values if not f.is_vector else v.values[:, np.argmax(np.abs(v.values).max(axis=0))]
-        return vals, v.quantity, style.DIVERGING, True
-    if show == "instant":
+        component, show = show, "abs"
+    if show == "instant" and phase is None:                          # a script: the phase of the largest value
         v = _instant(f.values)
-        vals = v if v.ndim == 1 else v[:, np.argmax(np.abs(v).max(axis=0))]
-        return vals, f.quantity.part("real"), style.DIVERGING, True
-    if show == "phase":
-        ph = f.phase()
-        return ph.values, ph.quantity, style.CMAPS["phase"], False
-    raise ValueError(f"unknown show={show!r}: 'spl', 'abs', 'real', 'imag', 'instant', 'phase', 'r', 'z', 'theta'")
+        g = f.with_values(v, f.quantity.part("real"))
+        show = "real"
+    else:
+        g = f
+    if display.is_vector(g) and component in (None, "", "vector"):
+        component = "magnitude"
+    shown = display.component(g, component, show or "auto", float(phase or 0.0))
+    s = display.resolved(f if not display.is_vector(f) else display.first_component(f), show)
+    vals = np.asarray(shown.values, float)
+    name = shown.quantity.name
+    if name == "spl" or s == "spl":
+        return vals, shown.quantity, style.CMAPS["spl"], False
+    if s == "phase":
+        return vals, shown.quantity, style.CMAPS["phase"], False
+    if s in ("real", "imag", "instant") and component != "magnitude" and display.is_complex(f):
+        return vals, shown.quantity, style.DIVERGING, True
+    if s == "real" and not display.is_complex(f) and component != "magnitude" and np.nanmin(vals) < 0:
+        return vals, shown.quantity, style.DIVERGING, True
+    if s == "db":
+        return vals, shown.quantity, style.CMAPS.get("level", "magma"), False
+    kind = "spl" if f.name == "p" else "displacement"
+    return vals, shown.quantity, style.CMAPS.get(kind, "viridis"), False
 
 
 # ── one field ────────────────────────────────────────────────────────────────
@@ -86,7 +91,8 @@ def scalar_values(f, show):
 def field(f, show: str | None = None, ax=None, deformed=None, scale: float | None = None, factor: float | None = None,
           mirror: bool = False,
           outline: bool = True, mesh: bool = False, cmap=None, vmin=None, vmax=None, range_db: float | None = 50.0,
-          xlim=None, ylim=None, title=None, colorbar: bool = True, **kwargs):
+          xlim=None, ylim=None, title=None, colorbar: bool = True, component: str | None = None,
+          phase: float | None = None, points=None, arrows: bool = False, **kwargs):
     """
     A Field on its mesh; returns the axes.
 
@@ -98,13 +104,17 @@ def field(f, show: str | None = None, ax=None, deformed=None, scale: float | Non
     mirror    : full section −r … r (axisymmetric fields)
     outline   : region outlines; mesh: element edges
     range_db  : SPL maps: colour range below the top (top = 99.5th percentile; None: full range)
+    component : of a vector: "r", "z", "theta", "magnitude" (default); phase [°]: the instant shown ("instant")
+    points    : the node coordinates to draw at (a deformed shape already computed: Resolved.deformed_points)
+    arrows    : a vector field's arrows on top (its real part at the phase shown)
     """
     if f.mesh.dim == 3:
         from loudpy.plot.view3d import field3d
-        return field3d(f, show=show, ax=ax, cmap=cmap, vmin=vmin, vmax=vmax, title=title, colorbar=colorbar, **kwargs)
+        return field3d(f, show=show, ax=ax, cmap=cmap, vmin=vmin, vmax=vmax, title=title, colorbar=colorbar,
+                       component=component, phase=phase, **kwargs)
     if ax is None:
         _, ax = style.figure("field")
-    vals, q, cm, symmetric = scalar_values(f, show)
+    vals, q, cm, symmetric = scalar_values(f, show, component, phase)
     cmap = cmap or cm
     if q.name == "spl" and vmin is None and range_db is not None:
         top = float(np.nanpercentile(vals, 99.5)) if vmax is None else vmax
@@ -112,9 +122,12 @@ def field(f, show: str | None = None, ax=None, deformed=None, scale: float | Non
     if symmetric and vmin is None and vmax is None:
         vmax = float(np.nanmax(np.abs(vals))) or 1.0
         vmin = -vmax
-    xy = np.asarray(f.mesh.coords, float).copy()
+    xy = np.asarray(f.mesh.coords, float).copy()[:, :2]
     rest = xy.copy()
-    if deformed is not None and deformed is not False:
+    if points is not None:
+        xy = np.asarray(points, float)[:, :2]
+        deformed = True if not np.allclose(xy, rest) else None
+    elif deformed is not None and deformed is not False:
         u = f if deformed is True else deformed
         if u.name not in ("u", "v", "a") or not u.is_vector:
             raise ValueError("deformed= needs a displacement field (u)")
@@ -139,6 +152,8 @@ def field(f, show: str | None = None, ax=None, deformed=None, scale: float | Non
                 seg0 = _outline_segments(f.mesh, rest * [sgn, 1])
                 ax.add_collection(LineCollection(seg0, colors="0.6", linewidths=0.4, linestyles=(0, (2, 2))))
             ax.add_collection(LineCollection(_outline_segments(f.mesh, xy * [sgn, 1]), colors="0.15", linewidths=0.4))
+        if arrows and f.is_vector:
+            _arrows(ax, f, xy, sgn, phase)
     if mirror:
         ax.axvline(0.0, color="0.3", lw=0.4, ls="-.")
     ax.set_aspect("equal")
@@ -153,6 +168,18 @@ def field(f, show: str | None = None, ax=None, deformed=None, scale: float | Non
         ax.figure.colorbar(tp, ax=ax, label=q.axis_label(), pad=0.02, shrink=0.9)
     ax.set_title(field_title(f) if title is None else title)
     return ax
+
+
+def _arrows(ax, f, xy, sgn=1.0, phase=None, n_max: int = 400):
+    """Arrows of a vector field (r, z components) at up to n_max nodes, at the phase shown (the peak's when None)."""
+    v = np.asarray(f.values)
+    if np.iscomplexobj(v):
+        v = np.real(v * np.exp(1j * np.deg2rad(phase))) if phase is not None else _instant(v)
+    v = v[:, :2]
+    step = max(1, len(xy) // n_max)
+    k = np.arange(0, len(xy), step)
+    ax.quiver(sgn * xy[k, 0], xy[k, 1], sgn * v[k, 0], v[k, 1], color="k", alpha=0.7, width=0.002,
+              angles="xy", zorder=5)
 
 
 @style.styled

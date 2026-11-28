@@ -1,0 +1,192 @@
+"""
+The plotting contract: on results of every kind (modes with several azimuthal orders, a coupled frequency response
+driven by a voltage, a transient, a parametric sweep, a 3D scene), every spec that lp.plot.spec.every_spec offers —
+each quantity at each kind of place, each transform, component, show and view, each field with each component, show
+and deform — resolves, is shown and is exported; one of each view is drawn; and nothing fails silently: real and
+imaginary parts differ for complex values, the phase of an instant moves it, a deformed field moves, the values are
+not all NaN. A program that offers only what options() / every_spec() say therefore offers nothing that fails.
+"""
+import collections
+
+import matplotlib
+import numpy as np
+import pytest
+
+import loudpy as lp
+from loudpy.plot import display
+from loudpy.plot.spec import PlotSpec, every_spec, options
+from support import current_api as api
+
+matplotlib.use("Agg")
+FREQS = [150.0, 400.0, 900.0, 1600.0]
+
+
+@pytest.fixture(scope="module")
+def kinds(mesh_dir, tmp_path_factory):
+    """Results of each kind, small."""
+    folder = tmp_path_factory.mktemp("contract")
+    fsi = api._meshed(api.speaker_model(acoustic=True), mesh_dir, api._speaker_tag(1e-3, True, False))
+    voltage = lp.FrequencyResponse(fsi, drive=lp.Voltage(2.83, Re=8.0, Le=4e-4, Bl=7.0)).solve(FREQS)
+    meca = api._meshed(api.speaker_model(), mesh_dir, api._speaker_tag(1e-3, False, False))
+    modes = lp.Modes(meca).solve(f_max=2500.0, f_min=20.0, orders=[0, 1], n_per_shift=8)
+    time = api.speaker_transient(mesh_dir, n_steps=40)[1].solve(n_steps=40)
+    from test_parameters import plate_model
+    plate = plate_model()
+    plate.mesh(folder / "plate.msh")
+    sweep = lp.Sweep(lp.Modes(plate), "E", [1.9e11, 2.1e11]).solve(f_max=2000.0, f_min=10.0, n_per_shift=6)
+    return {"voltage": voltage, "modes": modes, "time": time, "sweep": sweep}
+
+
+def _check(res, spec, seen, tmp_path):
+    """Resolve, show and export one spec; the silent failures of its kind."""
+    out = PlotSpec.from_dict(spec).resolve(res)
+    shown = out.shown()
+    v = np.asarray(shown.values)
+    assert v.dtype.kind != "c" or display.is_field(shown) and out.component == "vector", spec
+    if v.size and v.dtype.kind in "fc":
+        assert np.isfinite(v).any() or (spec.get("where") or {}).get("kind") == "plane", f"all NaN: {spec}"
+    key = (spec["quantity"], (spec.get("where") or {}).get("kind"), out.view, spec.get("component"),
+           spec.get("transform", ""))
+    if key not in seen:                                              # one export of each data / place / view
+        seen.add(key)
+        path = tmp_path / f"x{len(seen)}{'.vtu' if display.is_field(shown) else '.csv'}"
+        (shown if not display.is_field(shown) or shown.values.ndim == 1 else out.data).export(path)
+        assert path.exists() and path.stat().st_size > 0
+    return out
+
+
+def _same(a, b) -> bool:
+    """Equal to round-off, relative to their size (both zero: not compared — u_r on the axis, u_θ of order 0)."""
+    a, b = np.nan_to_num(np.asarray(a.values, float)), np.nan_to_num(np.asarray(b.values, float))
+    scale = max(np.abs(a).max(initial=0.0), np.abs(b).max(initial=0.0))
+    return scale > 0 and np.allclose(a, b, rtol=1e-9, atol=1e-9 * scale)
+
+
+def _silent(res, spec):
+    """Real ≠ imaginary, an instant moves with its phase, a deformed field moves."""
+    st = spec.get("style", {})
+    out = PlotSpec.from_dict(spec).resolve(res)
+    if st.get("show") == "imag":
+        real = PlotSpec.from_dict({**spec, "style": {**st, "show": "real"}}).resolve(res).shown()
+        assert not _same(real, out.shown()), f"real and imaginary parts draw the same: {spec}"
+    if st.get("show") == "instant":
+        later = PlotSpec.from_dict({**spec, "at": {**spec.get("at", {}), "phase": 90.0}}).resolve(res).shown()
+        assert not _same(later, out.shown()), f"the phase does not move the instant: {spec}"
+    if st.get("deform"):
+        if getattr(res, "kind", "") == "time":                        # (a transient starts at rest: a later step)
+            out = PlotSpec.from_dict({**spec, "at": {"t": {"index": len(res) - 1}}}).resolve(res)
+        rest = np.asarray(out.deform.mesh.coords, float)
+        assert np.abs(out.deformed_points() - rest).max() > 0, f"deform on, nothing moves: {spec}"
+
+
+@pytest.mark.parametrize("name", ["voltage", "modes", "time", "sweep"])
+def test_every_offered_spec_works(kinds, name, tmp_path):
+    res = kinds[name]
+    specs = list(every_spec(res))
+    assert len(specs) > 30, f"{name}: only {len(specs)} specs offered"
+    failed, seen, views = [], set(), {}
+    for spec in specs:
+        try:
+            out = _check(res, spec, seen, tmp_path)
+            _silent(res, spec)
+            views.setdefault(out.view, spec)
+        except Exception as e:                                       # noqa: BLE001  (collected, all said at once)
+            failed.append(f"{type(e).__name__}: {str(e)[:200]} — {spec}")
+    assert not failed, f"{len(failed)} of {len(specs)} offered specs fail on {name}:\n" + "\n".join(failed[:30])
+    import matplotlib.pyplot as plt
+    for view, spec in views.items():                                 # one of each view drawn
+        PlotSpec.from_dict(spec).resolve(res).plot()
+        plt.close("all")
+
+
+def test_what_is_offered_follows_the_data(kinds):
+    """The choices are read from the data: a transient offers its spectrum and v, a of its displacement field; a
+    frequency response its impulse response, the impedance, Bode and Nyquist; modes neither; a plane is a map;
+    the displacement's components, its magnitude and the vector; a pressure SPL, a displacement no SPL."""
+    t, v, m = kinds["time"], kinds["voltage"], kinds["modes"]
+    assert options(t, {"quantity": "displacement"})["transform"] == ["", "spectrum"]
+    assert {"v", "a"} <= set(options(t, {"quantity": "field"})["field"])
+    o = options(v, {"quantity": "pressure", "where": lp.plot.where.default(v, "point", "p")})
+    assert o["transform"] == ["", "impulse"] and "spl" in o["show"] and {"bode", "nyquist"} <= set(o["view"])
+    assert "impedance" in options(v, {})["quantity"]
+    od = options(v, {"quantity": "displacement", "where": lp.plot.where.default(v, "point", "u")})
+    assert od["component"] == ["r", "z", "magnitude", "vector"] and "spl" not in od["show"]
+    assert options(m, {"quantity": "displacement"})["transform"] == [""]
+    plane = lp.plot.where.default(v, "plane", "p")
+    op = options(v, {"quantity": "spl", "where": plane})
+    assert "map" in op["view"] and set(op["axes"]) >= {"r", "z"}
+    assert "on" in options(v, {"quantity": "displacement"})["where"]
+    regions_p = options(v, {"quantity": "pressure", "where": {"kind": "on", "name": "x"}}).get("places", [])
+    assert "cone" not in regions_p                                   # a solid region is not offered for a pressure
+
+
+def test_spectrum_and_impulse_response(kinds):
+    """The spectrum of a transient's displacement peaks at its drive frequency; the impulse response of a
+    frequency response comes back to it by FFT on the computed band."""
+    t = kinds["time"]
+    w = lp.plot.where.default(t, "point", "u")
+    out = PlotSpec(quantity="displacement", where=w, component="z", transform="spectrum").resolve(t)
+    assert out.data.dims == ("f",) and np.iscomplexobj(out.data.values)
+    v = kinds["voltage"]
+    imp = PlotSpec(quantity="impedance", transform="impulse").resolve(v)
+    assert imp.data.dims == ("t",) and np.isrealobj(imp.data.values)
+    plane = PlotSpec(quantity="pressure", where=lp.plot.where.default(v, "plane", "p"), transform="impulse",
+                     view="map").resolve(v)
+    assert set(plane.data.dims) == {"r", "z"} and [c.dim for c in plane.controls] == ["t"]
+
+
+@pytest.mark.slow
+def test_every_offered_spec_works_on_a_scene(mesh_dir, cache_dir, tmp_path):
+    """A 3D scene (a driver in a box: cavity modes, no stored pressure field): pressure and SPL at points, along a
+    line, on an arc and on planes; its cavity pressure field."""
+    from test_scene import FRONT, H, REAR, W, box_cabinet
+    api.driver_modes(mesh_dir, cache_dir)
+    driver = lp.Driver.from_modes(cache_dir / "driver_modes.h5", [0, 1, 2], f_max=5000.0,
+                                  geometry=api.SPEAKER_GEO, rear=REAR, front=FRONT)
+    scene = lp.Scene(box_cabinet, [driver.place("main", at=(W / 2, H / 2))])
+    scene.cavity(f_max=3000.0, eta=0.02, file="box_one_driver.msh", cache_modes=False)
+    scene.mesh(mesh_dir, reuse="always")
+    res = lp.FrequencyResponse(scene, drive=lp.Force(1.0)).solve(FREQS)
+    q = options(res, {})["quantity"]
+    assert {"spl", "pressure", "field"} <= set(q)
+    assert "plane" in options(res, {"quantity": "spl"})["where"]
+    specs = list(every_spec(res))
+    failed, seen = [], set()
+    kinds_ = collections.Counter()
+    for spec in specs:
+        try:
+            _check(res, spec, seen, tmp_path)
+            kinds_[(spec.get("where") or {}).get("kind")] += 1
+        except Exception as e:                                       # noqa: BLE001
+            failed.append(f"{type(e).__name__}: {str(e)[:200]} — {spec}")
+    assert not failed, f"{len(failed)} of {len(specs)} offered specs fail on the scene:\n" + "\n".join(failed[:30])
+    assert kinds_["plane"] > 0
+
+
+def test_pressure_and_structure_together(kinds, tmp_path):
+    """Field "p+u": the pressure in the air, the structure on top deformed and coloured by |u|; drawn and saved."""
+    v = kinds["voltage"]
+    assert "p+u" in options(v, {"quantity": "field"})["field"]
+    out = PlotSpec(quantity="field", field="p+u", style={"show": "instant", "deform": True}).resolve(v)
+    assert out.data.name == "p" and out.structure.name == "u" and out.deform is out.structure
+    assert [c.dim for c in out.controls] == ["f", "phase"]
+    paths = lp.plot.save_plots(v, [{"quantity": "field", "field": "p+u", "style": {"deform": True}, "name": "pu"},
+                                   {"quantity": "nonsense"}], tmp_path)
+    assert [p.name for p in paths] == ["pu.png"]                      # (the bad one said and skipped)
+
+
+def test_plots_kept_with_a_study(tmp_path):
+    """A study's plots are kept in the document (checked) and drawn by its generated script."""
+    model = api.speaker_model(acoustic=True)
+    plots = [{"quantity": "spl", "where": {"kind": "point", "point": [0.0, 0.1]}, "name": "spl_axis"},
+             {"quantity": "field", "field": "p+u", "name": "field"}]
+    doc = lp.Document.of(model, [{"name": "fr", "type": "FrequencyResponse",
+                                  "params": {"drive": {"type": "Force", "params": {"amplitude": 1.0}},
+                                             "freqs": [200.0, 400.0]}, "plots": plots}], name="spk", folder=tmp_path)
+    assert doc.check() == []
+    assert lp.Document.from_dict(doc.to_dict()).studies[0]["plots"] == plots           # saved and read back
+    script = doc.to_script()
+    assert "lp.plot.save_plots(" in script and "'spl_axis'" in script and "HERE / 'plots' / 'fr'" in script
+    compile(script, "spk.py", "exec")
+    doc.studies[0]["plots"].append({"quantity": "spl", "nonsense": 1})
+    assert any("study 'fr', plot 2" in m for m in doc.check())

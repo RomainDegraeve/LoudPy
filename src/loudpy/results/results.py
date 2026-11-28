@@ -39,7 +39,7 @@ import numpy as np
 from loudpy.geometry.mesh import Mesh
 from loudpy.results.data import Data, Field, spl  # noqa: F401  (spl re-exported)
 from loudpy.results.quantities import COMPONENTS, quantity
-from loudpy.results.selection import as_selection
+from loudpy.results.selection import as_selection, shaped
 from loudpy.errors import ResultsError
 
 PHYSICS_OF = {"u": "solid", "v": "solid", "a": "solid", "p": "air"}
@@ -243,6 +243,20 @@ class Results:
                      meta=self._meta(index=g, block=b.label, **({"order": int(b.meta["order"])}
                                                                  if "order" in b.meta else {})))
 
+    def _time_derivative(self, name, index, u) -> Field:
+        """v or a of a transient at entry `index`: second-order differences over the neighbouring time steps."""
+        n = len(self)
+        k = int(np.clip(index, 1, n - 2))
+        t = np.asarray(self.values, float)
+        U = [np.asarray(self.field("u", index=j).values) for j in (k - 1, k, k + 1)]
+        h0, h1 = t[k] - t[k - 1], t[k + 1] - t[k]
+        if name == "v":
+            vals = (-h1 / (h0 * (h0 + h1))) * U[0] + ((h1 - h0) / (h0 * h1)) * U[1] + (h0 / (h1 * (h0 + h1))) * U[2]
+        else:
+            vals = 2.0 * (U[0] / (h0 * (h0 + h1)) - U[1] / (h0 * h1) + U[2] / (h1 * (h0 + h1)))
+        return Field(name, u.mesh, vals, u.coordinate, u.coord, u.extra, name,
+                     {**u.meta, "derived": "du/dt" if name == "v" else "d²u/dt²"})
+
     def _groups(self, what) -> dict:
         if self.model is None or not self.model.groups:
             raise ResultsError(f"{what} needs the physical data of the mesh groups: results saved with loudpy "
@@ -253,6 +267,8 @@ class Results:
         from loudpy.results import derived
         if name in ("v", "a"):
             u = self.field("u", index=index)
+            if u.coord == "t" and len(self) > 2:                      # a transient: du/dt, d²u/dt² (differences)
+                return self._time_derivative(name, index, u)
             if self.real or u.coord != "f":
                 raise ResultsError(f"no stored field {name!r} in these results")
             w = 2 * np.pi * u.coordinate
@@ -289,7 +305,8 @@ class Results:
             if name not in b.fields:
                 raise ResultsError(f"no field {name!r} in block {b.label!r} (fields: {list(b.fields)})")
             mesh = b.mesh_of(name)
-            out.append(_at_rows(b.fields[name], mesh.interpolation(sel.points(mesh.dim))))
+            out.append(_at_rows(b.fields[name], mesh.interpolation(sel.points(mesh.dim),
+                                                                   outside=getattr(sel, "outside", "nearest"))))
         width = max(o.shape[-1] for o in out) if out[0].ndim == 3 else 0
         if width:                                                         # mode sets with and without u_theta
             out = [np.concatenate([o, np.zeros(o.shape[:-1] + (width - o.shape[-1],), o.dtype)], axis=-1)
@@ -301,10 +318,7 @@ class Results:
         if v.ndim == 3 and component is not None:
             v, q = v[..., COMPONENTS[component]], quantity(f"{name}_{component}")
         coords: dict = {self.dim: self._coord()}
-        if sel.dim is None:
-            v = v[:, 0]
-        else:
-            coords[sel.dim] = sel.coord
+        v = shaped(v, sel, coords)
         if v.ndim == len(coords) + 1:
             coords["component"] = np.array(["r", "z", "theta"][:v.shape[-1]])
         return Data(v, coords, q, meta=self._meta(at=sel.describe()))

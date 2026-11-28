@@ -2618,6 +2618,7 @@ Public names of loudpy that a simulation is not made of:
 - ``Arc``: evaluation of results
 - ``Line``: evaluation of results
 - ``On``: evaluation of results
+- ``Plane``: evaluation of results
 - ``spl``: evaluation of results
 - ``load``: reads results
 - ``load_data``: reads results

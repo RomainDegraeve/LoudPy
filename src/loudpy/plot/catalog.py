@@ -1,0 +1,149 @@
+"""
+What can be plotted or exported from results: one entry per quantity — its title, when results offer it, the FE
+field it reads (which decides the places offered), and how it is evaluated at a place. A quantity is evaluated
+whole (every entry, every point of the place, every component of a vector); the component, the part shown, the
+transform and the view are chosen afterwards (loudpy.plot.display, loudpy.plot.spec), the same for every quantity.
+
+    QUANTITIES                 name → Quantity
+    quantities(res)            the quantities these results offer
+    fields(res)                the FE fields quantity "field" offers: the stored ones, v and a of a displacement
+                               (jω u, −ω² u harmonic; the time derivative of a transient), a scene's pressure, and
+                               "p+u" (the pressure in the air with the structure on top, coloured by |u|: 2D)
+    field_at(res, name, k)     that field at entry k (a mode shape, a frequency, a time step)
+    TRANSFORMS                 "" (none), "spectrum" (the FFT of a time signal: over f), "impulse" (the impulse
+                               response of a frequency response: over t); transforms(res) those that apply
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Callable
+
+from loudpy.errors import ResultsError
+from loudpy.plot.where import is_scene
+
+PLACES = ("point", "line", "arc", "plane", "on")
+COUPLED = "p+u"                                                       # the pressure and the structure together
+TRANSFORMS = {"": "none", "spectrum": "spectrum (FFT of the time signal)",
+              "impulse": "impulse response (inverse FFT of the frequency response)"}
+
+
+@dataclass(frozen=True)
+class Quantity:
+    """A plottable quantity: title, offered(res) → bool, evaluate(res, selection, spec) → lp.Data | lp.Field,
+    the places it takes (() : its own dimensions, e.g. an impedance over f) and the FE field it reads."""
+    title: str
+    offered: Callable
+    evaluate: Callable
+    where: tuple = PLACES
+    reads: str | None = None
+
+
+def names(res) -> list:
+    """The stored FE fields."""
+    return list(getattr(res, "names", ()) or ())
+
+
+def kind(res) -> str:
+    """The kind of results: "modes", "frequency", "time" ("" for others)."""
+    return getattr(res, "kind", "")
+
+
+def _pressure(res) -> bool:
+    """Whether results give a pressure at a point: a stored p, a scene's cavity modes or exterior expansion."""
+    if "p" in names(res):
+        return True
+    return is_scene(res) and (res.attachments.get("cavity") is not None or bool(res.scene.get("hemisphere")))
+
+
+def _impedance(res) -> bool:
+    if kind(res) != "frequency":
+        return False
+    if is_scene(res):
+        try:
+            res.impedance()
+            return True
+        except Exception:                                            # noqa: BLE001  (no voltage drive)
+            return False
+    return "I_coil" in getattr(res.blocks[0], "extra", {})
+
+
+def _forced(res) -> bool:
+    return kind(res) in ("frequency", "time")
+
+
+QUANTITIES: dict[str, Quantity] = {
+    "spl": Quantity("SPL", lambda r: kind(r) == "frequency" and _pressure(r), lambda r, at, s: r.spl(at=at),
+                    reads="p"),
+    "pressure": Quantity("Pressure", lambda r: _forced(r) and _pressure(r), lambda r, at, s: r.pressure(at=at),
+                         reads="p"),
+    "displacement": Quantity("Displacement", lambda r: "u" in names(r),          # modes too: their shapes
+                             lambda r, at, s: r.displacement(at=at), reads="u"),
+    "velocity": Quantity("Velocity", lambda r: _forced(r) and "u" in names(r), lambda r, at, s: r.velocity(at=at),
+                         reads="u"),
+    "acceleration": Quantity("Acceleration", lambda r: _forced(r) and "u" in names(r),
+                             lambda r, at, s: r.acceleration(at=at), reads="u"),
+    "impedance": Quantity("Electrical impedance", _impedance, lambda r, at, s: r.impedance(), where=()),
+    "field": Quantity("A field at one entry", lambda r: bool(fields(r)), lambda r, at, s: None, where=()),
+}
+
+
+def quantities(res) -> list[str]:
+    """The quantities these results offer (one run of a sweep)."""
+    out = []
+    for name, q in QUANTITIES.items():
+        try:
+            if q.offered(res):
+                out.append(name)
+        except Exception:                                            # noqa: BLE001  (results without that part)
+            continue
+    return out
+
+
+def fields(res) -> list[str]:
+    """The FE fields quantity "field" offers (module docstring)."""
+    out = names(res)
+    if "u" in out and _forced(res) and not (kind(res) == "frequency" and getattr(res, "real", False)):
+        out += [n for n in ("v", "a") if n not in out]
+    if is_scene(res) and "p" not in out and res.attachments.get("cavity") is not None:
+        out.append("p")
+    if "p" in out and "u" in out and not is_scene(res):
+        out.append(COUPLED)
+    return out
+
+
+def field_at(res, name: str, k: int):
+    """The field `name` at entry k: a mode shape, a frequency (stored, or v / a from u; a scene's cavity pressure)
+    or a time step (v, a: the time derivative of u)."""
+    if name not in fields(res):
+        raise ResultsError(f"no field {name!r} in these results (fields: {fields(res)})")
+    if name == COUPLED:                                               # the pressure (the structure: Resolved.structure)
+        name = "p"
+    if kind(res) == "modes":
+        return res.mode(k, name)
+    if is_scene(res) and name == "p" and "p" not in names(res):
+        return res.cavity_field(float(res.values[k]))
+    return res.field(name, index=k)
+
+
+def transforms(res) -> list[str]:
+    """The transforms that apply to quantities of these results: a time signal's spectrum, a frequency response's
+    impulse response."""
+    return ["", "spectrum"] if kind(res) == "time" else ["", "impulse"] if kind(res) == "frequency" else [""]
+
+
+def transform(d, name: str):
+    """Data over the solved axis transformed (TRANSFORMS): spectrum (t → f), impulse response (f → t)."""
+    if not name:
+        return d
+    if name == "spectrum":
+        if "t" not in d.dims:
+            raise ResultsError("spectrum: the FFT of a time signal (a time dimension 't')")
+        return d.spectrum()
+    if name == "impulse":
+        if "f" not in d.dims:
+            raise ResultsError("impulse response: the inverse FFT of a frequency response (a frequency dimension 'f')")
+        return d.impulse_response()
+    raise ResultsError(f"transform: one of {list(TRANSFORMS)}, got {name!r}")
+
+
+__all__ = ["COUPLED", "QUANTITIES", "Quantity", "TRANSFORMS", "quantities", "fields", "field_at", "transforms", "transform"]

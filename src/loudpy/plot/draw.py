@@ -24,25 +24,21 @@ LINESTYLES = {"solid": "-", "dashed": "--", "dotted": ":", "dashdot": "-.", "non
 
 
 # ── the data as shown ────────────────────────────────────────────────────────
-def prepare(d, style: dict | None = None):
-    """The Data as the style shows it: show (a complex amplitude's modulus, real or imaginary part, phase [°],
-    level [dB], SPL), mirror (about 0 along "angle"), normalize (to the maximum or the first value along the first
-    axis: divided, or subtracted from a level)."""
+def prepare(d, style: dict | None = None, component: str | None = None, phase: float = 0.0):
+    """The Data as the style shows it: the component of a vector and the show (loudpy.plot.display: modulus, real
+    or imaginary part, phase [°], level [dB], SPL, instant at `phase` [°]), then mirror (about 0 along "angle") and
+    normalize (to the maximum or the first value along the first axis: divided, or subtracted from a level)."""
+    from loudpy.plot import display
     s = opts.check(style)
     show = opts.get(s, "show")
-    cplx = np.iscomplexobj(np.asarray(d.values))
-    if show == "auto":
-        show = "spl" if d.quantity.name in ("p", "pressure") and cplx else ("abs" if cplx else "")
-    if show == "abs":
-        d = d.abs()
-    elif show in ("real", "imag"):
-        d = getattr(d, show)                                     # (properties of Data)
-    elif show == "phase":
-        d = d.phase(deg=True, unwrap=bool(opts.get(s, "unwrap")))
-    elif show == "db":
-        d = d.db()
-    elif show == "spl":
-        d = d.spl() if d.quantity.name in ("p", "pressure", "|p|") or "pressure" in d.quantity.label.lower() else d.db()
+    if show in ("r", "z", "theta"):                                  # (former: a component given as a show)
+        component, show = show, "abs"
+    if str(d.quantity.unit).startswith("dB") and show == "auto":
+        pass
+    elif display.is_vector(d):
+        d = display.component(d, component, show, phase)
+    else:
+        d = display.show(d, show, phase, unwrap=bool(opts.get(s, "unwrap")))
     if opts.get(s, "mirror") and "angle" in d.coords and np.asarray(d.coords["angle"], float).min() >= 0:
         d = d.mirror("angle")
     norm = opts.get(s, "normalize")
@@ -147,14 +143,18 @@ def draw(resolved, ax=None, style: dict | None = None, **kwargs):
     s = opts.check(style)
     view, data = resolved.view, resolved.data
     if view == "field" or hasattr(data, "mesh"):
-        return _field(data, ax, s, **kwargs)
+        return _field(resolved, ax, s, **kwargs)
+    comp, phase = getattr(resolved, "component", None), getattr(resolved, "phase", 0.0)
+    if view in ("nyquist", "bode") and "component" in data.dims and comp not in (None, "vector", "magnitude"):
+        from loudpy.plot import display
+        data = display.data_component(data, comp)
     if view == "balloon":
-        return balloon(prepare(data, s), ax=ax, style=s, **kwargs)
+        return balloon(prepare(data, s, comp, phase), ax=ax, style=s, **kwargs)
     if view == "nyquist":
         return nyquist(data, ax=ax, style=s, **kwargs)
     if view == "bode":
         return bode(data, ax=ax, style=s, **kwargs)
-    d = prepare(data, s)
+    d = prepare(data, s, comp, phase)
     if view == "table":
         return table(d, ax=ax, digits=int(opts.get(s, "digits")), title=s.get("title") or resolved.title)
     if view == "polar":
@@ -208,31 +208,50 @@ def draw(resolved, ax=None, style: dict | None = None, **kwargs):
     return ax
 
 
-def _field(f, ax, s, **kwargs):
+def _field(resolved, ax, s, **kwargs):
+    """A field as the resolved spec shows it: component, show, instant at its phase, deformed by its displacement,
+    arrows for a vector's "vector" component."""
     from loudpy import plot
+    from loudpy.plot.fields import scalar_values
+    f = resolved.data if hasattr(resolved, "data") else resolved
+    comp = getattr(resolved, "component", None)
+    phase = getattr(resolved, "phase", None) if s.get("show") == "instant" else None
     show = opts.get(s, "show")
-    show = None if show == "auto" else ("spl" if show == "db" else show)
     vals_kw = {}
     if s.get("vmin") is not None or s.get("vmax") is not None:
         vals_kw.update(vmin=s.get("vmin"), vmax=s.get("vmax"))
     if s.get("range_db") is not None:
         vals_kw["range_db"] = float(s["range_db"])
+    v, _, cm0, _ = scalar_values(f, show, comp, phase)
     if opts.get(s, "symmetric"):
-        from loudpy.plot.fields import scalar_values
-        v, *_ = scalar_values(f, show)
         m = float(np.nanmax(np.abs(v))) or 1.0
         vals_kw.update(vmin=-m, vmax=m)
     cm = None if opts.get(s, "cmap") == "auto" and not opts.get(s, "reverse") else _cmap(s, "plain")
     if opts.get(s, "cmap") == "auto" and opts.get(s, "reverse"):
-        from loudpy.plot.fields import scalar_values
-        cm = scalar_values(f, show)[2] + "_r"
+        cm = cm0 + "_r"
     xlim = (s.get("xmin"), s.get("xmax")) if s.get("xmin") is not None or s.get("xmax") is not None else None
     ylim = (s.get("ymin"), s.get("ymax")) if s.get("ymin") is not None or s.get("ymax") is not None else None
-    deform = bool(opts.get(s, "deform")) and getattr(f, "name", "") in ("u", "v", "a") and f.is_vector
-    ax = plot.field(f, show=show, ax=ax, deformed=True if deform else None,
-                    scale=s.get("deform_scale"), mirror=bool(opts.get(s, "mirror")), outline=bool(opts.get(s, "outline")),
+    structure = getattr(resolved, "structure", None)
+    points = resolved.deformed_points() if getattr(resolved, "deform", None) is not None else None
+    if f.mesh.dim == 3:
+        return plot.field(f, show=show, ax=ax, cmap=cm, title=s.get("title") or None, component=comp, phase=phase,
+                          colorbar=bool(opts.get(s, "colorbar")), cut=getattr(resolved, "cut", None),
+                          **{k: x for k, x in vals_kw.items() if k != "range_db"}, **kwargs)
+    if structure is not None and xlim is None and ylim is None:      # p+u: framed on the structure
+        c = np.asarray(structure.mesh.coords, float)[:, :2]
+        S = float(np.ptp(c, axis=0).max())
+        xlim = (-(c[:, 0].max() + 2 * S) if opts.get(s, "mirror") else 0.0, c[:, 0].max() + 2 * S)
+        ylim = (c[:, 1].min() - 2 * S, c[:, 1].max() + 3 * S)
+    ax = plot.field(f, show=show, ax=ax, points=None if structure is not None else points,
+                    mirror=bool(opts.get(s, "mirror")), outline=bool(opts.get(s, "outline")),
                     mesh=bool(opts.get(s, "edges")), cmap=cm, xlim=xlim, ylim=ylim,
-                    colorbar=bool(opts.get(s, "colorbar")), title=s.get("title") or None, **vals_kw, **kwargs)
+                    colorbar=bool(opts.get(s, "colorbar")), title=s.get("title") or None,
+                    component=comp if comp != "vector" else "magnitude", phase=phase,
+                    arrows=comp == "vector", **vals_kw, **kwargs)
+    if structure is not None:                                        # p+u: the structure on top, coloured by |u|
+        plot.field(structure, show="abs", ax=ax, points=points, mirror=bool(opts.get(s, "mirror")), outline=True,
+                   colorbar=False, title=s.get("title") or None, component="magnitude",
+                   cmap=lstyle.CMAPS["displacement"], range_db=None)
     return ax
 
 

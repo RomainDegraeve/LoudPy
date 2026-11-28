@@ -236,12 +236,20 @@ class Data:
             return as_quantity(letter + n[1:])
         return self.quantity
 
+    def _dt(self, values):
+        """The time derivative along "t" (second-order differences)."""
+        return np.gradient(values, np.asarray(self.coords["t"], float), axis=self._axis("t"))
+
     def velocity(self) -> "Data":
-        """jω × (harmonic displacement): the velocity."""
+        """The velocity of a displacement: jω u (harmonic, over "f"), or du/dt (a transient, over "t")."""
+        if "f" not in self.coords and "t" in self.coords:
+            return self._new(self._dt(self.values), self._vector_quantity("v"))
         return self._new(self._jw() * self.values, self._vector_quantity("v"))
 
     def acceleration(self) -> "Data":
-        """−ω² × (harmonic displacement): the acceleration."""
+        """The acceleration of a displacement: −ω² u (harmonic, over "f"), or d²u/dt² (a transient, over "t")."""
+        if "f" not in self.coords and "t" in self.coords:
+            return self._new(self._dt(self._dt(self.values)), self._vector_quantity("a"))
         return self._new(self._jw() ** 2 * self.values, self._vector_quantity("a"))
 
     def __neg__(self):
@@ -297,33 +305,45 @@ class Data:
         coords = {"f": f, **{k: v for k, v in self.coords.items() if k != "t"}}
         return Data(X, coords, self.quantity, self.label, {**self.meta, "window": window or "rectangular"})
 
-    def impulse_response(self, fs: float | None = None, df: float = 1.0, taper: bool = True) -> "Data":
+    def impulse_response(self, fs: float | None = None, df: float | None = None, taper: bool = True) -> "Data":
         """
-        Impulse response (dimension "t") of a one-sided frequency response (dimension "f"): modulus and
-        unwrapped phase interpolated on a uniform grid 0…fs/2 (resolution df, window 1/df), zero outside
-        the computed band, raised-cosine tapers at the band edges, inverse real FFT.
+        Impulse response (dimension "t") of a one-sided frequency response (dimension "f"; other dimensions: one
+        response each): modulus and unwrapped phase interpolated on a uniform grid 0…fs/2 (fs: twice the highest
+        frequency; resolution df: the lowest computed frequency, i.e. a window 1/df), zero outside the computed band,
+        raised-cosine tapers at the band edges, inverse real FFT.
         """
-        if self.dims[0] != "f" or self.ndim != 1:
-            raise ValueError("impulse_response() needs 1D frequency data")
-        f, H = self.coords["f"].astype(float), self.values.astype(complex)
-        fs = 2.0 * f[-1] if fs is None else fs
-        n_fft = int(2 ** np.ceil(np.log2(max(fs / df, 256))))
+        from scipy.interpolate import interp1d
+        if "f" not in self.dims:
+            raise ValueError("impulse_response() needs frequency data (a dimension 'f')")
+        ax = self._axis("f")
+        H = np.moveaxis(np.asarray(self.values, complex), ax, 0)
+        rest = H.shape[1:]
+        H = H.reshape(len(H), -1)
+        f = np.asarray(self.coords["f"], float)
+        order = np.argsort(f)
+        f, H = f[order], H[order]
+        fs = 2.0 * f[-1] if fs is None else float(fs)
+        if df is None:
+            df = f[0] if f[0] > 0 else (f[-1] - f[0]) / max(len(f) - 1, 1)
+        n_fft = int(2 ** np.ceil(np.log2(max(fs / max(float(df), 1e-12), 256))))
         fu = np.fft.rfftfreq(n_fft, d=1.0 / fs)
-        mag = np.interp(fu, f, np.abs(H), left=0.0, right=0.0)
-        ph = np.interp(fu, f, np.unwrap(np.angle(H)))
         band = (fu >= f[0]) & (fu <= f[-1])
-        Hu = np.zeros_like(fu, dtype=complex)
-        Hu[band] = (mag * np.exp(1j * ph))[band]
-        if taper:
+        mag = interp1d(f, np.abs(H), axis=0, bounds_error=False, fill_value=0.0)(fu[band])
+        ph = interp1d(f, np.unwrap(np.angle(H), axis=0), axis=0, bounds_error=False,
+                      fill_value="extrapolate")(fu[band])
+        Hu = np.zeros((len(fu), H.shape[1]), complex)
+        Hu[band] = mag * np.exp(1j * ph)
+        if taper and band.any():
             idx = np.flatnonzero(band)
             e = max(1, idx.size // 20)
             edge = 0.5 * (1.0 - np.cos(np.pi * np.arange(e) / e))
-            Hu[idx[:e]] *= edge
-            Hu[idx[-e:]] *= edge[::-1]
-        h = np.fft.irfft(Hu, n=n_fft)
+            Hu[idx[:e]] *= edge[:, None]
+            Hu[idx[-e:]] *= edge[::-1][:, None]
+        h = np.fft.irfft(Hu, n=n_fft, axis=0).reshape((n_fft,) + rest)
         q = Quantity(f"h_{self.quantity.name}", f"Impulse response ({self.quantity.label.lower()})", "h",
                      f"{self.quantity.unit}/s" if self.quantity.unit else "")
-        return Data(h, {"t": np.arange(n_fft) / fs}, q, self.label, {**self.meta, "fs": fs, "df": df})
+        coords = {"t": np.arange(n_fft) / fs, **{k: v for k, v in self.coords.items() if k != "f"}}
+        return Data(h, coords, q, self.label, {**self.meta, "fs": fs, "df": float(df)})
 
     # ── export ─────────────────────────────────────────────────────────────
     def _columns(self):

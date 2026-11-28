@@ -1,0 +1,226 @@
+"""
+Where a quantity is evaluated, as plain data — the places results offer, a sensible default of each, and the
+selection it stands for. The same for every kind of result: 2D (r, z) and 3D scenes (x, y, z).
+
+    kinds(res, field)          the kinds of place these results offer for a quantity read from `field` ("u", "p"):
+                               point, line, arc, plane, and "on" (a named boundary or region: 2D, when the field's
+                               mesh has one)
+    places(res, field)         the named parts lp.On takes for that field (its boundaries, then the regions of its
+                               mesh: a solid region is not offered for an air pressure)
+    default(res, kind, field)  a place of that kind that lies in the results (on the axis in front of the structure,
+                               an arc around it, a plane across it …)
+    where(spec_where, dim)     the selection (lp.Point, lp.Line, lp.Arc, lp.Plane, lp.On) of a place
+
+    {"kind": "point", "point": [r, z]}             {"kind": "line", "start": […], "end": […], "n": 100}
+    {"kind": "arc", "radius": R, "from": 0, "to": 90, "step": 2, "center": […]}
+    {"kind": "plane", "origin": […], "u": […], "v": […], "n": [60, 60]}
+    {"kind": "on", "name": "coil1", "reduce": None | "mean" | "integral" | "max"}
+"""
+from __future__ import annotations
+
+import numpy as np
+
+from loudpy.errors import ResultsError
+
+KINDS = ("point", "line", "arc", "plane", "on")
+LABELS = {"point": "a point", "line": "along a line", "arc": "on an arc (angle)", "plane": "on a plane (a map)",
+          "on": "on a named boundary or region"}
+
+
+def where(spec_where: dict | None, dim: int):
+    """The selection of a place (plain data, module docstring) for results of dimension `dim`; None: no place."""
+    from loudpy.results.selection import Arc, Line, On, Plane, Point
+    w = dict(spec_where or {})
+    kind = w.get("kind")
+    try:
+        if kind is None:
+            return None
+        if kind == "point":
+            return Point(*[float(x) for x in w["point"]])
+        if kind == "line":
+            return Line(np.asarray(w["start"], float), np.asarray(w["end"], float), int(w.get("n", 100)))
+        if kind == "on":
+            return On(w["name"], w.get("reduce") or None)
+        if kind == "arc":
+            lo, hi, step = float(w.get("from", 0.0)), float(w.get("to", 90.0)), float(w.get("step", 2.0))
+            center = w.get("center") or [0.0] * dim
+            kw = {k: w[k] for k in ("axis", "toward") if k in w}
+            return Arc(float(w["radius"]), np.arange(lo, hi + 1e-9, step), np.asarray(center, float), **kw)
+        if kind == "plane":
+            return Plane(w["origin"], w["u"], w["v"], w.get("n", (60, 60)))
+    except (KeyError, TypeError, ValueError) as e:
+        raise ResultsError(f"where {kind!r}: {e} (got {w})") from None
+    raise ResultsError(f"where: kind one of {KINDS}, got {kind!r}")
+
+
+# ── what the results hold ────────────────────────────────────────────────────
+def is_scene(res) -> bool:
+    """A 3D scene's results (drivers, cavity, exterior air)."""
+    return type(res).__name__ == "SceneResults"
+
+
+def dim_of(res) -> int:
+    """2 (r, z) or 3 (x, y, z)."""
+    if is_scene(res):
+        return 3
+    try:
+        return int(np.asarray(next(iter(res.blocks[0].meshes.values())).coords).shape[1])
+    except Exception:                                                # noqa: BLE001  (no mesh stored)
+        return 3
+
+
+def _mesh(res, field):
+    """The mesh of a field in the first block (None: not stored)."""
+    try:
+        b = res.blocks[0]
+        name = field if field in b.fields else next(iter(b.fields))
+        return b.mesh_of(name)
+    except Exception:                                                # noqa: BLE001  (no field stored)
+        return None
+
+
+def _coords(res, field) -> np.ndarray:
+    """Points that lie in the results for a field: its mesh's nodes; a scene: its air (FE mesh, cavity nodes),
+    else a box around its hemisphere."""
+    m = _mesh(res, field)
+    if m is not None and not (is_scene(res) and field == "u"):
+        return np.asarray(m.coords, float)
+    if is_scene(res):
+        cav = res.attachments.get("cavity")
+        if cav is not None:
+            return np.asarray(cav["nodes"], float)
+        h = res.scene.get("hemisphere")
+        if h:
+            c, R = np.asarray(h["center"], float), float(h["radius"])
+            return np.array([c - R, c + R])
+    raise ResultsError("these results store no mesh to place a point on")
+
+
+def places(res, field: str | None = None) -> list[str]:
+    """The named parts lp.On takes for a quantity read from `field` (2D results): the boundaries on that field's
+    mesh, then its regions."""
+    if dim_of(res) != 2:
+        return []
+    from loudpy.results.places import boundary_nodes
+    mesh = _mesh(res, field)
+    if mesh is None:
+        return []
+    out = []
+    for name, bd in (getattr(res, "boundaries", {}) or {}).items():
+        try:
+            boundary_nodes(bd, mesh)
+            out.append(name)
+        except Exception:                                            # noqa: BLE001  (not on this field's mesh)
+            continue
+    return out + [n for n in mesh.names(2) if n not in out]
+
+
+def kinds(res, field: str | None = None) -> list[str]:
+    """The kinds of place these results offer for a quantity read from `field` (module docstring)."""
+    out = ["point", "line", "arc", "plane"]
+    if places(res, field):
+        out.append("on")
+    return out
+
+
+# ── defaults ─────────────────────────────────────────────────────────────────
+def _structure_top(res, X) -> float:
+    """The highest z (2D) / y-or-z (3D) of the structure on the axis: the u mesh's top, else the lowest point."""
+    u = _mesh(res, "u") if not is_scene(res) else None
+    if u is not None:
+        return float(np.asarray(u.coords)[:, -1].max())
+    return float(X[:, -1].min())
+
+
+def _structure_size(res) -> float:
+    """The largest extent of the structure (the u mesh) [m], 0 without one."""
+    u = _mesh(res, "u") if not is_scene(res) else None
+    if u is None or "u" not in getattr(res.blocks[0], "fields", {}):
+        return 0.0
+    c = np.asarray(u.coords, float)
+    return float(np.ptp(c, axis=0).max())
+
+
+def _centre(res, X) -> np.ndarray:
+    if is_scene(res):
+        h = res.scene.get("hemisphere")
+        if h:
+            return np.asarray(h["center"], float)
+        return 0.5 * (X.min(axis=0) + X.max(axis=0))
+    return np.array([0.0, _structure_top(res, X)])
+
+
+def default(res, kind: str, field: str | None = None) -> dict:
+    """A place of that kind lying in the results, for a quantity read from `field` (module docstring)."""
+    X = _coords(res, field)
+    lo, hi = X.min(axis=0), X.max(axis=0)
+    size = float(np.linalg.norm(hi - lo)) or 1.0
+    c = _centre(res, X)
+    d = len(lo)
+    if kind == "on":
+        names = places(res, field)
+        if not names:
+            raise ResultsError("these results have no named boundary or region on this field's mesh")
+        bds = [n for n in names if n in (getattr(res, "boundaries", {}) or {})]
+        if bds:
+            bd = res.boundaries
+            big = max(bds, key=lambda n: len(np.asarray(bd[n].get("node_tags", []))))
+            return {"kind": "on", "name": big}
+        return {"kind": "on", "name": names[0]}
+    if d == 2:
+        top = _structure_top(res, X)
+        in_air = field == "p" and hi[1] > top
+        S = _structure_size(res) or size                               # places near the structure, not across a
+        z = top + min(0.5 * (hi[1] - top), 2.0 * S) if in_air else top  # far-reaching air (a PML, 9 m of air)
+        point = _nearest(X, [0.0, z])
+        if kind == "point":
+            return {"kind": "point", "point": point}
+        if kind == "line":
+            start = _nearest(X, [0.0, lo[1] if not in_air else top])
+            return {"kind": "line", "start": start, "end": point if point != start else _nearest(X, [0.0, hi[1]]),
+                    "n": 100}
+        if kind == "arc":
+            reach = float(min(hi[0], hi[1] - top, top - lo[1] if lo[1] < top else hi[1] - top))
+            R = min(0.8 * reach, 5.0 * S) if in_air and reach > 0 else 0.4 * size
+            to = 180.0 if lo[1] < top - 0.5 * R else 90.0
+            return {"kind": "arc", "radius": round(R, 5), "from": 0.0, "to": to, "step": 2.0,
+                    "center": [0.0, round(top, 6)]}
+        if kind == "plane":
+            r1 = min(float(hi[0]), 5.0 * S)
+            z0, z1 = max(float(lo[1]), top - 3.0 * S), min(float(hi[1]), top + 5.0 * S)
+            return {"kind": "plane", "origin": [0.0, round(z0, 6)], "u": [round(r1, 6), 0.0],
+                    "v": [0.0, round(z1 - z0, 6)], "n": [60, 80]}
+    else:
+        if kind == "point":
+            h = res.scene.get("hemisphere") if is_scene(res) else None
+            p = c + np.r_[0.0, 0.0, 0.5 * float(h["radius"])] if h else c
+            return {"kind": "point", "point": [round(float(x), 6) for x in p]}
+        if kind == "line":
+            a, b = c.copy(), c.copy()
+            a[2], b[2] = lo[2], hi[2]
+            return {"kind": "line", "start": [float(x) for x in a], "end": [float(x) for x in b], "n": 100}
+        if kind == "arc":
+            h = res.scene.get("hemisphere") if is_scene(res) else None
+            R = 1.5 * float(h["radius"]) if h else 0.4 * size
+            return {"kind": "arc", "radius": round(R, 4), "from": -90.0, "to": 90.0, "step": 2.0,
+                    "center": [float(x) for x in c], "axis": "z", "toward": "x"}
+        if kind == "plane":                                           # across x, through the centre
+            h = res.scene.get("hemisphere") if is_scene(res) else None
+            span = (hi - lo) * 1.1
+            origin = np.array([c[0], c[1] - 0.5 * span[1], c[2] - 0.5 * span[2]])
+            if h:                                                     # a half-space: from the ground up
+                up = int(h.get("up", 1))
+                origin[up] = float(h["center"][up])
+                span[up] = 1.1 * (hi[up] - origin[up]) if hi[up] > origin[up] else span[up]
+            return {"kind": "plane", "origin": [round(float(x), 6) for x in origin], "u": [0.0, round(float(span[1]), 6), 0.0],
+                    "v": [0.0, 0.0, round(float(span[2]), 6)], "n": [60, 60]}
+    raise ResultsError(f"no default place of kind {kind!r} (kinds: {KINDS})")
+
+
+def _nearest(X, p) -> list:
+    """The mesh node nearest a point (so a default point is in the results)."""
+    k = int(np.argmin(np.linalg.norm(X - np.asarray(p, float), axis=1)))
+    return [round(float(x), 6) for x in X[k]]
+
+
+__all__ = ["KINDS", "LABELS", "where", "kinds", "places", "default", "dim_of", "is_scene"]

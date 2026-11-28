@@ -96,13 +96,14 @@ class Mesh:
             out.append(self.rows_of(cells[:, :3]))
         return np.vstack(out)
 
-    def interpolation(self, points, gradient: bool = False):
+    def interpolation(self, points, gradient: bool = False, outside: str = "nearest"):
         """
         Sparse (n_points, n_nodes) matrix W with values(points) = W @ nodal values, exact for the mesh's own
         elements: each point is located in a cell of the mesh's dimension (KD-tree on the cell centres, then
         the reference coordinates by Newton on the isoparametric map, curved cells included) and weighted by
         that cell's Lagrange basis (P1–P3 triangles, Q1–Q2 quadrilaterals, P1–P3 tetrahedra). A point in no
-        cell takes the value of the nearest node.
+        cell takes the value of the nearest node (outside="nearest"), or NaN (outside="nan": a map that stops at
+        the mesh's edge).
 
         gradient=True: also the gradient matrices [W_0, …, W_dim-1] (∂/∂r, ∂/∂z in 2D; ∂/∂x, ∂/∂y, ∂/∂z in 3D)
         of the field in the cell containing each point (zero for points in no cell).
@@ -142,10 +143,12 @@ class Mesh:
                             grad[d][0].extend([i] * k)
                             grad[d][1].extend(R[c])
                             grad[d][2].extend(G[j, :, d])
+        if outside not in ("nearest", "nan"):
+            raise ValueError(f"outside: 'nearest' or 'nan', got {outside!r}")
         for i in np.flatnonzero(~found):
             rows.append(i)
-            cols.append(self.nearest(pts[i]))
-            vals.append(1.0)
+            cols.append(self.nearest(pts[i]) if outside == "nearest" else 0)
+            vals.append(1.0 if outside == "nearest" else np.nan)
         W = sp.csr_matrix((vals, (rows, cols)), shape=(n, self.n_nodes))
         if grad is None:
             return W

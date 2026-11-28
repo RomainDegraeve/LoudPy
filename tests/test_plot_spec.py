@@ -62,10 +62,15 @@ def test_spec_round_trip_and_step(fsi):
 
 
 def test_a_harmonic_field_at_a_phase(fsi):
-    out = PlotSpec(quantity="field", field="u", style={"show": "real"}, at={"f": 1000.0, "phase": 90.0}).resolve(fsi)
+    out = PlotSpec(quantity="field", field="u", component="vector", style={"show": "instant"},
+                   at={"f": 1000.0, "phase": 90.0}).resolve(fsi)
     assert [c.dim for c in out.controls] == ["f", "phase"] and out.control("phase").values == list(PHASES)
     u = fsi.field("u", index=2)
-    np.testing.assert_allclose(out.data.values, np.real(u.values * 1j), atol=1e-30)
+    np.testing.assert_array_equal(out.data.values, u.values)                 # the amplitude, as evaluated
+    np.testing.assert_allclose(out.shown().values, np.real(u.values * 1j), atol=1e-30)   # the instant at 90°
+    real = PlotSpec(quantity="field", field="u", component="z", style={"show": "real"}).resolve(fsi)
+    assert "phase" not in [c.dim for c in real.controls]                       # the real part: no phase
+    np.testing.assert_allclose(real.shown().values, np.real(fsi.field("u", index=0).values[:, 1]))
     plain = PlotSpec(quantity="field", field="p", at={"f": {"index": 0}}).resolve(fsi)
     assert [c.dim for c in plain.controls] == ["f"] and plain.view == "field"
     np.testing.assert_array_equal(plain.data.values, fsi.field("p", index=0).values)
@@ -105,7 +110,7 @@ def test_any_control_played_into_an_animation(fsi, tmp_path):
     from PIL import Image
     with Image.open(gif) as im:
         assert im.n_frames == len(FREQS)
-    field = PlotSpec(quantity="field", field="u", style={"show": "real"}, at={"f": 500.0})
+    field = PlotSpec(quantity="field", field="u", style={"show": "instant"}, at={"f": 500.0})
     mp4 = field.animate(fsi, "phase", tmp_path / "phase.mp4", fps=12)
     assert mp4.stat().st_size > 1000
     with pytest.raises(lp.errors.ResultsError, match="no control 'run'"):
