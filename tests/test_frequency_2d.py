@@ -141,8 +141,11 @@ def test_motor_on_the_coil(mesh_dir, tmp_path):
     explicit = lp.FrequencyResponse(model, drive=lp.Circuit(Source("amp", "a", U=v["u"]), Inductor("L", "a", "c", 5e-4),
                                                             Coil("vc", "c", "0", motor))).solve(freqs)
     np.testing.assert_allclose(res.impedance().values, explicit.impedance().values, rtol=1e-12)
-    other = lp.FrequencyResponse(model, drive=lp.Voltage(v["u"], Re=2 * v["Re"], Bl=v["Bl"])).solve(freqs)
-    assert np.all(np.abs(other.impedance().values - own.impedance().values) > 1.0)            # the drive's own coil
+    with pytest.raises(lp.errors.ModelError, match="defined once"):                     # (one motor: the item's)
+        lp.FrequencyResponse(model, drive=lp.Voltage(v["u"], Re=2 * v["Re"], Bl=v["Bl"])).solve(freqs)
+    with pytest.raises(lp.errors.ModelError, match="defined once"):
+        lp.FrequencyResponse(model, drive=lp.Circuit(Source("amp", "a", U=v["u"]), Coil(
+            "vc", "a", "0", Semi(Re=2 * v["Re"], Bl=v["Bl"])))).solve(freqs)
     described = next(b for b in res.model["boundaries"] if b["type"] == "Coil")             # (a scene's driver
     assert res.motors == {None: motor} and described["motor"] == {"type": "Semi", "Re": v["Re"], "Bl": v["Bl"],
                                                                   "Le": v["Le"], "n": v["n"]}  # reads it there)
@@ -221,8 +224,10 @@ def test_sweep_by_redrive_and_its_limits(mesh_dir):
     sweep = lp.Sweep(lp.FrequencyResponse(model, drive=lp.Voltage(v["u"])), "bl", [5.0, 9.0])
     assert sweep.electrical_only()[0]
     runs = sweep.solve(freqs).results
-    direct = lp.FrequencyResponse(model, drive=lp.Voltage(v["u"], Re=v["Re"], Bl=9.0, Le=v["Le"], n=v["n"]))
+    coil.motor = Semi(Re=v["Re"], Bl=9.0, Le=v["Le"], n=v["n"])                    # the run's motor, on the item
+    direct = lp.FrequencyResponse(model, drive=lp.Voltage(v["u"]))
     np.testing.assert_allclose(runs[1].impedance().values, direct.solve(freqs).impedance().values, rtol=1e-9)
+    coil.motor = Semi(Re=v["Re"], Bl=lp.P("bl"), Le=v["Le"], n=v["n"])
     ok, why = lp.Sweep(lp.FrequencyResponse(model, drive=lp.Voltage(v["u"])), "eta", [0.01, 0.02]).electrical_only()
     assert not ok and "not values of the circuit" in why
     model.regions[0].mesh_size = lp.P("bl") * 1e-4                                  # (the structure now uses it too)

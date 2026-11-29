@@ -283,6 +283,12 @@ def _unplain(v):
     return v
 
 
+def _numeric(m) -> bool:
+    """Whether every value of a motor is a plain number (no parameter lp.P left to resolve)."""
+    d = motor_to_dict(m) or {}
+    return all(isinstance(v, (int, float, str)) or v is None for k, v in d.items())
+
+
 def motor_to_dict(m) -> dict | None:
     """A coil model (a driver's motor) as plain data: {"type": "Semi", "Re": …, …}; None stays None."""
     if m is None:
@@ -371,7 +377,8 @@ class Filter:
 class Coil:
     """A driver's coil between nodes a and b, and its driver (a scene's driver by name; None: the coil of a 2D model).
     Its motor — the blocked impedance and force factor (Semi, Leach, LR2, Wright) — is the driver's (its lp.Coil
-    item's motor=, or Driver.from_modes(motor=)) unless `model` gives one here."""
+    item's motor=, or Driver.from_modes(motor=)), defined once there; `model` serves only a driver that has none
+    (one differing from the driver's motor is refused when the circuit meets it: Circuit.with_motors)."""
     name: str
     a: str
     b: str
@@ -562,13 +569,25 @@ class Circuit:
         return Circuit(*parts)
 
     def with_motors(self, motors: dict | None) -> "Circuit":
-        """This circuit with each coil without a model given its driver's motor (motors: {driver name, or None for a
-        2D model's coil: a coil model}); the coils given a model keep it."""
+        """This circuit with each coil given its driver's motor (motors: {driver name, or None for a 2D model's coil:
+        a coil model}). A driver's motor is defined once, with the driver: a coil's own model is used only when its
+        driver has none, and one that differs from the driver's is refused (edit the driver's motor instead)."""
         import dataclasses
         if not motors:
             return self
-        parts = [dataclasses.replace(p, model=motors.get(p.driver)) if isinstance(p, Coil) and p.model is None
-                 else p for p in self.parts]
+        parts = []
+        for p in self.parts:
+            m = motors.get(p.driver) if isinstance(p, Coil) else None
+            if m is not None:
+                if p.model is not None and _numeric(m) and _numeric(p.model) and \
+                        motor_to_dict(p.model) != motor_to_dict(m):        # (a parameter: the same motor resolved)
+                    who = f"driver {p.driver}" if p.driver else "the coil item"
+                    raise ModelError(f"coil {p.name}: its values differ from {who}'s motor — a driver's motor is "
+                                     f"defined once, with the driver: change it there (its coil item's motor=), not "
+                                     f"in the circuit")
+                if p.model is None or _numeric(m):                    # (a run's resolved motor kept: the
+                    p = dataclasses.replace(p, model=m)                # driver's still holds its parameters)
+            parts.append(p)
         return Circuit(*parts)
 
     # ── modified nodal analysis ─────────────────────────────────────────────────────────────────────────────────

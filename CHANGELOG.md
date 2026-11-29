@@ -5,6 +5,10 @@ versions follow [Semantic Versioning](https://semver.org/) (0.x: the API may sti
 
 ## [Unreleased]
 
+- A driver's motor is defined once, with the driver (its lp.Coil item's `motor=`, or `Driver.from_modes(motor=)`):
+  a circuit's `Coil` part and a `Voltage` drive take it; values given there are used only when the driver has
+  none, and values that differ from the driver's motor are refused ("change it there"). A sweep's resolved
+  motor values are kept per run.
 - Plotting rebuilt as one pipeline (`lp.plot.spec`), the same for every kind of result, quantity, view and export:
   what (`lp.plot.catalog`: a quantity evaluated whole at a place, or an FE field) → transform (`"spectrum"` of a
   time signal, `"impulse"` response of a frequency response: PlotSpec `transform`) → component (`"r"`, `"z"`,

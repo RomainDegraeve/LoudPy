@@ -40,7 +40,8 @@ class Force:
 class Voltage:
     """Voltage drive of an electro-mechanical coil: amplitude [V] on the driver's motor (its lp.Coil item's motor=,
     or Driver.from_modes(motor=)); or on the coil given here: resistance Re [Ω] and force factor Bl [T·m] (both, or
-    neither), inductance Le [H] (semi-inductance exponent n) — they override the motor."""
+    neither), inductance Le [H] (semi-inductance exponent n) — only for a driver without a motor (values
+    differing from the driver's motor are refused: it is defined once, with the driver)."""
     amplitude: complex                          # [V]
     Re: float | None = None                     # coil resistance [Ω]
     Bl: float | None = None                     # force factor [T·m]

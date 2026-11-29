@@ -547,7 +547,7 @@ Force on the coil: a complex amplitude [N] (harmonic), or a time signal sampled 
 ``lp.Voltage``
 ^^^^^^^^^^^^^^
 
-Voltage drive of an electro-mechanical coil: amplitude [V] on the driver's motor (its lp.Coil item's motor=, or Driver.from_modes(motor=)); or on the coil given here: resistance Re [Ω] and force factor Bl [T·m] (both, or neither), inductance Le [H] (semi-inductance exponent n) — they override the motor.
+Voltage drive of an electro-mechanical coil: amplitude [V] on the driver's motor (its lp.Coil item's motor=, or Driver.from_modes(motor=)); or on the coil given here: resistance Re [Ω] and force factor Bl [T·m] (both, or neither), inductance Le [H] (semi-inductance exponent n) — only for a driver without a motor (values differing from the driver's motor are refused: it is defined once, with the driver).
 
 .. list-table::
    :header-rows: 1
@@ -2174,7 +2174,7 @@ An inductance L [H] between nodes a and b (its current a → b an unknown).
 ``lp.circuit.Coil``
 ^^^^^^^^^^^^^^^^^^^
 
-A driver's coil between nodes a and b, and its driver (a scene's driver by name; None: the coil of a 2D model). Its motor — the blocked impedance and force factor (Semi, Leach, LR2, Wright) — is the driver's (its lp.Coil item's motor=, or Driver.from_modes(motor=)) unless `model` gives one here.
+A driver's coil between nodes a and b, and its driver (a scene's driver by name; None: the coil of a 2D model). Its motor — the blocked impedance and force factor (Semi, Leach, LR2, Wright) — is the driver's (its lp.Coil item's motor=, or Driver.from_modes(motor=)), defined once there; `model` serves only a driver that has none (one differing from the driver's motor is refused when the circuit meets it: Circuit.with_motors).
 
 .. list-table::
    :header-rows: 1
