@@ -449,23 +449,59 @@ class SceneResults(FrequencyResults):
             raise ResultsError("these results have no cavity modes")
         return self.scene["c"] * np.sqrt(np.maximum(np.asarray(cav["kappa2"]), 0.0)) / (2 * np.pi)
 
-    def _cavity(self, pts, outside: str = "nearest"):
-        """Cavity pressure at points (nearest cavity node); outside="nan": NaN farther than twice the node spacing
-        from every cavity node (a plane through the scene: the cavity's values inside it only)."""
+    def _modal(self, pts, which: str, outside: str = "nearest"):
+        """Pressure at points from an air's modes ("cavity" or "room", the nearest of its nodes) and the distance to
+        that node; outside="nan": NaN farther than twice the node spacing from every node (a plane through the
+        scene: that air's values inside it only)."""
         from scipy.spatial import cKDTree
-        cav = self.attachments.get("cavity")
-        if cav is None:
-            raise ResultsError("these results have no cavity modes")
-        nodes = np.asarray(cav["nodes"])
+        att = self.attachments.get(which)
+        if att is None:
+            raise ResultsError(f"these results have no {which} modes")
+        nodes = np.asarray(att["nodes"])
         tree = cKDTree(nodes)
         dist, rows = tree.query(np.asarray(pts, float))
         uniq, inv = np.unique(rows, return_inverse=True)                  # increasing rows (lazy datasets)
-        psi = np.asarray(cav["psi"][uniq])
-        P = self._stacked("P_cavity") @ psi[inv].T
+        psi = np.asarray(att["psi"][uniq])
+        P = self._stacked(f"P_{which}") @ psi[inv].T
         if outside == "nan" and len(nodes) > 1:
             spacing = float(np.median(tree.query(nodes, k=2)[0][:, 1]))
             P[:, dist > 2.0 * spacing] = np.nan
+        return P, dist
+
+    def _cavity(self, pts, outside: str = "nearest"):
+        """Cavity pressure at points (nearest cavity node; outside: see _modal)."""
+        return self._modal(pts, "cavity", outside)[0]
+
+    def _in_room(self, pts, outside: str = "nearest"):
+        """Pressure at points of a scene in a room: the room's modes, the cavity's for points nearer its nodes."""
+        P, d_room = self._modal(pts, "room", outside)
+        if "cavity" in self.attachments:
+            Pc, d_cav = self._modal(pts, "cavity", outside)
+            inside = d_cav < d_room
+            P[:, inside] = Pc[:, inside]
         return P
+
+    @property
+    def room_frequencies(self) -> np.ndarray:
+        """Rigid-wall frequencies of the room's modes [Hz]."""
+        room = self.attachments.get("room")
+        if room is None:
+            raise ResultsError("these results have no room")
+        return self.scene["c"] * np.sqrt(np.maximum(np.asarray(room["kappa2"]), 0.0)) / (2 * np.pi)
+
+    def room_field(self, f: float):
+        """Field: the pressure in the room (its modes) at the frequency nearest f."""
+        from loudpy.geometry.mesh import Mesh, MeshGroup
+        from loudpy.results.data import Field
+        room = self.attachments["room"]
+        mesh = self.__dict__.get("_room_mesh")
+        if mesh is None:
+            nodes = np.asarray(room["nodes"], float)
+            mesh = self.__dict__["_room_mesh"] = Mesh(np.arange(len(nodes)), nodes, {
+                "air": MeshGroup("air", 3, "tet10", np.asarray(room["tets"]))})
+        i = int(np.argmin(np.abs(self.frequencies - f)))
+        p = np.asarray(room["psi"], float) @ self._stacked("P_room")[i]
+        return Field("p", mesh, p, self.frequencies[i], "f", meta=self._meta(region="room"))
 
     def cavity_mesh(self, cavity=None):
         """The cavity mesh (geometry.Mesh, TET10 group "air"): from the results, or from a CavityModes
@@ -506,9 +542,12 @@ class SceneResults(FrequencyResults):
         return self._pressure_data(self._cavity(sel.points(3)), sel)
 
     def pressure(self, at) -> Data:
-        """Pressure at points / a selection: far field outside the hemisphere, FE field inside, cavity otherwise."""
+        """Pressure at points / a selection: far field outside the hemisphere, FE field inside, cavity otherwise; in a
+        room, its modes (the cavity's inside the cabinet)."""
         sel = as_selection(at)
         pts = sel.points(3)
+        if "room" in self.attachments:                                # a scene in a room: its modes everywhere
+            return self._pressure_data(self._in_room(pts, getattr(sel, "outside", "nearest")), sel)
         P = np.zeros((len(self), len(pts)), complex)
         h = self.scene.get("hemisphere")
         out = np.zeros(len(pts), bool) if not h else \

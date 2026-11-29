@@ -54,6 +54,7 @@ KINDS = {
     "block": "a node of the section `of`", "blocks": "a list of nodes of the section `of` (or points)",
     "frequencies": "a list of frequencies [Hz], or {'from', 'to', 'points', 'spacing': 'log' | 'linear'}",
     "signal": "a list of samples or a signals node",
+    "table": "a number, or a mapping frequency [Hz] → number (per band)",
 }
 _TUPLE_KINDS = {"point", "pair", "range"}
 
@@ -682,6 +683,37 @@ def _catalog() -> dict[str, Block]:
             _p("meshes", "texts", help="meshes used as they are while their file exists, even out of date: cavity, "
                "walls, air (every band), air <top frequency>, all")],
             context=("scene",)),
+        _make("Scene.room", "scene.air", lp.Scene.room, [
+            _p("room", "block", help="the closed room around the cabinet", group="Room", of="scene.room"),
+            _p("f_max", "number", "Hz", "the top frequency of the responses", "Modes", min=0),
+            _p("modes_to", "number", help="room modes kept up to this × f_max", group="Modes", min=1,
+               min_inclusive=True),
+            _p("eta", "number", help="modal loss factor of the room's air (besides its walls)", group="Modes", min=0,
+               min_inclusive=True),
+            _p("mesh_size", "pair", "m", "element size (near the drivers, far; empty: 6 mm, a quarter of the top "
+               "mode's wavelength)", "Mesh", optional=True),
+            _p("near", "pair", "m", "size ramp distances from the drivers (start, end)", "Mesh"),
+            _p("file", "text", help="the room mesh file name", group="Files"),
+            _p("cache_modes", "bool", help="keep the room modes next to the mesh", group="Files")],
+            context=("scene",)),
+        _make("rooms.Box", "scene.room", lp.rooms.Box, [
+            _p("width", "number", "m", "inside, along x", "Size", min=0),
+            _p("height", "number", "m", "inside, along y (the floor on y = 0)", "Size", min=0),
+            _p("depth", "number", "m", "inside, along z", "Size", min=0),
+            _p("at", "pair", "m", "(x, z) of its corner at the floor's x min, z min", "Place"),
+            _p("walls", "mapping", help="{wall: Absorption}: floor, ceiling, left (x min), right, back (z min), "
+               "front, default (the others); a wall not given is rigid", group="Walls")]),
+        _make("rooms.Step", "scene.room", lp.rooms.Step, [
+            _p("path", "file", help="the room as built: its largest solid the air, the others obstacles", group="File"),
+            _p("walls", "mapping", help="{face index or default: Absorption} (lp.rooms.Step(…).faces())",
+               group="Walls"),
+            _p("scale", "number", help="scale applied to the file", group="Placement", min=0),
+            _p("translate", "point", "m", "translation applied to the file", "Placement")]),
+        _make("Absorption", "scene.room_walls", lp.Absorption, [
+            _p("alpha", "table", help="random-incidence absorption coefficient α (0 … 0.95), or {frequency: α} per "
+               "band (interpolated in log f)", optional=True),
+            _p("impedance", "complex", help="normalised impedance Z / ρc instead of α", optional=True)],
+            code_only={"impedance (table)": "{frequency: z} per band"}),
         open_air("Scene.exterior", lp.Scene.exterior, "exterior"),
         open_air("Scene.merged", lp.Scene.merged, "air"),
     ]
@@ -691,7 +723,8 @@ def _catalog() -> dict[str, Block]:
 _CATALOG: dict[str, Block] | None = None
 SECTIONS = ("model", "materials", "regions", "boundaries", "mesh_controls", "damping", "drives",
             "selectors", "profiles", "studies", "study_options", "signals", "scene", "scene.cabinet",
-            "scene.cabinet_parts", "scene.drivers", "scene.placement", "scene.mount", "scene.air", "scene.walls", "scene.panels",
+            "scene.cabinet_parts", "scene.drivers", "scene.placement", "scene.mount", "scene.air", "scene.room",
+            "scene.room_walls", "scene.walls", "scene.panels",
             "circuit.parts", "circuit.filters", "circuit.coils")
 
 # Public names of loudpy that are not building blocks of a simulation, and why (the completeness test reads this).
@@ -716,6 +749,7 @@ NOT_BLOCKS = {
     "load": "reads results", "load_data": "reads results", "compare": "compares results",
     "read_reference": "reads reference tables (text exports of commercial FE software)", "set_verbosity": "logging",
     "cabinets": "module: cabinets.Box / Step / Brace / Port are blocks", "signals": "module: signals.* are blocks",
+    "rooms": "module: rooms.Box / rooms.Step are blocks (Absorption too)",
     "errors": "module", "progress": "module", "plot": "module", "schema": "module: this description",
     "Document": "a whole simulation (model or scene, and studies) as nodes of these blocks",
     "docpath": "module: paths into a document's data", "readiness": "what a simulation still needs (a checklist)",
@@ -866,7 +900,7 @@ def defaults(type_: str) -> dict:
     placeholder = {"text": type_.split(".")[-1].lower(), "number": 0.0, "file": "", "selection": "",
                    "material": "Air" if b.facts is not None and b.facts.physics == "air" else "", "texts": [],
                    "numbers": [], "integers": [],
-                   "point": [0.0, 0.0], "complex": 1.0, "mapping": {}, "block": None}
+                   "point": [0.0, 0.0], "complex": 1.0, "mapping": {}, "block": None, "table": 0.0}
     params = {}
     for p in b.params:
         if p.stage == "solve" and not p.required:
@@ -888,6 +922,8 @@ def _type_of(obj) -> str:
         return _SELECTOR_TYPES[name]
     if mod.endswith("scene.cabinets"):
         return f"cabinets.{name}"
+    if mod.endswith("scene.rooms") and name != "Absorption":
+        return f"rooms.{name}"
     if mod == "loudpy.circuit" and name != "Circuit":
         return f"circuit.{name}"
     return name
@@ -1047,6 +1083,14 @@ def check(node: dict) -> list[str]:
     return out
 
 
+def _is_number(x) -> bool:
+    try:
+        float(x)
+        return True
+    except (TypeError, ValueError):
+        return False
+
+
 def _check_value(v, p: Param) -> list[str]:
     if v is None:
         return [] if p.optional or p.default is None else ["a value is needed"]
@@ -1099,6 +1143,10 @@ def _check_value(v, p: Param) -> list[str]:
         return []
     if k == "mapping":
         return [] if isinstance(v, (dict, str)) else [f"{KINDS[k]}, got {v!r}"]
+    if k == "table":
+        ok = isinstance(v, (int, float)) and not isinstance(v, bool) or isinstance(v, dict) and all(
+            _is_number(f) and isinstance(x, (int, float)) and not isinstance(x, bool) for f, x in v.items())
+        return [] if ok else [f"{KINDS[k]}, got {v!r}"]
     if k == "block":
         return [f"a node of section {p.of!r}, got {v!r}"]
     return []
@@ -1110,7 +1158,8 @@ SECTION_TITLES = {
     "profiles": "Wet profiles of a driver", "studies": "Studies", "study_options": "Study options",
     "signals": "Transient signals", "scene": "3D scene", "scene.cabinet": "Cabinets",
     "scene.cabinet_parts": "Cabinet parts", "scene.drivers": "Drivers", "scene.placement": "Driver placement",
-    "scene.mount": "Mounting on a panel", "scene.air": "Scene air and meshes", "scene.walls": "Elastic walls", "scene.panels": "Wall panels",
+    "scene.mount": "Mounting on a panel", "scene.air": "Scene air and meshes", "scene.room": "Rooms",
+    "scene.room_walls": "Room walls", "scene.walls": "Elastic walls", "scene.panels": "Wall panels",
     "circuit.parts": "Circuit parts", "circuit.filters": "Filter stages", "circuit.coils": "Coil models"}
 
 

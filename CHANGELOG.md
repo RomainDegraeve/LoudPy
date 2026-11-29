@@ -5,6 +5,13 @@ versions follow [Semantic Versioning](https://semver.org/) (0.x: the API may sti
 
 ## [Unreleased]
 
+- A cabinet in a room: `scene.room(lp.rooms.Box(…) | lp.rooms.Step("room.step"), f_max=…)` — the room's air as
+  rigid-wall modes coupled to the drivers (with `cavity()`: the inside on their rear, the room on their front;
+  without: inside, ports and room as one air), its walls absorbing (`lp.Absorption(alpha)` per band, or an
+  impedance) as their admittance projected on the modes. Results: `res.pressure / spl` anywhere in the room,
+  `res.room_field(f)`, `res.room_frequencies`. A STEP room: its largest solid the air, the others obstacles, its
+  faces by index. One factorisation shared by a large air's modes and its static correction (`keep_factor=`).
+  `lp.cabinets.import_solids` reads the solids of a CAD file (used by `lp.cabinets.Step` and `lp.rooms.Step`).
 - `lp.plot.export_figure(res, spec, folder, name)`: a plot as `<name>.pdf` with `<name>.py`, a script that draws the
   same PDF again from the result file (loudpy's style, the axes to restyle: a figure for a paper).
 - Drivers mounted on the panels of an `lp.cabinets.Box`: `driver.place(name, mount=lp.Mount(panel, at=(u, v),

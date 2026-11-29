@@ -29,7 +29,7 @@ from .results import (load, load_data, spl, compare, read_reference, Output, Res
                       Point, Points, Polar, Arc, Line, On, Plane)
 from .study import (Modes, FrequencyResponse, PerWavelength, Transient, Sweep, SweepResults, Adaptive,
                     Convergence, convergence)
-from .scene import Driver, Profile, Mount, Scene, Cabinet, cabinets
+from .scene import Driver, Profile, Mount, Scene, Cabinet, cabinets, rooms, Absorption
 
 from . import circuit, docpath, errors, progress, schema, signals
 from .circuit import Circuit
@@ -62,7 +62,7 @@ __all__ = [
     "Modes", "FrequencyResponse", "PerWavelength", "Transient", "Sweep", "SweepResults", "Adaptive", "Convergence",
     "convergence",
     # 3D scenes
-    "Driver", "Profile", "Mount", "Scene", "Cabinet", "cabinets",
+    "Driver", "Profile", "Mount", "Scene", "Cabinet", "cabinets", "rooms", "Absorption",
     # the electrical side: amplifier, filters, coils
     "Circuit", "circuit",
     # results and evaluation

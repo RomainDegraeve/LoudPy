@@ -614,19 +614,21 @@ def _describe_scene(s) -> dict:
         drivers.append({"driver": {"type": "Driver.from_modes", "params": dp},
                         "place": {"type": "Driver.place", "params": _place_params(d)}})
     settings = []
-    for attr in ("_cavity_spec", "_open_spec", "_walls_spec"):
+    for attr in ("_cavity_spec", "_open_spec", "_walls_spec", "_room_spec"):
         spec = getattr(s, attr)
         if spec is None:
             continue
         values = {f.name: getattr(spec, f.name) for f in dataclasses.fields(spec)}
         kind = values.pop("kind", None)
-        t = {"_cavity_spec": "Scene.cavity", "_walls_spec": "Scene.walls"}.get(attr) or f"Scene.{kind}"
+        t = {"_cavity_spec": "Scene.cavity", "_walls_spec": "Scene.walls", "_room_spec": "Scene.room"}.get(attr) or \
+            f"Scene.{kind}"
         if callable(values.get("fixed")):
             raise ModelError("the walls' clamped nodes are a Python function: a document cannot hold it")
         b = schema.block(t)
         settings.append({"type": t, "params": {k: schema.to_value(v) for k, v in values.items()
                                                if k in {p.name for p in b.params} and
-                                               schema.to_value(v) != schema.to_value(b.param(k).default)}})
+                                               (b.param(k).default is schema.REQUIRED or
+                                                schema.to_value(v) != schema.to_value(b.param(k).default))}})
     if getattr(s, "_keep", ()):
         settings.append({"type": "Scene.keep", "params": {"meshes": list(s._keep)}})
     return {"type": "Scene", "params": params, "drivers": drivers, "settings": settings}

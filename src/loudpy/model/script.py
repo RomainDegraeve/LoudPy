@@ -125,6 +125,12 @@ def place_args(d) -> str:
     return f"{d.name!r}, at={o!r}, axis={axis!r}, ref={ref!r}"
 
 
+def _room_code(room, folder, flat) -> str:
+    """lp.rooms.Box(…) / lp.rooms.Step(…) of a room (its walls' lp.Absorption too; a file relative to the script)."""
+    from loudpy import schema
+    return schema.code(schema.describe(room), None, lambda p: _path(p, folder, flat))
+
+
 def scene_script(scene, folder=None, title: str | None = None, flat=None) -> str:
     """The code of a scene (module docstring); folder: where the script will be (paths relative to it); flat: files
     stored next to the script (a result file's embedded files). A cabinet builder defined at the top level of a
@@ -173,7 +179,8 @@ def scene_script(scene, folder=None, title: str | None = None, flat=None) -> str
     params = f", parameters=lp.Parameters({', '.join(f'{k}={float(v)!r}' for k, v in s.parameters.items())})" \
         if len(s.parameters) else ""
     lines += ["", f"scene = lp.Scene(cabinet, [{', '.join(drivers)}], air={getattr(s.air, 'name', s.air)!r}{params})"]
-    for attr, method in (("_cavity_spec", "cavity"), ("_open_spec", None), ("_walls_spec", "walls")):
+    for attr, method in (("_cavity_spec", "cavity"), ("_open_spec", None), ("_walls_spec", "walls"),
+                         ("_room_spec", "room")):
         spec = getattr(s, attr)
         if spec is None:
             continue
@@ -181,7 +188,8 @@ def scene_script(scene, folder=None, title: str | None = None, flat=None) -> str
             raise ModelError("the walls' clamped nodes are a Python function: it cannot be written out")
         fields = {f.name: getattr(spec, f.name) for f in dataclasses.fields(spec)}
         name = method or fields.pop("kind")
-        lines.append(f"scene.{name}({', '.join(f'{k}={v!r}' for k, v in fields.items())})")
+        args = [f"{k}={_room_code(v, folder, flat) if k == 'room' else repr(v)}" for k, v in fields.items()]
+        lines.append(f"scene.{name}({', '.join(args)})")
     if getattr(s, "_keep", ()):
         lines.append(f"scene.keep({list(s._keep)!r})")
     lines.append("")

@@ -487,23 +487,11 @@ class Step:
 
     def __call__(self, occ):
         """The lp.Cabinet in the current gmsh OCC model: the inside void of the file's solids (module docstring)."""
-        from loudpy.geometry.gmsh_session import gmsh_module, in_metres, max_extent, step_correction
+        from loudpy.geometry.gmsh_session import gmsh_module
         from loudpy.scene.scene import Cabinet
         g = gmsh_module()
-        with in_metres(g):
-            solids = [t for d, t in occ.importShapes(str(self.path), highestDimOnly=True) if d == 3]
-        occ.synchronize()
-        k = step_correction(self.path, max_extent(g, [(3, t) for t in solids]))   # (OpenCASCADE's unit state)
-        if k != 1.0 and solids:
-            occ.dilate([(3, t) for t in solids], 0.0, 0.0, 0.0, k, k, k)
-        if not solids:
-            raise MeshError(f"{self.path.name}: no solid (the cabinet must be solids: walls, panels, tubes)")
+        solids = import_solids(occ, self.path, self.scale, self.translate)   # (as solids(): the panels' order)
         dims = [(3, t) for t in solids]
-        if self.scale != 1.0:
-            occ.dilate(dims, 0.0, 0.0, 0.0, self.scale, self.scale, self.scale)
-        if any(self.translate):
-            occ.translate(dims, *map(float, self.translate))
-        occ.synchronize()                                          # (as solids(): the file order is the panels')
         zb, zf = self._front()
         bores, picked = [], set()
         for o in self.openings:
@@ -593,20 +581,9 @@ class Step:
     def solids(self, occ) -> tuple[list, set]:
         """The file's solids in the current gmsh OCC model, scaled and translated: (their tags in file order, the
         tags of the port bores named by points in openings=)."""
-        from loudpy.geometry.gmsh_session import gmsh_module, in_metres, max_extent, step_correction
+        from loudpy.geometry.gmsh_session import gmsh_module
         g = gmsh_module()
-        with in_metres(g):
-            solids = [t for d, t in occ.importShapes(str(self.path), highestDimOnly=True) if d == 3]
-        occ.synchronize()
-        k = step_correction(self.path, max_extent(g, [(3, t) for t in solids]))   # (OpenCASCADE's unit state)
-        if k != 1.0 and solids:
-            occ.dilate([(3, t) for t in solids], 0.0, 0.0, 0.0, k, k, k)
-        dims = [(3, t) for t in solids]
-        if self.scale != 1.0:
-            occ.dilate(dims, 0.0, 0.0, 0.0, self.scale, self.scale, self.scale)
-        if any(self.translate):
-            occ.translate(dims, *map(float, self.translate))
-        occ.synchronize()
+        solids = import_solids(occ, self.path, self.scale, self.translate)
         bores = {t for o in self.openings if not isinstance(o, Port) for t in solids
                  if g.model.isInside(3, t, list(map(float, o)))}
         return solids, bores
@@ -668,6 +645,29 @@ class Step:
     def describe(self) -> str:
         """A short description (scene tree)."""
         return f"Step {Path(self.path).name}" + (f" ({len(self.openings)} opening(s))" if self.openings else "")
+
+
+def import_solids(occ, path, scale: float = 1.0, translate=(0.0, 0.0, 0.0)) -> list:
+    """The solids of a CAD file (STEP / IGES / BREP) in the current gmsh OCC model, in metres, scaled and translated:
+    their tags in file order (MeshError when it has none)."""
+    from loudpy.geometry.gmsh_session import gmsh_module, in_metres, max_extent, step_correction
+    g = gmsh_module()
+    path = Path(path)
+    with in_metres(g):
+        solids = [t for d, t in occ.importShapes(str(path), highestDimOnly=True) if d == 3]
+    occ.synchronize()
+    if not solids:
+        raise MeshError(f"{path.name}: no solid in the file (it must hold solids: walls, panels, tubes; a room's air)")
+    dims = [(3, t) for t in solids]
+    k = step_correction(path, max_extent(g, dims))                 # (OpenCASCADE's unit state)
+    if k != 1.0:
+        occ.dilate(dims, 0.0, 0.0, 0.0, k, k, k)
+    if float(scale) != 1.0:
+        occ.dilate(dims, 0.0, 0.0, 0.0, float(scale), float(scale), float(scale))
+    if any(translate):
+        occ.translate(dims, *map(float, translate))
+    occ.synchronize()
+    return solids
 
 
 def volume(cabinet, drivers=()) -> float:

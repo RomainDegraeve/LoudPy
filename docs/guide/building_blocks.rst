@@ -1834,6 +1834,63 @@ Given by the context: scene.
      - ``()``
      - meshes used as they are while their file exists, even out of date: cavity, walls, air (every band), air <top frequency>, all
 
+``lp.Scene.room``
+^^^^^^^^^^^^^^^^^
+
+The cabinet in a closed room (lp.rooms.Box / Step): the room's air as rigid-wall modes up to modes_to × f_max, its walls absorbing as their lp.Absorption says (lp.scene.rooms). With cavity(): the inside air as its own modes on the drivers' rear, the room on their front ("cavity+room"); without: one air, the inside, the openings (ports) and the room ("room": drivers wetted on both faces). Responses up to f_max.     scene = lp.Scene(box, drivers).cavity().room(lp.rooms.Box(5, 2.5, 4, at=(-2, -3)), f_max=300)
+
+Given by the context: scene.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 18 14 8 16 44
+
+   * - parameter
+     - value
+     - unit
+     - default
+     - meaning
+   * - ``room``
+     - block (scene.room)
+     - 
+     - required
+     - the closed room around the cabinet
+   * - ``f_max``
+     - number
+     - Hz
+     - ``300.0``
+     - the top frequency of the responses Range: > 0.
+   * - ``modes_to``
+     - number
+     - 
+     - ``1.5``
+     - room modes kept up to this × f_max Range: ≥ 1.
+   * - ``eta``
+     - number
+     - 
+     - ``0.0``
+     - modal loss factor of the room's air (besides its walls) Range: ≥ 0.
+   * - ``mesh_size``
+     - pair
+     - m
+     - ``None``
+     - element size (near the drivers, far; empty: 6 mm, a quarter of the top mode's wavelength)
+   * - ``near``
+     - pair
+     - m
+     - ``(0.01, 0.15)``
+     - size ramp distances from the drivers (start, end)
+   * - ``file``
+     - text
+     - 
+     - ``'room.msh'``
+     - the room mesh file name
+   * - ``cache_modes``
+     - bool
+     - 
+     - ``True``
+     - keep the room modes next to the mesh
+
 ``lp.Scene.exterior``
 ^^^^^^^^^^^^^^^^^^^^^
 
@@ -1967,6 +2024,114 @@ Given by the context: scene.
      - 
      - ``'air_{f_hi:.0f}Hz.msh'``
      - mesh file name pattern ({kind}, {f_hi})
+
+Rooms
+-----
+
+``lp.rooms.Box``
+^^^^^^^^^^^^^^^^
+
+A rectangular room: width (x), height (y), depth (z) [m] inside; `at` (x, z) of its corner at the floor's x min, z min (the floor on y = 0, the scene's ground); walls: {wall name or "default": lp.Absorption}.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 18 14 8 16 44
+
+   * - parameter
+     - value
+     - unit
+     - default
+     - meaning
+   * - ``width``
+     - number
+     - m
+     - required
+     - inside, along x Range: > 0.
+   * - ``height``
+     - number
+     - m
+     - required
+     - inside, along y (the floor on y = 0) Range: > 0.
+   * - ``depth``
+     - number
+     - m
+     - required
+     - inside, along z Range: > 0.
+   * - ``at``
+     - pair
+     - m
+     - ``(0.0, 0.0)``
+     - (x, z) of its corner at the floor's x min, z min
+   * - ``walls``
+     - mapping
+     - 
+     - ``{}``
+     - {wall: Absorption}: floor, ceiling, left (x min), right, back (z min), front, default (the others); a wall not given is rigid
+
+``lp.rooms.Step``
+^^^^^^^^^^^^^^^^^
+
+A room from your CAD file (STEP / IGES / BREP, read in metres; scale=, translate= otherwise): its largest solid is the room's air, any other solid an obstacle (furniture) cut from it. walls: {face index of the room solid or "default": lp.Absorption} (the indices of lp.rooms.Step(…).faces()).
+
+.. list-table::
+   :header-rows: 1
+   :widths: 18 14 8 16 44
+
+   * - parameter
+     - value
+     - unit
+     - default
+     - meaning
+   * - ``path``
+     - file
+     - 
+     - required
+     - the room as built: its largest solid the air, the others obstacles
+   * - ``walls``
+     - mapping
+     - 
+     - ``{}``
+     - {face index or default: Absorption} (lp.rooms.Step(…).faces())
+   * - ``scale``
+     - number
+     - 
+     - ``1.0``
+     - scale applied to the file Range: > 0.
+   * - ``translate``
+     - point
+     - m
+     - ``(0.0, 0.0, 0.0)``
+     - translation applied to the file
+
+Room walls
+----------
+
+``lp.Absorption``
+^^^^^^^^^^^^^^^^^
+
+How a room's wall absorbs: alpha (random-incidence absorption coefficient: a number, or {f [Hz]: α} per band) or impedance (normalised z = Z / ρc: a number, complex allowed, or {f: z}). Module docstring.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 18 14 8 16 44
+
+   * - parameter
+     - value
+     - unit
+     - default
+     - meaning
+   * - ``alpha``
+     - table
+     - 
+     - ``None``
+     - random-incidence absorption coefficient α (0 … 0.95), or {frequency: α} per band (interpolated in log f)
+   * - ``impedance``
+     - complex
+     - 
+     - ``None``
+     - normalised impedance Z / ρc instead of α
+
+Only in a script: impedance (table): {frequency: z} per band.
 
 Elastic walls
 -------------
@@ -2702,6 +2867,7 @@ Public names of loudpy that a simulation is not made of:
 - ``set_verbosity``: logging
 - ``cabinets``: module: cabinets.Box / Step / Brace / Port are blocks
 - ``signals``: module: signals.* are blocks
+- ``rooms``: module: rooms.Box / rooms.Step are blocks (Absorption too)
 - ``errors``: module
 - ``progress``: module
 - ``plot``: module

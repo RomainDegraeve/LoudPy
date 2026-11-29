@@ -4,6 +4,8 @@ Frequency response and coupled modes of a 3D scene (lp.FrequencyResponse / lp.Mo
   cavity            DriverCavityCoupling: drivers + cavity modes, the driver fronts in vacuo
   cavity+exterior   coupled_sweep: drivers + cavity modes (rear) + exterior FE / DtN (front)
   merged            coupled_sweep: drivers wetted on both faces by one FE air domain
+  cavity+room       physics.room: drivers + cavity modes (rear) + the room's modes, its walls absorbing (front)
+  room              physics.room: drivers wetted on both faces by the modes of one air (inside, openings, room)
 
 The FE pressure field is streamed to the result file (store=path), one block per band mesh.
 
@@ -130,6 +132,46 @@ def wall_panels(scene, nodes, tets, faces):
     return labels, table
 
 
+def room_modes(scene):
+    """The room's rigid-wall modes up to modes_to × f_max on its mesh (cached next to it per top frequency)."""
+    from loudpy.physics.modal import CavityModes
+    r = scene._room
+    f_top = r.modes_to * r.f_max
+    msh = Path(scene.room_mesh)
+    h5 = msh.with_name(f"{msh.stem}_modes_{f_top:.0f}Hz.h5")
+    if r.cache_modes and h5.exists() and h5.stat().st_mtime > msh.stat().st_mtime:
+        modes = CavityModes.load(h5)
+        if modes.c == scene.c:
+            return modes
+    modes = CavityModes.from_msh(msh, surfaces=["room_*"])
+    modes.solve(f_top, c=scene.c, keep_factor=True)                  # (its static correction: the same factor)
+    if r.cache_modes:
+        modes.save(h5)
+    return modes
+
+
+def room_air(scene, drivers, n_y: int):
+    """The room as physics.room.AirModes coupled to the drivers (their fronts; both faces in one air with the inside),
+    padded to the n_y structural coordinates, with its walls' absorption; and its modes and coupling."""
+    from loudpy.physics.modal import DriverCavityCoupling
+    from loudpy.physics.room import AirModes, wall_matrices
+    modes = room_modes(scene)
+    one_air = scene.configuration == "room"
+    profiles = [(d.driver.front, d.driver.rear) if one_air else d.driver.front for d in scene.drivers]
+    patch = ["interface_driver"] if len(scene.drivers) == 1 else None
+    cpl = DriverCavityCoupling(modes, drivers, profiles, rho=scene.rho, c=scene.c, eta_air=scene._room.eta,
+                               patch=patch)
+    n = cpl.S.shape[0]
+    S = np.zeros((n_y, cpl.S.shape[1]))
+    S[:n] = cpl.S
+    R = np.zeros((n_y, n_y))
+    R[:n, :n] = cpl.R
+    walls = {name[len("room_"):]: m for name, m in wall_matrices(modes, modes.surfaces).items()}
+    room = scene._room.room
+    air = AirModes(S, R, modes.kappa2, scene._room.eta, walls, {w: room.absorption(w) for w in walls})
+    return air, modes, cpl
+
+
 def cavity_coupling(scene, drivers, cav):
     """The cavity coupling of the scene's drivers (and walls) with its cavity modes."""
     from loudpy.physics.modal import DriverCavityCoupling
@@ -213,6 +255,9 @@ def solve(study, freqs, store=None, chunk_hz=50.0, rtol=1e-7, log=None):
     if scene.folder is None:
         raise StateError("mesh the scene first: scene.mesh(folder)")
     freqs = np.atleast_1d(np.asarray(freqs, float))
+    if scene._room is not None and freqs.max() > scene._room.f_max * (1 + 1e-9):
+        raise ModelError(f"frequencies up to {freqs.max():g} Hz, above the room's f_max ({scene._room.f_max:g} Hz): "
+                         f"give room(f_max=…) and mesh again")
     if scene.configuration != "cavity" and scene.band_meshes:        # every frequency on an air mesh made for it
         lo, hi = min(b["f_lo"] for b in scene.band_meshes), max(b["f_hi"] for b in scene.band_meshes)
         out = freqs[(freqs < lo * (1 - 1e-9)) | (freqs > hi * (1 + 1e-9))]
@@ -289,6 +334,33 @@ def solve(study, freqs, store=None, chunk_hz=50.0, rtol=1e-7, log=None):
             attachments["walls"] = _wall_attachment(cpl.walls, len(drivers))
             log(f"  walls: {len(cpl.walls.walls.nodes)} shell nodes, {len(cpl.walls)} modes up to "
                 f"{cpl.walls.freq[-1] if len(cpl.walls) else 0:.0f} Hz")
+
+    if config in ("cavity+room", "room"):                             # the room's modes on the drivers' front
+        from loudpy.physics.room import AirModes
+        from loudpy.physics.room import solve_forced as solve_airs
+        w_s = cpl.w_s if cpl is not None else 2 * np.pi * drivers.freq
+        zeta = cpl.zeta if cpl is not None else np.asarray(drivers.zeta, float)
+        room, rmodes, rcpl = room_air(scene, drivers, len(w_s))
+        log(f"  room: {len(rmodes.nodes)} nodes, {len(rmodes.kappa2)} modes up to {rmodes.freqs[-1]:.0f} Hz, wet "
+            f"areas {np.round(np.array(rcpl.wet_areas) * 1e4, 1)} cm² ({time.time() - t0:.0f} s)")
+        airs = [room] + ([AirModes(cpl.S, cpl.R, kappa2, eta)] if cpl is not None else [])
+        Fq = np.concatenate([F, np.zeros((len(w_s) - len(F), K), complex)])
+        q, P = solve_airs(freqs, Fq, w_s, zeta, airs, scene.rho, scene.c)
+        Y, W, more = drive_weights(q)
+        extra = {**({"mobility": Y} if Y is not None else {}), **more}
+        unit = {"q": q, "P_room": P[0], **({"P_cavity": P[1]} if cpl is not None else {})}
+        basis = {"fields": {}, "extra": {n: [v[:, :, k] for k in range(K)] for n, v in unit.items()}}
+        attachments["room"] = dict(nodes=rmodes.nodes, tets=rmodes.tets, psi=rmodes.psi.astype(np.float32),
+                                   kappa2=rmodes.kappa2, volume_disp=np.asarray(rcpl.volume_disp),   # ∫ φ·n dS
+                                   meta=dict(f_max=scene._room.f_max, volume=float(rmodes.volume),
+                                             walls=sorted(room.walls)))
+        block = Block({}, freqs, {}, extra, {"configuration": config, "basis": basis_meta}, "", {}, basis).driven(W)
+        res = finish(study, SceneResults([block], meta, {}))
+        res.attachments = attachments
+        log(f"  sweep: {len(freqs)} frequencies in {time.time() - t0:.0f} s")
+        if store:
+            res.save(store)
+        return res
 
     if config == "cavity":                                          # A: no FE air
         q, P = cpl.forced(freqs, F)                                  # (n_f, n_y, K), (n_f, n_a, K)

@@ -144,17 +144,26 @@ def test_spectrum_and_impulse_response(kinds):
 
 
 @pytest.mark.slow
-def test_every_offered_spec_works_on_a_scene(mesh_dir, cache_dir, tmp_path):
-    """A 3D scene (a driver in a box: cavity modes, no stored pressure field): pressure and SPL at points, along a
-    line, on an arc and on planes; its cavity pressure field."""
+@pytest.mark.parametrize("air", ["cavity", "room"])
+def test_every_offered_spec_works_on_a_scene(air, mesh_dir, cache_dir, tmp_path):
+    """A 3D scene (a driver in a box: cavity modes, no stored pressure field; or the box in a room): pressure and SPL
+    at points, along a line, on an arc and on planes; its cavity pressure field."""
     from test_scene import FRONT, H, REAR, W, box_cabinet
     api.driver_modes(mesh_dir, cache_dir)
     driver = lp.Driver.from_modes(cache_dir / "driver_modes.h5", [0, 1, 2], f_max=5000.0,
                                   geometry=api.SPEAKER_GEO, rear=REAR, front=FRONT)
-    scene = lp.Scene(box_cabinet, [driver.place("main", at=(W / 2, H / 2))])
+    scene = lp.Scene(box_cabinet if air == "cavity" else lp.cabinets.Box(W, H, api.BOX[2]),
+                     [driver.place("main", at=(W / 2, H / 2))])
     scene.cavity(f_max=3000.0, eta=0.02, file="box_one_driver.msh", cache_modes=False)
-    scene.mesh(mesh_dir, reuse="always")
-    res = lp.FrequencyResponse(scene, drive=lp.Force(1.0)).solve(FREQS)
+    freqs = FREQS
+    if air == "room":                                                 # (its own mesh folder: not the committed ones)
+        scene.cavity(mesh_size=(0.012, 0.03), f_max=1500.0, eta=0.02, cache_modes=False)        # (coarse: light)
+        scene.room(lp.rooms.Box(3.0, 2.5, 4.0, at=(-1.4, -3.0), walls={"default": lp.Absorption(0.1)}), f_max=150.0)
+        scene.mesh(tmp_path / "meshes")
+        freqs = [40.0, 90.0, 150.0]
+    else:
+        scene.mesh(mesh_dir, reuse="always")
+    res = lp.FrequencyResponse(scene, drive=lp.Force(1.0)).solve(freqs)
     q = options(res, {})["quantity"]
     assert {"spl", "pressure", "field"} <= set(q)
     assert "plane" in options(res, {"quantity": "spl"})["where"]
@@ -169,6 +178,11 @@ def test_every_offered_spec_works_on_a_scene(mesh_dir, cache_dir, tmp_path):
             failed.append(f"{type(e).__name__}: {str(e)[:200]} — {spec}")
     assert not failed, f"{len(failed)} of {len(specs)} offered specs fail on the scene:\n" + "\n".join(failed[:30])
     assert kinds_["plane"] > 0
+    if air == "room":                                                 # its ready-made plots draw
+        import matplotlib.pyplot as plt
+        for spec in lp.plot.presets(res).values():
+            PlotSpec.from_dict(spec).resolve(res).plot()
+            plt.close("all")
 
 
 def test_pressure_and_structure_together(kinds, tmp_path):

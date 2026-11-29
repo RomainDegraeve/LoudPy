@@ -67,20 +67,24 @@ class CavityModes:
         self.psi = None                                  # (n, n_modes), ψᵀMψ = I
         self.c = C_AIR
         self._K = self._M = self._lu = None
+        self._shift = 0.0                                # (K + shift M) is what _lu factorises
 
     # ── input ──────────────────────────────────────────────────────────────
     @classmethod
     def from_msh(cls, msh_path, patch="interface_driver", surfaces=()):
         """
         patch: name (or list of names) of the wet surface(s). With a single name, the per-driver
-        surfaces "<patch>_0", "<patch>_1", … of a multi-driver mesh are read too.
+        surfaces "<patch>_0", "<patch>_1", … of a multi-driver mesh are read too. surfaces: other named
+        surfaces to read (glob patterns allowed: "room_*").
         """
+        from fnmatch import fnmatch
         names = [patch, f"{patch}_*"] if isinstance(patch, str) else list(patch)
         nodes, tets, faces = read_p2_mesh(msh_path, [*names, *surfaces])
-        patches = {k: v for k, v in faces.items() if k not in surfaces and len(v)}
+        is_surface = {k: any(fnmatch(k, s) for s in surfaces) for k in faces}     # (glob patterns: "room_*")
+        patches = {k: v for k, v in faces.items() if not is_surface[k] and len(v)}
         tris = np.vstack(list(patches.values())) if patches else np.zeros((0, 6), np.int64)
         obj = cls(nodes, tets, tris, patches)
-        obj.surfaces = {s: faces[s] for s in surfaces}
+        obj.surfaces = {k: v for k, v in faces.items() if is_surface[k]}
         return obj
 
     def face_set(self, name):
@@ -98,16 +102,22 @@ class CavityModes:
         self._K, self._M, self.volume = assemble_p2(self.nodes, self.tets)
         return self._K, self._M
 
-    def solve(self, f_max, c=C_AIR, n_guess=None):
-        """Modes up to f_max (the constant mode, κ = 0, first)."""
+    def solve(self, f_max, c=C_AIR, n_guess=None, keep_factor=False):
+        """Modes up to f_max (the constant mode, κ = 0, first). keep_factor: the factorisation of K + s M the
+        eigensolver uses is kept for static_inverse (one factorisation instead of two on a large mesh)."""
         self.c = c
         if self._K is None:
             self.assemble()
         k_max2 = (2 * np.pi * f_max / c) ** 2
+        shift = 1e-4 * k_max2
+        opinv = None
+        if keep_factor:
+            self._lu, self._shift = spla.splu((self._K + shift * self._M).tocsc()), shift
+            opinv = spla.LinearOperator(self._K.shape, matvec=self._lu.solve, dtype=float)
         n = n_guess or int(1.4 * self.volume * (2 * np.pi * f_max / c) ** 3 / (6 * np.pi ** 2)) + 30
         while True:
             n = min(n, len(self.nodes) - 2)
-            lam, vec = spla.eigsh(self._K, k=n, M=self._M, sigma=-1e-4 * k_max2, which="LM",
+            lam, vec = spla.eigsh(self._K, k=n, M=self._M, sigma=-shift, which="LM", OPinv=opinv,
                                   v0=start_vector(len(self.nodes), complex_=False))   # reproducible
             o = np.argsort(lam)
             lam, vec = lam[o], vec[:, o]
@@ -127,7 +137,8 @@ class CavityModes:
         return self.c * np.sqrt(np.maximum(self.kappa2, 0.0)) / (2 * np.pi)
 
     def static_inverse(self, B):
-        """K⁺ B on the mean-free subspace (columns of B are loads)."""
+        """(K + s M)⁻¹ B on the mean-free subspace (columns of B are loads): K⁺ B to the small shift s (_shift),
+        which static_correction takes into account."""
         if self._K is None:
             self.assemble()
         psi0 = np.full(len(self.nodes), 1.0 / np.sqrt(self.volume))
@@ -136,8 +147,8 @@ class CavityModes:
                 from loudpy.errors import ModelError
                 raise ModelError("the cavity keeps only its constant mode below its f_max: raise the cavity's f_max "
                                  "(scene.cavity(f_max=…)) above its first acoustic mode")
-            eps = 1e-8 * self.kappa2[1]
-            self._lu = spla.splu((self._K + eps * self._M).tocsc())
+            self._shift = 1e-8 * self.kappa2[1]
+            self._lu = spla.splu((self._K + self._shift * self._M).tocsc())
         lu = self._lu
         Bm = B - np.outer(self._M @ psi0, psi0 @ B)
         X = lu.solve(np.asarray(Bm))
@@ -572,7 +583,8 @@ def couple_drivers(nodes, face_sets, drivers: MultiDriver, profiles, map_tol=5e-
 def static_correction(cav: CavityModes, rows, B, S=None):
     """
     R = Bᵀ K⁺ B − Σ_{n≥1} S_n S_nᵀ / κ_n² for surface coupling columns B (on the cavity nodes `rows`), S = Bᵀ ψ:
-    the static (added-mass) part of the cavity modes left out by the truncation.
+    the static (added-mass) part of the cavity modes left out by the truncation. (K⁺ is (K + s M)⁻¹ on the mean-free
+    modes, Σ ψψᵀ / (κ² + s): the kept modes are taken out with the same s, the others are off by s / κ² ≤ 1e-4.)
     """
     n = len(cav.nodes)
     k = B.shape[1]
@@ -585,7 +597,7 @@ def static_correction(cav: CavityModes, rows, B, S=None):
         X = cav.static_inverse(Bfull[:, cols].toarray())
         R[:, cols] = B.T @ X[rows]
     S1, k1 = S[:, 1:], cav.kappa2[1:]
-    R -= (S1 / k1) @ S1.T
+    R -= (S1 / (k1 + cav._shift)) @ S1.T
     return 0.5 * (R + R.T)
 
 

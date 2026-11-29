@@ -177,6 +177,42 @@ without solving again. Several drivers are driven together or separately:
 ``drive={"top": lp.Force(1), "bottom": lp.Force(1j)}`` (one force on several drivers at once: one response, not
 redrivable).
 
+A cabinet in a room
+-------------------
+
+``scene.room(room, f_max=…)`` puts the cabinet in a closed room instead of the open air: the room's air as its
+rigid-wall modes (P2 FE, computed once up to ``modes_to`` × ``f_max``), coupled to the drivers like the cavity of a
+cabinet, its walls absorbing:
+
+.. code-block:: python
+
+   room = lp.rooms.Box(5.0, 2.5, 4.0, at=(-2.0, -3.0),                    # width (x), height (y), depth (z); its
+                       walls={"default": lp.Absorption(0.05),                # corner (x, z): the floor on y = 0
+                              "floor": lp.Absorption({125: 0.02, 250: 0.03, 500: 0.05}),
+                              "ceiling": lp.Absorption(0.6)})
+   sealed = lp.Scene(box, [hp.place("main", at=(0.13, 0.1))]).cavity().room(room, f_max=300)   # cavity + room
+   vented = lp.Scene(vented_box, [hp.place("main", at=(0.16, 0.1))]).room(room, f_max=300)     # one air
+   res = lp.FrequencyResponse(vented, drive=lp.Voltage(2.83)).solve(np.linspace(20, 300, 281))
+   res.spl(lp.Point(0.1, 1.2, 2.0))                                           # at the listening position
+
+With ``cavity()`` the inside of the box is its own modes on the drivers' rear and the room loads their front
+(configuration ``"cavity+room"``); without, the inside, the openings (ports) and the room are one air, the drivers
+wetted on both faces (``"room"``). The walls are named ``floor``, ``ceiling``, ``left`` (x min), ``right``,
+``back`` (z min), ``front``; ``default`` covers the others; a wall not given is rigid. ``lp.Absorption(alpha)``:
+the random-incidence absorption coefficient (a number or ``{frequency: α}`` per band, interpolated in log f), read
+as a locally reacting wall of real impedance (Paris' formula, α ≤ 0.95); or ``impedance=`` Z / ρc. A room from
+your CAD file: ``lp.rooms.Step("room.step", walls={"default": …, 3: …})`` — its largest solid is the air, any
+other solid an obstacle (furniture) cut from it, its faces by index (``lp.rooms.Step(…).faces()``).
+
+How it is solved: the walls' admittance β = ρc / Z projected on the modes, A(f) = Σ β_w ∫_wall ψ ψᵀ dS, adds
+``i k A(f)`` to the modes' equations — one dense system of the size of the room's modes per frequency. It is light:
+a vented box in a 3 × 2.5 × 4 m room to 150 Hz meshes in 11 s and solves (58 modes, the coupling, 66 frequencies)
+in 22 s; changing the absorption or the listening position needs no new modes. It holds from the lowest room mode
+to about 2–3 × the room's Schroeder frequency (``room.schroeder()``, 2000 √(T60 / V)); above, the room is a diffuse
+field. Tested: an empty room's modes against the exact ones (1 %), the walls' integrals against their analytic
+values (S/V, (S + 2A)/V), a rigid room below its first mode pressurised as ρc² ΔV / V (3 %), absorbing walls
+lowering its peaks, a room from a STEP file as the same Box room (1e-4). Elastic walls in a room: not yet.
+
 Scene results
 -------------
 
