@@ -661,6 +661,85 @@ def _series(res, name: str, path):
     return write_atomic(path, lambda tmp: np.savez(tmp, **data))
 
 
+def _figure(r):
+    """The matplotlib figure of a resolved plot (its own axes: polar, 3D, bode's two)."""
+    drawn = r.plot()
+    return (drawn[0] if isinstance(drawn, (tuple, list)) else drawn).figure
+
+
+SCRIPT = '''"""
+{name}: redraws {name}.pdf (a loudpy plot) from the result
+    {result}
+Restyle it below, then run
+    python {name}.py
+(the plot is lp.plot.spec.PlotSpec: change SPEC to plot something else of the same result).
+"""
+from pathlib import Path
+
+import matplotlib.pyplot as plt
+
+import loudpy as lp
+from loudpy.plot import style
+from loudpy.plot.spec import PlotSpec
+
+HERE = Path(__file__).resolve().parent
+RESULT = {result_code}
+SPEC = {spec}
+
+res = lp.load(RESULT)
+plot = PlotSpec.from_dict(SPEC).resolve(res)
+with style.context():
+    drawn = plot.plot()                                    # matplotlib axes (bode: modulus, phase)
+    ax = drawn[0] if isinstance(drawn, (tuple, list)) else drawn
+    fig = ax.figure
+    # ax.set_title("…"); ax.set_xlim(20, 2000); fig.set_size_inches(3.5, 2.6) …
+    style.save(fig, HERE / "{name}.pdf")
+    plt.close(fig)
+print("written", HERE / "{name}.pdf")
+'''
+
+
+def export_figure(res, spec: dict, folder, name: str | None = None, result=None) -> tuple:
+    """A plot drawn to folder/<name>.pdf, with folder/<name>.py next to it: a script that draws the same PDF again
+    from the result file (loudpy's style, the axes there to restyle: a figure for a paper). result: the result
+    file (default: the file the results were read from). (pdf path, script path)."""
+    import os
+    import pprint
+    import re
+    from pathlib import Path
+
+    import matplotlib.pyplot as plt
+
+    from loudpy.plot import style
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    d = {k: v for k, v in dict(spec).items() if k not in ("result", "export", "study", "overlay")}
+    stem = re.sub(r"[^\w\-]+", "_", str(name or d.get("name") or d.get("quantity") or "plot")).strip("_") or "plot"
+    r = PlotSpec.from_dict(d).resolve(res)
+    with style.context():
+        fig = _figure(r)
+        pdf = style.save(fig, folder / f"{stem}.pdf")
+        plt.close(fig)
+    src = result if result is not None else getattr(res, "source", None)
+    src = src[0] if isinstance(src, (list, tuple)) and len(src) == 1 else src
+    if isinstance(src, (str, os.PathLike)) and str(src):
+        p = Path(src).resolve()
+        try:
+            rel = Path(os.path.relpath(p, folder.resolve()))
+        except ValueError:                                            # (another drive)
+            rel = p
+        near = not rel.is_absolute() and rel.parts.count("..") <= 3     # (a simulation's folder: relative)
+        code = "HERE / " + repr(rel.as_posix()) if near else repr(str(p))
+        shown = p.name
+    else:
+        code, shown = "'<the result file>'  # where the results were saved", "file"
+    text = SCRIPT.format(name=stem, result=shown, result_code=code,
+                         spec=pprint.pformat(PlotSpec.from_dict(d).to_dict(), width=100, sort_dicts=False))
+    script = folder / f"{stem}.py"
+    script.write_text(text)
+    return pdf, script
+
+
 def save_plots(res, specs, folder, fmt: str = "png", exports=None) -> list:
     """Draw plots (PlotSpec dicts, e.g. a study's kept plots) of results and save each to folder/<name>.<fmt>
     (its name, else its quantity and position); an export (a spec with "export") is written instead, in `exports`
@@ -688,8 +767,7 @@ def save_plots(res, specs, folder, fmt: str = "png", exports=None) -> list:
         try:
             r = PlotSpec.from_dict(d).resolve(res)
             with style.context():
-                drawn = r.plot()
-                fig = (drawn[0] if isinstance(drawn, (tuple, list)) else drawn).figure
+                fig = _figure(r)
                 out.append(style.save(fig, folder / f"{name}.{fmt}"))
                 plt.close(fig)
         except Exception as e:                                       # noqa: BLE001  (said; the next one is drawn)
@@ -697,5 +775,5 @@ def save_plots(res, specs, folder, fmt: str = "png", exports=None) -> list:
     return out
 
 
-__all__ = ["save_plots", "export_spec", "whole", "DATA_FILES", "FIELD_FILES", "SERIES_FILES", "ENTRIES", "PlotSpec", "Resolved", "Control", "Quantity", "QUANTITIES", "VIEWS", "PHASES", "TRANSFORMS",
+__all__ = ["save_plots", "export_spec", "export_figure", "whole", "DATA_FILES", "FIELD_FILES", "SERIES_FILES", "ENTRIES", "PlotSpec", "Resolved", "Control", "Quantity", "QUANTITIES", "VIEWS", "PHASES", "TRANSFORMS",
            "quantities", "fields", "where", "options", "every_spec", "views_for", "shows_for"]

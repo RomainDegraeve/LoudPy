@@ -5,6 +5,8 @@ versions follow [Semantic Versioning](https://semver.org/) (0.x: the API may sti
 
 ## [Unreleased]
 
+- `lp.plot.export_figure(res, spec, folder, name)`: a plot as `<name>.pdf` with `<name>.py`, a script that draws the
+  same PDF again from the result file (loudpy's style, the axes to restyle: a figure for a paper).
 - Drivers mounted on the panels of an `lp.cabinets.Box`: `driver.place(name, mount=lp.Mount(panel, at=(u, v),
   tilt, toward, type, depth, cutout, chamfer))` — any panel but the bottom (front, top, sides, the slanted back),
   tilted, `"flush"`, `"surface"`, `"recessed"` or `"rear"` (behind the panel, a bore through it, a chamfer); the box

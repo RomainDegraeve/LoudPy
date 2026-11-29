@@ -236,3 +236,22 @@ def test_exports_of_any_data_and_field(kinds, tmp_path):
                                  {"quantity": "impedance", "name": "z", "export": {"format": "MAT", "file": "z"}}],
                              tmp_path / "plots", exports=tmp_path / "exports")
     assert sorted(p.relative_to(tmp_path).as_posix() for p in out) == ["exports/z.mat", "plots/s.png"]
+
+
+def test_a_figure_with_its_script(kinds, tmp_path):
+    """export_figure: a plot as a PDF and a script next to it that draws the same PDF again from the result file."""
+    import os
+    import subprocess
+    import sys
+    from loudpy.plot.spec import export_figure
+    path = kinds["voltage"].save(tmp_path / "results" / "fr.h5")
+    res = lp.load(path)
+    for title, spec in lp.plot.presets(res).items():
+        if title in ("SPL on the axis", "Directivity (polar)", "Impedance (Bode)"):
+            pdf, script = export_figure(res, spec, tmp_path / "figures", title)
+            assert pdf.read_bytes().startswith(b"%PDF") and "HERE / '../results/fr.h5'" in script.read_text()
+            pdf.unlink()
+            env = {**os.environ, "PYTHONPATH": os.pathsep.join(sys.path), "MPLBACKEND": "Agg"}
+            run = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, env=env, timeout=300)
+            assert run.returncode == 0, run.stderr
+            assert pdf.read_bytes().startswith(b"%PDF")

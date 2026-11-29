@@ -188,7 +188,17 @@ A study of a simulation's document may keep its plots — plain PlotSpec dicts, 
 (``.loudpy.json``); the document checks them, and its generated script draws and saves them after the study runs
 (``plots/<study>/<name>.png``; its exports in ``exports/``) with :func:`lp.plot.save_plots(res, plots, folder,
 exports=…) <loudpy.plot.spec.save_plots>` (a plot that cannot be drawn on these results is said and skipped). The
-interface does the same after each Compute of the study:
+interface does the same after each Compute of the study.
+
+A figure for a paper: :func:`lp.plot.export_figure(res, spec, folder, name) <loudpy.plot.spec.export_figure>` writes
+``<name>.pdf`` and ``<name>.py`` next to it, a short script that draws the same PDF again from the result file, the
+matplotlib axes there to restyle (the interface: a plot node's *Export plot now*):
+
+.. code-block:: python
+
+   pdf, script = lp.plot.export_figure(res, lp.plot.presets(res)["SPL on the axis"], "figures", "spl_axis")
+
+The kept plots of a study in the document:
 
 .. code-block:: json
 
