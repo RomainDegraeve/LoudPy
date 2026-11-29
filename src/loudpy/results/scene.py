@@ -298,11 +298,11 @@ class SceneResults(FrequencyResults):
 
     # ── pressure ───────────────────────────────────────────────────────────
     def _dtn(self):
-        from loudpy.physics.exterior import HalfSpaceDtN
+        from loudpy.physics.exterior import dtn_of
         h = self.scene.get("hemisphere")
         if not h:
             raise ResultsError("these results have no exterior air (no DtN expansion)")
-        return HalfSpaceDtN(h["center"], h["radius"], up=h["up"])
+        return dtn_of(h)
 
     def far_field(self, at) -> Data:  # type: ignore[override]   # the scene's DtN expansion needs no sphere
         """Pressure outside the hemisphere (exact DtN expansion) at points / a selection [Pa]."""
@@ -554,7 +554,7 @@ class SceneResults(FrequencyResults):
             np.linalg.norm(pts - np.asarray(h["center"]), axis=1) >= h["radius"]
         if out.any():
             P[:, out] = self._far(pts[out])
-        if h and getattr(sel, "outside", "nearest") == "nan":         # below the ground of a half-space: no air
+        if h and not h.get("full") and getattr(sel, "outside", "nearest") == "nan":   # below a half-space's ground
             up = int(h.get("up", 1))
             below = pts[:, up] < float(h["center"][up]) - 1e-9 * float(h["radius"])
             out &= ~below

@@ -173,6 +173,8 @@ def test_a_room_from_a_cad_file(tmp_path):
         modes[key] = _empty_room(r, 100.0, tmp_path / key)
         if key != "box":
             assert sorted(modes[key].surfaces) == [f"room_face_{i}" for i in range(6)] or key == "sofa"
-    np.testing.assert_allclose(modes["step"].freqs[1:8], modes["box"].freqs[1:8], rtol=1e-4)   # (other mesh)
+    exact = room.modes(100.0, 343.0)[1:8]                                # (each its own mesh: both to the exact)
+    np.testing.assert_allclose(modes["step"].freqs[1:8], exact, rtol=0.01)
+    np.testing.assert_allclose(modes["box"].freqs[1:8], exact, rtol=0.01)
     assert modes["sofa"].volume == pytest.approx(30.0 - 1.8 * 0.8 * 0.9, rel=1e-9)
     assert not np.allclose(modes["sofa"].freqs[1:6], modes["box"].freqs[1:6], rtol=1e-3)

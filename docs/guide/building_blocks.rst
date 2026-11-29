@@ -1894,7 +1894,7 @@ Given by the context: scene.
 ``lp.Scene.exterior``
 ^^^^^^^^^^^^^^^^^^^^^
 
-The air outside the cabinet: P2 FE + exact half-space DtN, one mesh per band (configuration B).
+The air outside the cabinet: P2 FE, one mesh per band (configuration B), bounded by a hemisphere on the rigid ground (shape "hemisphere"; baffle="infinite": the ground is the drivers' front plane) or a sphere in free space ("sphere"), with the exact DtN on it (truncation "dtn") or the local absorbing condition ("abc": cheaper, approximate — give it more margin).
 
 Given by the context: scene.
 
@@ -1957,11 +1957,26 @@ Given by the context: scene.
      - 
      - ``'exterior_{f_hi:.0f}Hz.msh'``
      - mesh file name pattern ({kind}, {f_hi})
+   * - ``shape``
+     - choice
+     - 
+     - ``'hemisphere'``
+     - hemisphere: on the rigid ground · sphere: free space (no ground) Choices: hemisphere, sphere.
+   * - ``truncation``
+     - choice
+     - 
+     - ``'dtn'``
+     - dtn: the exact radiation condition · abc: the local absorbing condition (cheaper, approximate: give it more margin) Choices: dtn, abc.
+   * - ``baffle``
+     - choice
+     - 
+     - ``'none'``
+     - infinite: the ground is the drivers' front plane (an infinite baffle) Choices: none, infinite.
 
 ``lp.Scene.merged``
 ^^^^^^^^^^^^^^^^^^^
 
-One air domain: inside + openings + outside (configuration C).
+One air domain: inside + openings + outside (configuration C); its bound as exterior() says.
 
 Given by the context: scene.
 
@@ -2024,6 +2039,21 @@ Given by the context: scene.
      - 
      - ``'air_{f_hi:.0f}Hz.msh'``
      - mesh file name pattern ({kind}, {f_hi})
+   * - ``shape``
+     - choice
+     - 
+     - ``'hemisphere'``
+     - hemisphere: on the rigid ground · sphere: free space (no ground) Choices: hemisphere, sphere.
+   * - ``truncation``
+     - choice
+     - 
+     - ``'dtn'``
+     - dtn: the exact radiation condition · abc: the local absorbing condition (cheaper, approximate: give it more margin) Choices: dtn, abc.
+   * - ``baffle``
+     - choice
+     - 
+     - ``'none'``
+     - infinite: the ground is the drivers' front plane (an infinite baffle) Choices: none, infinite.
 
 Rooms
 -----

@@ -18,6 +18,12 @@ In the P2 FE system this gives the low-rank boundary operator
     D = G diag(2γ_n/R²) Gᵀ,     G[i, h] = ∫_Γ N_i Y_h dS,
     (K − k²M − D) p = f,        f = −ρω² Bf q  (front wet surface, n out of the structure).
 
+Free space and a cheaper truncation
+-----------------------------------
+SphereDtN: the same on a whole sphere in free space (every harmonic (n, m), c_h = (1/R²) ∫_Γ p Y_h dS). The
+truncation may also be the local absorbing condition ∂p/∂r = −(ik + 1/R) p (truncation="abc": a sparse term,
+cheaper, approximate — the boundary further out); the field outside Γ is then still the expansion of p on Γ.
+
 Coupled sweep (driver + enclosure + exterior), per frequency
 ------------------------------------------------------------
     H(ω) q + Bfᵀ p = F,   H = diag(ω_k² + 2iζ_kω_kω − ω²) − ρω²(S Dcav Sᵀ + R)   (physics.modal)
@@ -52,12 +58,17 @@ from loudpy.errors import SelectionError, StateError
 # ════════════════════════════════════════════════════════════════════════════
 #  Half-space DtN on a hemisphere
 # ════════════════════════════════════════════════════════════════════════════
+TRUNCATIONS = ("dtn", "abc")
+
+
 def _h2(n, x, derivative=False):
     return spherical_jn(n, x, derivative) - 1j * spherical_yn(n, x, derivative)
 
 
 class HalfSpaceDtN:
     """DtN operator of the half-space above a rigid plane, on a hemisphere (centre on the plane)."""
+    factor = 2.0                                          # c_h = factor / R² ∫_Γ p Y_h dS (Γ: half of the sphere)
+    full = False
 
     def __init__(self, center, radius, up=1, n_extra=10):
         self.center = np.asarray(center, float)
@@ -70,6 +81,10 @@ class HalfSpaceDtN:
     def n_max(self, k):
         """Highest spherical-harmonic degree kept at wavenumber k: ceil(kR) + n_extra."""
         return int(np.ceil(k * self.R)) + self.n_extra
+
+    def n_max_of(self, n_harm: int) -> int:
+        """The degree n_max whose harmonics number n_harm."""
+        return int(round((np.sqrt(8 * n_harm + 1) - 3) / 2))
 
     @staticmethod
     def harmonics(n_max):
@@ -98,10 +113,10 @@ class HalfSpaceDtN:
         return out
 
     def gamma(self, k, n_max):
-        """2γ_n/R² for every harmonic up to n_max."""
+        """factor·γ_n/R² for every harmonic up to n_max."""
         n = self.harmonics(n_max)[:, 0]
         x = k * self.R
-        return 2.0 * k * _h2(n, x, True) / _h2(n, x) / self.R ** 2
+        return self.factor * k * _h2(n, x, True) / _h2(n, x) / self.R ** 2
 
     def G(self, nodes, tris, n_max):
         """G[i, h] = ∫_Γ N_i Y_h dS on the TRI6 faces of Γ: (Γ nodes, G, boundary mass M_Γ)."""
@@ -113,11 +128,38 @@ class HalfSpaceDtN:
 
     def pressure(self, points, c, k):
         """Pressure at points with r ≥ R from the coefficients c (length n_harm(n) for some n)."""
-        n_max = int(round((np.sqrt(8 * len(c) + 1) - 3) / 2))
+        n_max = self.n_max_of(len(c))
         r, th, ph = self.local(points)
         n = self.harmonics(n_max)[:, 0]
         ratio = _h2(n[None, :], k * r[:, None]) / _h2(n, k * self.R)[None, :]
         return np.sum(self.Y(th, ph, n_max) * ratio * np.asarray(c)[None, :], axis=1)
+
+
+class SphereDtN(HalfSpaceDtN):
+    """DtN operator of free space on a whole sphere (no ground): every harmonic (n, m); `up` is the polar axis."""
+    factor = 1.0
+    full = True
+
+    @staticmethod
+    def harmonics(n_max):
+        """Every (n, m), ordered by n: (n_max + 1)² of them."""
+        return np.array([(n, m) for n in range(n_max + 1) for m in range(-n, n + 1)])
+
+    @staticmethod
+    def n_harm(n_max):
+        """Number of harmonics up to degree n_max."""
+        return (n_max + 1) ** 2
+
+    def n_max_of(self, n_harm: int) -> int:
+        """The degree n_max whose harmonics number n_harm."""
+        return int(round(np.sqrt(n_harm))) - 1
+
+
+def dtn_of(h: dict) -> HalfSpaceDtN:
+    """The DtN of a scene's air boundary {"center", "radius", "up", "full"}: a hemisphere on the ground (half space),
+    or a whole sphere (free space)."""
+    cls = SphereDtN if h.get("full") else HalfSpaceDtN
+    return cls(h["center"], h["radius"], up=h.get("up", 1))
 
 
 # ════════════════════════════════════════════════════════════════════════════
@@ -131,11 +173,16 @@ class HalfSpaceDtN:
 class ExteriorFE:
     """P2 exterior air: K, M, the DtN pieces on Γ and (optionally) the front coupling Bf."""
 
-    def __init__(self, msh_path, dtn: HalfSpaceDtN, f_max, front="interface_front", c=C_AIR, surfaces=()):
+    def __init__(self, msh_path, dtn: HalfSpaceDtN, f_max, front="interface_front", c=C_AIR, surfaces=(),
+                 truncation="dtn"):
         """
         front: name of the wet surface; with a single name the per-driver surfaces "<front>_0",
         "<front>_1", … of a multi-driver mesh are read too. A list of names is also accepted.
+        truncation: "dtn" (exact) or "abc" (the local absorbing condition on Γ: cheaper, approximate).
         """
+        if truncation not in TRUNCATIONS:
+            raise ModelError(f"truncation: one of {TRUNCATIONS}, got {truncation!r}")
+        self.truncation = truncation
         fronts = [front, f"{front}_*"] if isinstance(front, str) else list(front)
         self.nodes, self.tets, self.faces = read_p2_mesh(msh_path, ["dtn", "ground", *fronts, "walls",
                                                                     *surfaces])
@@ -213,7 +260,7 @@ class ExteriorFE:
     def coefficients(self, p, k):
         """DtN expansion coefficients c_h = (2/R²) ∫_Γ p Y_h dS of an exterior field p at wavenumber k."""
         nh = self.dtn.n_harm(self.dtn.n_max(k))
-        return 2.0 / self.dtn.R ** 2 * (self.G[:, :nh].T @ p[self.gnodes])
+        return self.dtn.factor / self.dtn.R ** 2 * (self.G[:, :nh].T @ p[self.gnodes])
 
     def solve(self, k, f, precond=None, x0=None, rtol=1e-8):
         """Exterior field for the load f (no structure), on the builder: GMRES on K − k²M − D."""
@@ -228,10 +275,14 @@ class ExteriorFE:
 
 
 def add_exterior(b, ext, c, field="p"):
-    """Terms of the exterior FE air on `field`: (K + s² M/c²) p − G γ(k) Gᵀ p on Γ (half-space DtN, LowRank)."""
+    """Terms of the exterior FE air on `field`: (K + s² M/c²) p − G γ(k) Gᵀ p on Γ (the DtN, LowRank), or
+    (s/c + 1/R) M_Γ p (truncation "abc": the local absorbing condition, sparse)."""
     from loudpy.physics.builder import LowRank, Term
     n = len(ext.nodes)
     b.add(Term(field, field, ext.K), Term(field, field, ext.M / (c * c), power=2))
+    if getattr(ext, "truncation", "dtn") == "abc":                   # ∂p/∂r = −(ik + 1/R) p, ik = s/c
+        b.add(Term(field, field, ext.MG / c, power=1), Term(field, field, ext.MG / ext.dtn.R))
+        return
 
     def dtn(z):
         k = z.imag / c

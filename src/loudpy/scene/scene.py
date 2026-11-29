@@ -115,6 +115,10 @@ class _Walls:
     mesh_size: tuple | None = None         # merged air: (near the drivers, far) [m] of the shells' inside-air mesh
 
 
+OPEN_SHAPES = ("hemisphere", "sphere")
+BAFFLES = ("none", "infinite")
+
+
 @dataclass
 class _OpenAir:
     kind: str                              # "exterior" or "merged"
@@ -128,6 +132,20 @@ class _OpenAir:
     near: tuple = (0.004, 0.08)
     plug_from: float = 0.0                 # local z where the driver plug starts (exterior)
     file: str = "{kind}_{f_hi:.0f}Hz.msh"
+    shape: str = "hemisphere"              # "hemisphere" on the rigid ground, or "sphere" (free space)
+    truncation: str = "dtn"                # "dtn" (exact) or "abc" (local absorbing condition: cheaper, approximate)
+    baffle: str = "none"                   # "infinite": the ground is the drivers' front plane (an infinite baffle)
+
+    def __post_init__(self):
+        from loudpy.physics.exterior import TRUNCATIONS
+        if self.shape not in OPEN_SHAPES:
+            raise ModelError(f"the open air's shape: one of {OPEN_SHAPES}, got {self.shape!r}")
+        if self.truncation not in TRUNCATIONS:
+            raise ModelError(f"the open air's truncation: one of {TRUNCATIONS}, got {self.truncation!r}")
+        if self.baffle not in BAFFLES:
+            raise ModelError(f"baffle: one of {BAFFLES}, got {self.baffle!r}")
+        if self.baffle != "none" and self.shape == "sphere":
+            raise ModelError("an infinite baffle bounds a half space: shape 'hemisphere'")
 
 
 @dataclass
@@ -311,24 +329,27 @@ class Scene:
 
     def exterior(self, ground="y", level=0.0, margin=0.05, bands=((20.0, 1000.0),), points_per_wavelength=4.0,
                  max_size=0.06, driver_size=0.003, near=(0.004, 0.08), plug_from=0.0,
-                 file="exterior_{f_hi:.0f}Hz.msh"):
-        """The air outside the cabinet: P2 FE + exact half-space DtN, one mesh per band (configuration B)."""
+                 file="exterior_{f_hi:.0f}Hz.msh", shape="hemisphere", truncation="dtn", baffle="none"):
+        """The air outside the cabinet: P2 FE, one mesh per band (configuration B), bounded by a hemisphere on the
+        rigid ground (shape "hemisphere"; baffle="infinite": the ground is the drivers' front plane) or a sphere in
+        free space ("sphere"), with the exact DtN on it (truncation "dtn") or the local absorbing condition ("abc":
+        cheaper, approximate — give it more margin)."""
         self._no_room("exterior()")
         self._open = self._open_spec = _OpenAir("exterior", ground, level, margin, [tuple(b) for b in bands],
                                                 points_per_wavelength, max_size, driver_size, tuple(near),
-                                                plug_from, file)
+                                                plug_from, file, shape, truncation, baffle)
         return self
 
     def merged(self, ground="y", level=0.0, margin=0.05, bands=((20.0, 1000.0),), points_per_wavelength=4.0,
                max_size=0.06, driver_size=0.003, near=(0.004, 0.08), plug_from=0.0,
-               file="air_{f_hi:.0f}Hz.msh"):
-        """One air domain: inside + openings + outside (configuration C)."""
+               file="air_{f_hi:.0f}Hz.msh", shape="hemisphere", truncation="dtn", baffle="none"):
+        """One air domain: inside + openings + outside (configuration C); its bound as exterior() says."""
         if self._cavity is not None:
             raise ModelError("a merged air domain replaces the cavity modes: remove cavity()")
         self._no_room("merged()")
         self._open = self._open_spec = _OpenAir("merged", ground, level, margin, [tuple(b) for b in bands],
                                                 points_per_wavelength, max_size, driver_size, tuple(near),
-                                                plug_from, file)
+                                                plug_from, file, shape, truncation, baffle)
         return self
 
     def room(self, room, f_max=300.0, modes_to=1.5, eta=0.0, mesh_size=None, near=(0.01, 0.15), file="room.msh",
@@ -556,7 +577,7 @@ class Scene:
                             hashlib.sha256(np.ascontiguousarray(prof).tobytes()).hexdigest()[:16]])
         mesh_keys = {"cavity": ("mesh_size", "near"),                 # only what changes the meshes
                      "open": ("kind", "ground", "level", "margin", "points_per_wavelength", "max_size",
-                              "driver_size", "near", "plug_from")}
+                              "driver_size", "near", "plug_from", "shape", "baffle")}
         kind = "cavity" if what in ("cavity", "walls") else "open"  # a mesh depends on its own settings only
         if what == "room":
             r = self._room
@@ -669,33 +690,51 @@ class Scene:
         return np.array([g.model.getValue(0, abs(p), []) for d, p in pts if d == 0])
 
     def _hemisphere(self):
-        """Centre (on the ground, below the middle of the structure) and radius of the DtN hemisphere."""
+        """The open air's bound: centre, radius, the ground's normal axis ("up") and whether it is a whole sphere
+        ("full"). A hemisphere stands on the ground (or the drivers' front plane: an infinite baffle) below the
+        middle of the structure; a sphere is centred on it."""
+        o = self._open
         g, occ, cab = self._start("sizing")
         corners = self._vertices(occ, [cab.outer])
         g.clear()
         pts = np.vstack([corners] + [d.outline_points() for d in self.drivers])
-        up = AXES[self._open.ground]
+        full = o.shape == "sphere"
+        up, level = self._baffle_plane() if o.baffle == "infinite" else (AXES[o.ground], o.level)
         center = np.zeros(3)
         for ax in range(3):
-            if ax == up:
-                center[ax] = self._open.level
-            elif ax == 0:
-                center[ax] = 0.5 * (corners[:, 0].min() + corners[:, 0].max())
+            if ax == up and not full:
+                center[ax] = level
+            elif ax == 0 or full:
+                center[ax] = 0.5 * (pts[:, ax].min() + pts[:, ax].max())
             else:
                 center[ax] = 0.5 * (corners[:, ax].min() + max(corners[:, ax].max(), pts[:, ax].max()))
-        radius = float(np.linalg.norm(pts - center, axis=1).max() + self._open.margin)
-        return dict(center=center.tolist(), radius=radius, up=up)
+        radius = float(np.linalg.norm(pts - center, axis=1).max() + o.margin)
+        return dict(center=center.tolist(), radius=radius, up=up, full=full)
+
+    def _baffle_plane(self) -> tuple[int, float]:
+        """The drivers' common front plane (the axis it is normal to, its coordinate): they all face +x, +y or +z,
+        their fronts on one plane (an infinite baffle there)."""
+        axes = {tuple(np.round(np.asarray(d.frame.rotation, float)[:, 2], 9)) for d in self.drivers}
+        if len(axes) != 1 or max(next(iter(axes))) != 1.0:
+            raise ModelError("an infinite baffle: every driver faces the same way, +x, +y or +z")
+        up = int(np.argmax(next(iter(axes))))
+        planes = {round(float((np.asarray(d.frame.origin, float) + d.driver.z_front *
+                               np.asarray(d.frame.rotation, float)[:, 2])[up]), 9) for d in self.drivers}
+        if len(planes) != 1:
+            raise ModelError(f"an infinite baffle: the drivers' fronts on one plane (they are at {sorted(planes)})")
+        return up, planes.pop()
 
     def dtn(self):
-        """The half-space DtN on the scene's hemisphere (after meshing)."""
-        from loudpy.physics.exterior import HalfSpaceDtN
-        h = self.hemisphere
-        return HalfSpaceDtN(h["center"], h["radius"], up=h["up"])
+        """The DtN on the scene's open-air bound (after meshing): the half space's, or free space's (a sphere)."""
+        from loudpy.physics.exterior import dtn_of
+        return dtn_of(self.hemisphere)
 
     def _hemi(self, occ):
         h, R = self.hemisphere, self.hemisphere["radius"]
         c, up = np.array(h["center"]), h["up"]
         sph = occ.addSphere(*c, R)
+        if h.get("full"):
+            return [(3, sph)]
         lo = c - 2 * R
         lo[up] = c[up]
         ext = np.full(3, 4 * R)
@@ -806,14 +845,16 @@ class Scene:
                 raise MeshError(f"the air is {len(vols)} volumes: the inside must connect to the outside")
             self._keep_only(occ, vols)
             names, driver_of = self._driver_face_classifier()
-            up, level = AXES[o.ground], o.level
+            up = int(self.hemisphere["up"])                           # (the ground, or an infinite baffle)
+            level = float(self.hemisphere["center"][up])
 
             def classify(t):
                 gm = gmsh_module()
                 lo_hi = np.array(gm.model.getBoundingBox(2, t)).reshape(2, 3)
                 if gm.model.getType(2, t) == "Sphere":
                     return "dtn"
-                if abs(lo_hi[1, up] - level) < 1e-6 and abs(lo_hi[0, up] - level) < 1e-6:
+                if not self.hemisphere.get("full") and abs(lo_hi[1, up] - level) < 1e-6 and \
+                        abs(lo_hi[0, up] - level) < 1e-6:
                     return "ground"
                 name = driver_of(t)
                 if name is not None:
@@ -907,7 +948,9 @@ class Scene:
                          + (f", {len(w.panels)} panel(s) of their own" if w.panels else ""))
         if self._open_spec is not None:
             o = self._open_spec
-            lines.append(f"├─ {o.kind.capitalize()} air: bands {o.bands}, ground {o.ground}, "
+            bound = "sphere (free space)" if o.shape == "sphere" else \
+                "hemisphere on an infinite baffle" if o.baffle == "infinite" else f"hemisphere, ground {o.ground}"
+            lines.append(f"├─ {o.kind.capitalize()} air: bands {o.bands}, {bound}, {o.truncation.upper()}, "
                          f"{o.points_per_wavelength} points per wavelength")
         if self._room_spec is not None:
             r = self._room_spec

@@ -228,7 +228,13 @@ def _catalog() -> dict[str, Block]:
             _p("driver_size", "number", "m", "element size on the drivers", "Mesh", min=0),
             _p("near", "pair", "m", "size ramp distances from the drivers (start, end)", "Mesh"),
             _p("plug_from", "number", "m", "local z where the driver plug starts", "Mesh"),
-            _p("file", "text", help="mesh file name pattern ({kind}, {f_hi})", group="Files")],
+            _p("file", "text", help="mesh file name pattern ({kind}, {f_hi})", group="Files"),
+            _p("shape", "choice", help="hemisphere: on the rigid ground · sphere: free space (no ground)",
+               group="Bound", choices=("hemisphere", "sphere")),
+            _p("truncation", "choice", help="dtn: the exact radiation condition · abc: the local absorbing "
+               "condition (cheaper, approximate: give it more margin)", group="Bound", choices=("dtn", "abc")),
+            _p("baffle", "choice", help="infinite: the ground is the drivers' front plane (an infinite baffle)",
+               group="Bound", choices=("none", "infinite"))],
             context=("scene",))
 
     blocks = [

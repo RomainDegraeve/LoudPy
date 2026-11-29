@@ -491,7 +491,6 @@ class Step:
         from loudpy.scene.scene import Cabinet
         g = gmsh_module()
         solids = import_solids(occ, self.path, self.scale, self.translate)   # (as solids(): the panels' order)
-        dims = [(3, t) for t in solids]
         zb, zf = self._front()
         bores, picked = [], set()
         for o in self.openings:

@@ -122,8 +122,8 @@ baffle is not on the inside air or whose front is inside a panel (the file is no
 Tested: a box written to STEP and read back has the inside volume of the parametric box to 1e-9 and the same
 cavity modes and driver response (to the discretisation, 2e-3).
 
-Three air configurations
-------------------------
+Air configurations
+------------------
 
 .. list-table::
    :header-rows: 1
@@ -141,10 +141,29 @@ Three air configurations
    * - ``scene.merged(...)``
      - **one air domain**: inside + openings + outside, FE + DtN; every driver wetted on both faces
      - "C": vented boxes, transmission lines
+   * - ``scene.cavity(...)`` + ``scene.room(...)``, or ``scene.room(...)``
+     - the cabinet in a closed **room**, its air as modes, its walls absorbing (below)
+     - a speaker in a listening room
 
 The exterior and merged air are meshed per frequency **band** (``bands=[(20, 1000), (1000, 2000)]``,
 ``points_per_wavelength``, ``max_size``, ``driver_size``); the ground is a rigid plane
-(``ground="y"``, ``level``) and the DtN hemisphere is sized automatically (``margin``).
+(``ground="y"``, ``level``) and the DtN hemisphere is sized automatically (``margin``). Their bound:
+
+* ``shape="hemisphere"`` on the rigid ground (default); ``baffle="infinite"`` puts the ground on the drivers' front
+  plane (they all face +x, +y or +z, their fronts on one plane): an infinite baffle;
+* ``shape="sphere"``: free space, no ground — a sphere around the cabinet and the drivers, its DtN with every
+  spherical harmonic;
+* ``truncation="dtn"`` (default): the exact radiation condition; ``truncation="abc"``: the local absorbing condition
+  ∂p/∂r = −(ik + 1/R) p — a sparse term instead of the DtN's, cheaper and approximate (exact for a centred
+  monopole; give it more ``margin``: it is weakest at low kR). The field outside the bound is the expansion of the
+  pressure on it in both cases.
+
+Tested against the exact radiation of a pulsating and an oscillating sphere: the DtN to 0.2 % (sphere and
+hemisphere), the absorbing condition exact for the monopole, 12 % for the dipole at kR = 2.75; a box in free space
+with the absorbing condition 0.6 m out: the DtN's SPL to 0.04 dB at 300 Hz, 0.6 dB at 100 Hz. The 2D models bound
+their air with the same exact condition (``lp.Radiation`` on an arc) or a perfectly matched layer (``lp.PML``); a 3D
+PML is not offered: in these frequency-domain scenes the air's bound is always a sphere, where the DtN is exact and
+cheaper.
 
 .. code-block:: python
 

@@ -329,7 +329,7 @@ def mesh_exterior(msh_path, volume, dtn: HalfSpaceDtN, center, r_f, z_front, h_n
         lo, hi = (xmin, ymin, zmin), (xmax, ymax, zmax)
         if gmsh.model.getType(2, t) == "Sphere":
             groups["dtn"].append(t)
-        elif abs(hi[dtn.up] - lo[dtn.up]) < 1e-6 and abs(hi[dtn.up] - dtn.center[dtn.up]) < 1e-6:
+        elif not dtn.full and abs(hi[dtn.up] - lo[dtn.up]) < 1e-6 and abs(hi[dtn.up] - dtn.center[dtn.up]) < 1e-6:
             groups["ground"].append(t)
         else:
             rest.append(t)

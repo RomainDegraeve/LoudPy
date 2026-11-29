@@ -5,6 +5,10 @@ versions follow [Semantic Versioning](https://semver.org/) (0.x: the API may sti
 
 ## [Unreleased]
 
+- The open air's bound (`scene.exterior / merged`): `shape="sphere"` (free space, no ground: the DtN with every
+  harmonic, `physics.exterior.SphereDtN`), `baffle="infinite"` (the ground on the drivers' front plane),
+  `truncation="abc"` (the local absorbing condition instead of the exact DtN: cheaper, approximate). Results read
+  the right expansion (`physics.exterior.dtn_of`).
 - A cabinet in a room: `scene.room(lp.rooms.Box(…) | lp.rooms.Step("room.step"), f_max=…)` — the room's air as
   rigid-wall modes coupled to the drivers (with `cavity()`: the inside on their rear, the room on their front;
   without: inside, ports and room as one air), its walls absorbing (`lp.Absorption(alpha)` per band, or an
