@@ -122,6 +122,20 @@ baffle is not on the inside air or whose front is inside a panel (the file is no
 Tested: a box written to STEP and read back has the inside volume of the parametric box to 1e-9 and the same
 cavity modes and driver response (to the discretisation, 2e-3).
 
+**A file of faces, or of curves.** The cabinet may be a surface model: its panels as faces, without thickness
+(``lp.cabinets.Step("panels.step")`` reads them the same way, the inside air the volume they enclose), or only
+curves — the faces of their closed loops are made (``loudpy.geometry.loops.fill_loops``: the loops of each plane,
+a loop inside another a hole in it; a closed chain in no plane a filled surface). Its panels are then its faces,
+by index: give them their thickness and material, none is measured
+(``scene.walls("MDF", thickness=0.018, panels={3: lp.cabinets.Panel(thickness=0.025)})``). Tested: the same box
+from a file of faces and from its wireframe has the parametric box's inside volume (1e-9), and its walls respond
+as the Box's with the same walls (2e-3).
+
+**Drivers on a STEP cabinet's panels.** ``lp.Mount`` works on a STEP cabinet too: its flat panels are
+``Step(…).panels()`` — ``"face_<i>"`` (a file of faces) or ``"solid_<i>.<j>"`` (the outer face j of the wall solid
+i, its thickness measured through it) — and ``Step(…).locate(point)`` gives the panel of a point of the cabinet (a
+click in a view). On a face (no thickness) a driver mounts ``"surface"`` or ``"rear"``.
+
 Air configurations
 ------------------
 

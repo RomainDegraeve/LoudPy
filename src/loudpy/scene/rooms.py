@@ -194,6 +194,15 @@ class Box:
                     return n_hi
         return None
 
+    def wall_near(self, point, tol: float | None = None) -> str | None:
+        """The wall a point lies on (within tol of it, default 1e-3 of the room's size), or None (a click)."""
+        x = np.asarray(point, float)
+        tol = tol if tol is not None else 1e-3 * float(np.linalg.norm(self.hi - self.lo))
+        d = np.abs(np.r_[x - self.lo, self.hi - x])                    # to x min, y min, z min, x max, y max, z max
+        k = int(np.argmin(d))
+        names = ("left", "floor", "back", "right", "ceiling", "front")
+        return names[k] if d[k] <= tol else None
+
     def absorption(self, wall: str) -> Absorption | None:
         """A wall's absorption (its own, else "default", else None: rigid)."""
         return self.walls.get(wall, self.walls.get("default"))
@@ -283,6 +292,22 @@ class Step:
             i = int(np.argmin(d))
             return f"face_{i}" if d[i] < tol else None
         return room, obstacles, wall_of
+
+    def wall_near(self, point, tol: float | None = None) -> str | None:
+        """The face of the room a point lies on ("face_<i>", within tol of it, default 1e-3 of the room's size), or
+        None (a click)."""
+        from loudpy.geometry import gmsh_session
+        x = np.asarray(point, float).tolist()
+        with gmsh_session() as g:
+            g.model.add("room_wall")
+            room, _ = self._import(g.model.occ)
+            g.model.occ.synchronize()
+            faces = [t for _, t in g.model.getBoundary([(3, room)], oriented=False)]
+            lo_hi = np.array(g.model.getBoundingBox(3, room)).reshape(2, 3)
+            tol = tol if tol is not None else 1e-3 * float(np.linalg.norm(lo_hi[1] - lo_hi[0]))
+            d = [float(np.linalg.norm(np.asarray(g.model.getClosestPoint(2, t, x)[0]) - x)) for t in faces]
+        i = int(np.argmin(d))
+        return f"face_{i}" if d[i] <= tol else None
 
     def absorption(self, wall: str) -> Absorption | None:
         """A face's absorption ("face_<i>": its own, else "default", else None: rigid)."""

@@ -9,7 +9,8 @@ Mounting a driver on a panel of a cabinet: where on the panel, tilted how, and h
     hp.place("w", mount=lp.Mount("front", at=(0.12, 0.15), origin="bottom left"))    12 cm from the left edge, 15 cm
                                                                                         up from the bottom edge
 
-panel: a side of the cabinet ("front", "back", "left", "right", "top", "bottom" of an lp.cabinets.Box), seen from
+panel: a side of the cabinet ("front", "back", "left", "right", "top", "bottom" of an lp.cabinets.Box; "face_<i>" of
+a STEP file of faces, "solid_<i>.<j>" an outer face of a wall solid: lp.cabinets.Step(…).panels()), seen from
 outside (u to the right, v up; on the top u = +x and v toward the back, on the bottom u = +x and v toward the front).
 at (a, b) [m]: where the driver's centre is, measured from `origin`, a point of the panel's outer face:
   "centre"                     a, b along u, v from the panel's centre (signed)
@@ -302,9 +303,9 @@ class Mount:
                                  inner=True):
                 raise ModelError(f"{who}: its hole through the {face.name} panel (radius {r * 1e3:.0f} mm) runs into "
                                  f"another wall: {self.range(face, driver)}")
-        if self.type in ("flush", "surface") and face.thickness <= 0:
-            raise ModelError(f"{who}: the {face.name} panel has no thickness (wall = 0): mount it 'surface' on a "
-                             f"panel of some thickness, or give the cabinet its walls")
+        if self.type in ("flush", "recessed") and face.thickness <= 0:
+            raise ModelError(f"{who}: the {face.name} panel has no thickness (a face, or wall = 0): mount it "
+                             f"'surface' (its flange on the panel) or 'rear', or give the cabinet its walls")
 
     def describe(self) -> str:
         """In words (the scene tree)."""

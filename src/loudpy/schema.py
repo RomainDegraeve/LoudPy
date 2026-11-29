@@ -595,7 +595,8 @@ def _catalog() -> dict[str, Block]:
             _p("ground", "number", "m", "y of the ground that closes a box without bottom (empty: the file is "
                "closed)", "Placement", optional=True),
             _p("drivers", "blocks", help="the drivers the file was drawn for (hole checks)", group="Inside",
-               of="scene.drivers")]),
+               of="scene.drivers")],
+            code_only={"holes (set by the scene)": "the mounted drivers' openings, from their lp.Mount"}),
         _make("cabinets.Brace", "scene.cabinet_parts", cab.Brace, [
             _p("y", "number", "m", "height from the inner bottom"),
             _p("thickness", "number", "m", "shelf thickness", min=0),
@@ -633,8 +634,8 @@ def _catalog() -> dict[str, Block]:
                "(then at, axis and ref are not used)", group="Mounting", of="scene.mount", optional=True)],
             context=("driver",)),
         _make("Mount", "scene.mount", lp.Mount, [
-            _p("panel", "choice", help="the panel of the box (not the bottom: the box stands on the ground)",
-               choices=("front", "top", "left", "right", "back"), group="Where"),
+            _p("panel", "text", help="the panel: front, top, left, right, back of a Box (not the bottom: it stands "
+               "on the ground); face_<i> / solid_<i>.<j> of a STEP cabinet (its panels())", group="Where"),
             _p("origin", "choice", help="what `at` is measured from: the panel's centre (signed), an edge (the "
                "distance inward, the other along the centre line) or a corner (the distances from its two edges)",
                group="Where", choices=("centre", "top", "bottom", "left", "right", "top left", "top right",
@@ -696,7 +697,7 @@ def _catalog() -> dict[str, Block]:
                min_inclusive=True),
             _p("eta", "number", help="modal loss factor of the room's air (besides its walls)", group="Modes", min=0,
                min_inclusive=True),
-            _p("mesh_size", "pair", "m", "element size (near the drivers, far; empty: 6 mm, a quarter of the top "
+            _p("mesh_size", "pair", "m", "element size (near the drivers, far; empty: 4 mm, a quarter of the top "
                "mode's wavelength)", "Mesh", optional=True),
             _p("near", "pair", "m", "size ramp distances from the drivers (start, end)", "Mesh"),
             _p("file", "text", help="the room mesh file name", group="Files"),

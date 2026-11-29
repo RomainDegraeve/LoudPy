@@ -247,6 +247,8 @@ def test_mount_checks():
         box.for_drivers([d.place("a", mount=lp.Mount("side"))])
     with pytest.raises(ModelError, match="no thickness"):
         lp.cabinets.Box(W, H, D, wall=0.0, front_wall=0.018).for_drivers([d.place("a", mount=lp.Mount("top"))])
+    lp.cabinets.Box(W, H, D, wall=0.0, front_wall=0.018).for_drivers([d.place("a", mount=lp.Mount("top",
+                                                                                                 type="surface"))])
     with pytest.raises(ModelError, match="tilt"):
         lp.Mount("top", tilt=70)
     with pytest.raises(ModelError, match="only for type 'recessed'"):
@@ -333,3 +335,101 @@ def test_easy_positions_on_a_panel():
     assert "from the top" in lp.Mount("front", at=(0, 0.08), origin="top").describe()
     with pytest.raises(ModelError, match="origin is one of"):
         lp.Mount("front", origin="middle")
+
+
+def write_faces(path, lo, hi, wire=False):
+    """The six faces of a box (lo, hi corners) as a STEP file of faces (wire=True: of its twelve edges only)."""
+    with gmsh_session() as g:
+        g.model.add("faces")
+        occ = g.model.occ
+        b = occ.addBox(*lo, *np.subtract(hi, lo))
+        occ.synchronize()
+        occ.remove([(3, b)])                                            # its faces stay
+        occ.synchronize()
+        if wire:
+            occ.remove(g.model.getEntities(2))
+            occ.synchronize()
+        g.option.setString("Geometry.OCCTargetUnit", "M")
+        g.write(str(path))
+    return path
+
+
+def test_a_cabinet_made_of_faces(tmp_path):
+    """lp.cabinets.Step of a file of faces (a surface model: the panels without thickness) or of curves (their closed
+    loops filled): the inside air enclosed, the same as the Box; its panels are its faces, of no measured thickness."""
+    placed = [profile_driver().place("main", at=(W / 2, H / 2))]
+    box = lp.cabinets.Box(W, H, D)
+    for wire in (False, True):
+        path = write_faces(tmp_path / f"faces_{wire}.step", (0.0, 0.0, api.Z_B - D), (W, H, api.Z_B), wire)
+        step = lp.cabinets.Step(path, ground=None)
+        assert step.made_of_faces()
+        assert lp.cabinets.volume(step, placed) == pytest.approx(lp.cabinets.volume(box, placed), rel=1e-9)
+    inner, outer, _ = masses(step.for_drivers(placed))
+    assert outer == pytest.approx(inner + np.pi * 0.053 ** 2 * (api.Z_F - api.Z_B), rel=1e-6)   # + the driver's plug
+    centres = np.array([[W / 2, H / 2, api.Z_B], [0.0, H / 2, api.Z_B - D / 2], [W / 2, H, api.Z_B - D / 2]])
+    normals = np.array([[0, 0, -1.0], [1.0, 0, 0], [0, -1.0, 0]])
+    labels, thickness = step.wall_panels(centres, normals)
+    assert len(set(labels)) == 3 and None not in labels and all(v is None for v in thickness.values())
+    with pytest.raises(ModelError, match="made of faces"):
+        lp.cabinets.volume(lp.cabinets.Step(path, openings=[(0.1, 0.1, 0.0)]), placed)
+
+
+@pytest.mark.slow
+def test_walls_of_a_cabinet_made_of_faces(tmp_path, mesh_dir, cache_dir):
+    """Elastic walls on a cabinet of faces: each face a panel, its thickness given (none is measured); the response
+    as the same Box's with the same walls; a panel of its own (lp.cabinets.Panel by face index)."""
+    api.driver_modes(mesh_dir, cache_dir)
+    hp = lp.Driver.from_modes(cache_dir / "driver_modes.h5", [0, 1], f_max=3000.0, geometry=api.SPEAKER_GEO,
+                              rear=api.REAR_PROFILE, front=api.FRONT_PROFILE)
+    faces = lp.cabinets.Step(write_faces(tmp_path / "faces.step", (0.0, 0.0, api.Z_B - D), (W, H, api.Z_B)),
+                             ground=None)
+    out = {}
+    for name, cab in (("box", lp.cabinets.Box(W, H, D)), ("faces", faces)):
+        scene = lp.Scene(cab, [hp.place("main", at=(W / 2, H / 2))])
+        scene.cavity(mesh_size=(0.008, 0.03), f_max=2000.0, cache_modes=False).walls("MDF", thickness=0.018)
+        scene.mesh(tmp_path / name)
+        out[name] = lp.FrequencyResponse(scene, drive=lp.Force(1.0)).solve([80.0, 200.0])
+    np.testing.assert_allclose(np.abs(out["faces"].driver("main").excursion().values),
+                               np.abs(out["box"].driver("main").excursion().values), rtol=2e-3)
+    scene = lp.Scene(faces, [hp.place("main", at=(W / 2, H / 2))])
+    scene.cavity(mesh_size=(0.008, 0.03), f_max=2000.0, cache_modes=False).walls("MDF", thickness=None)
+    scene.mesh(tmp_path / "unknown")
+    with pytest.raises(ModelError, match="no thickness measured"):
+        lp.FrequencyResponse(scene, drive=lp.Force(1.0)).solve([80.0])
+    scene.walls("MDF", thickness=0.018, panels={0: lp.cabinets.Panel(thickness=0.03)})
+    res = lp.FrequencyResponse(scene, drive=lp.Force(1.0)).solve([80.0])
+    assert np.all(np.isfinite(res.driver("main").excursion().values))
+
+
+def test_mounts_on_a_step_cabinet(tmp_path):
+    """lp.Mount on a STEP cabinet: its flat panels (faces of a file of faces; outer faces of wall solids, their
+    thickness measured), a point of the cabinet located on its panel, the panel opened for the driver."""
+    d = profile_driver()
+    faces = lp.cabinets.Step(write_faces(tmp_path / "faces.step", (0.0, 0.0, api.Z_B - D), (W, H, api.Z_B)),
+                             ground=None)
+    assert sorted(faces.panels()) == [f"face_{i}" for i in range(6)]
+    name, uv = faces.locate((W / 2 + 0.02, H, api.Z_B - D / 2))          # on the top face
+    top = faces.panel(name)
+    np.testing.assert_allclose(top.normal, [0, 1, 0], atol=1e-9)
+    assert top.thickness == 0.0 and uv == pytest.approx((0.02, 0.0), abs=1e-9)
+    placed = [d.place("tw", mount=lp.Mount(name, at=(0.02, 0.0), type="surface"))]
+    with_tw = faces.for_drivers(placed)
+    np.testing.assert_allclose(placed[0].frame.rotation[:, 2], [0, 1, 0], atol=1e-9)
+    assert len(with_tw.holes) == 1 and lp.cabinets.volume(with_tw) > W * H * D - 1e-9
+    with pytest.raises(ModelError, match="no thickness"):                # a face has none: no flush mount
+        faces.for_drivers([d.place("tw", mount=lp.Mount(name))])
+    with pytest.raises(ModelError, match="no panel 'front'"):
+        faces.for_drivers([d.place("tw", mount=lp.Mount("front", type="surface"))])
+
+    box = lp.cabinets.Box(W, H, D, wall=0.012)                            # a cabinet of wall solids
+    plain = [d.place("main", at=(W / 2, H / 2))]
+    solid = lp.cabinets.Step(write_cad(tmp_path / "walls.step", box, plain))
+    name, uv = solid.locate((W / 2, H + 0.012, api.Z_B - D / 2))         # on the top's outer face
+    top = solid.panel(name)
+    assert name.startswith("solid_") and top.thickness == pytest.approx(0.012, rel=1e-3)
+    np.testing.assert_allclose(top.normal, [0, 1, 0], atol=1e-9)
+    assert solid.locate((W / 2, H, api.Z_B - D / 2)) is None              # the top's inner face: no panel
+    mounted = [plain[0], d.place("tw", mount=lp.Mount(name, at=(uv[0], uv[1])))]
+    opened = solid.for_drivers(mounted)
+    assert lp.cabinets.volume(opened) == pytest.approx(lp.cabinets.volume(solid, plain) + np.pi * 0.052 ** 2 *
+                                                       (0.012 - (api.Z_F - api.Z_B)), rel=1e-3)

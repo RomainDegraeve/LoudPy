@@ -85,6 +85,9 @@ def test_room_checks():
     with pytest.raises(ModelError, match="width must be > 0"):
         lp.rooms.Box(0, 2.5, 4)
     assert "rigid walls" in lp.rooms.Box(3, 2.5, 4).describe()
+    room = lp.rooms.Box(3, 2.5, 4, at=(-1, -2))                          # the wall a point lies on (a click)
+    assert room.wall_near((0.0, 2.5, 0.0)) == "ceiling" and room.wall_near((-1.0, 1.0, 0.5)) == "left"
+    assert room.wall_near((0.0, 1.0, 0.0)) is None
     assert "ceiling α 0.6" in lp.rooms.Box(3, 2.5, 4, walls={"ceiling": lp.Absorption(0.6)}).describe()
 
 
@@ -168,6 +171,7 @@ def test_a_room_from_a_cad_file(tmp_path):
             g.write(str(tmp_path / f"{name}.step"))
     step = lp.rooms.Step(str(tmp_path / "empty.step"), walls={"default": lp.Absorption(0.1), 2: lp.Absorption(0.5)})
     assert len(step.faces()) == 6 and step.absorption("face_2").alpha == 0.5 and step.absorption("face_0").alpha == 0.1
+    assert step.wall_near(step.faces()[4]["centre"]) == "face_4" and step.wall_near((1.5, 1.2, 2.0)) is None
     modes = {}
     for key, r in (("box", room), ("step", step), ("sofa", lp.rooms.Step(str(tmp_path / "sofa.step")))):
         modes[key] = _empty_room(r, 100.0, tmp_path / key)

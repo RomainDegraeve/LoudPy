@@ -5,6 +5,17 @@ versions follow [Semantic Versioning](https://semver.org/) (0.x: the API may sti
 
 ## [Unreleased]
 
+- Fixes: a scene in a room as one air with openings (a vented cabinet) no longer reads the openings after fusing
+  them ("Unknown OpenCASCADE entity"); the room mesh is 4 mm near the drivers by default (their surround's details);
+  plots of results in a room place their default point 1 m in front of the first driver (it was inside the cabinet)
+  and their planes and arcs in the room. `rooms.Box / Step.wall_near(point)`: the wall a point lies on.
+- STEP cabinets of faces or of curves: `lp.cabinets.Step` reads a surface model (its panels as faces, no thickness:
+  the inside air is the volume they enclose) or a wireframe (the faces of its closed loops,
+  `loudpy.geometry.loops.fill_loops`: per plane, holes for loops inside loops; filled surfaces for closed chains in
+  no plane); its walls' panels are its faces by index, their thickness given (none measured). `Step.made_of_faces()`.
+- `lp.Mount` on STEP cabinets: `Step.panels() / panel(name) / locate(point)` — the flat faces of a file of faces, the
+  outer faces of wall solids (thickness measured); the panel opened for the driver as on a Box. A `"surface"` mount
+  on a face of no thickness is allowed. `lp.cabinets.import_shapes` (solids, else faces, else filled loops).
 - The open air's bound (`scene.exterior / merged`): `shape="sphere"` (free space, no ground: the DtN with every
   harmonic, `physics.exterior.SphereDtN`), `baffle="infinite"` (the ground on the drivers' front plane),
   `truncation="abc"` (the local absorbing condition instead of the exact DtN: cheaper, approximate). Results read

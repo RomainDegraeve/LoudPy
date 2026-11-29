@@ -180,6 +180,8 @@ def test_every_offered_spec_works_on_a_scene(air, mesh_dir, cache_dir, tmp_path)
     assert kinds_["plane"] > 0
     if air == "room":                                                 # its ready-made plots draw
         import matplotlib.pyplot as plt
+        point = lp.plot.presets(res)["SPL on the axis"]["where"]["point"]
+        assert point[2] > 0.5                                         # in the room, in front of the driver
         for spec in lp.plot.presets(res).values():
             PlotSpec.from_dict(spec).resolve(res).plot()
             plt.close("all")

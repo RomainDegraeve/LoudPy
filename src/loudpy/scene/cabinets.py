@@ -29,6 +29,7 @@ on the outside.
 """
 from __future__ import annotations
 
+import functools
 import hashlib
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -330,15 +331,8 @@ class Box:
     def locate(self, point, tol: float | None = None):
         """The panel a point of the box's outer surface lies on and its place there: (name, (u, v) about the
         panel's centre), or None (a click in a 3D view: Mount.moved(box.panel(name), uv) puts a driver there)."""
-        x = np.asarray(point, float)
         tol = tol if tol is not None else 1e-3 * max(self.width, self.height, self.depth)
-        best = None
-        for name in self.panels():
-            f = self.panel(name)
-            dist = abs(float(np.dot(x - f.centre, f.normal)))
-            if dist <= tol and f.contains(f.local(x), 0.0) and (best is None or dist < best[0]):
-                best = (dist, name, f.local(x))
-        return None if best is None else (best[1], (float(best[2][0]), float(best[2][1])))
+        return locate_on({name: self.panel(name) for name in self.panels()}, point, tol)
 
     def _check_drivers(self, drivers):
         from loudpy.model.parameters import P
@@ -464,6 +458,7 @@ class Step:
     plug_drivers: bool = True                # close the driver holes at the drivers' positions
     ground: float | None = 0.0               # y of a rigid ground closing the bottom (None: the file is closed)
     drivers: tuple = field(default=(), repr=False, compare=False)
+    holes: tuple = field(default=(), repr=False)   # the mounted drivers' openings (set by for_drivers)
 
     def __post_init__(self):
         object.__setattr__(self, "path", Path(self.path))
@@ -479,18 +474,69 @@ class Step:
             raise ModelError(f"lp.cabinets.Step: {self.path.name} is not a STEP / IGES / BREP file")
 
     def for_drivers(self, drivers) -> "Step":
-        """The cabinet with the placed drivers (their holes are plugged; called by lp.Scene)."""
-        return replace(self, drivers=tuple(drivers))
+        """The cabinet with the placed drivers (their holes are plugged; called by lp.Scene); drivers placed with
+        mount= (lp.Mount) are put on their panel (Step.panels(): a face of a file of faces, an outer face of a wall
+        solid) and the panel is opened for them, as on an lp.cabinets.Box."""
+        from loudpy.scene.mount import overlap
+        box = replace(self, drivers=tuple(drivers))
+        mounted = [d for d in drivers if getattr(d, "mount", None) is not None]
+        if not mounted:
+            return box
+        faces = box.panel_faces()
+        holes, seen = [], []
+        for d in mounted:
+            face = faces.get(d.mount.panel)
+            if face is None:
+                raise ModelError(f"driver {d.name!r}: no panel {d.mount.panel!r} on {Path(self.path).name} (its "
+                                 f"panels: {', '.join(faces) or 'none flat'})")
+            d.mount.check(face, d.driver, d.name)
+            d.frame = d.mount.frame(face, d.driver)
+            seen.append((d.name, d.mount, d.driver, face))
+            holes.append(_hole(d.mount, face, d))
+        bad = overlap(seen)
+        if bad:
+            raise ModelError(f"lp.cabinets.Step: {bad}")
+        return replace(box, holes=tuple(holes))
+
+    def panel_faces(self) -> dict:
+        """{panel name: lp.scene.mount.PanelFace} of the cabinet's flat panels (read once per file version)."""
+        p = Path(self.path)
+        return dict(_step_panels(str(p), p.stat().st_mtime, float(self.scale), tuple(map(float, self.translate))))
+
+    def panels(self) -> list[str]:
+        """The panels a driver can be mounted on: "face_<i>" (a file of faces) or "solid_<i>.<j>" (the outer face j
+        of the wall solid i), the flat ones."""
+        return list(self.panel_faces())
+
+    def panel(self, name: str):
+        """A panel of the cabinet (lp.scene.mount.PanelFace)."""
+        faces = self.panel_faces()
+        if name not in faces:
+            raise ModelError(f"lp.cabinets.Step: no panel {name!r} (panels: {', '.join(faces) or 'none flat'})")
+        return faces[name]
+
+    def locate(self, point, tol: float | None = None):
+        """The panel a point of the cabinet's outer surface lies on and its place there (as lp.cabinets.Box.locate),
+        or None."""
+        faces = self.panel_faces()
+        if not faces:
+            return None
+        size = max(float(np.linalg.norm(np.ptp(f.corners, axis=0))) for f in faces.values())
+        return locate_on(faces, point, tol if tol is not None else 1e-3 * size)
+
+    def _plain(self) -> list:
+        """The drivers placed by at= (not mounted on a panel)."""
+        return [d for d in self.drivers if getattr(d, "mount", None) is None]
 
     def _front(self):
-        return _front_planes(self.drivers) if self.drivers else (None, None)
+        return _front_planes(self._plain()) if self._plain() else (None, None)
 
     def __call__(self, occ):
         """The lp.Cabinet in the current gmsh OCC model: the inside void of the file's solids (module docstring)."""
         from loudpy.geometry.gmsh_session import gmsh_module
         from loudpy.scene.scene import Cabinet
         g = gmsh_module()
-        solids = import_solids(occ, self.path, self.scale, self.translate)   # (as solids(): the panels' order)
+        dim, solids = import_shapes(occ, self.path, self.scale, self.translate)   # (as solids(): the panels' order)
         zb, zf = self._front()
         bores, picked = [], set()
         for o in self.openings:
@@ -498,6 +544,9 @@ class Step:
                 if zf is None:
                     raise ModelError("lp.cabinets.Step: a Port opening needs the drivers (the front face plane)")
                 bores.append(o._bore(occ, zf))
+            elif dim != 3:
+                raise ModelError(f"lp.cabinets.Step: {self.path.name} is made of faces: name its port bores with "
+                                 f"lp.cabinets.Port (a point opening is inside a solid of the file)")
             else:
                 hit = [t for t in solids if t not in picked and g.model.isInside(3, t, list(map(float, o)))]
                 if len(hit) != 1:
@@ -512,11 +561,12 @@ class Step:
                 r = max(d.driver.r_rear, d.driver.r_front)
                 a = d.frame.to_global(np.array([[0.0, 0.0, d.driver.z_baffle]]))[0]
                 h = d.driver.z_front - d.driver.z_baffle
-                if h > 0:
-                    plugs.append(occ.addCylinder(*a, 0.0, 0.0, h, r))
+                if h > 0:                                          # along the driver's axis
+                    plugs.append(occ.addCylinder(*a, *(h * np.asarray(d.frame.rotation, float)[:, 2]), r))
         occ.synchronize()
         tools = walls + bores + plugs
-        lo_hi = np.array([g.model.getBoundingBox(3, t) for t in tools]).reshape(-1, 2, 3)
+        dims = [(dim, t) for t in walls] + [(3, t) for t in bores + plugs]      # (walls: solids, or faces)
+        lo_hi = np.array([g.model.getBoundingBox(d, t) for d, t in dims]).reshape(-1, 2, 3)
         lo, hi = lo_hi[:, 0].min(axis=0), lo_hi[:, 1].max(axis=0)
         m = 0.05 * float(np.linalg.norm(hi - lo))
         box = occ.addBox(*(lo - m), *(hi - lo + 2 * m))
@@ -524,7 +574,7 @@ class Step:
         if self.ground is not None and self.ground > lo[1] - m:
             closers.append(occ.addBox(lo[0] - m, lo[1] - m, lo[2] - m, hi[0] - lo[0] + 2 * m,
                                       self.ground - lo[1] + m, hi[2] - lo[2] + 2 * m))
-        _, mp = occ.fragment([(3, box)], [(3, t) for t in tools + closers])
+        _, mp = occ.fragment([(3, box)], dims + [(3, t) for t in closers])
         occ.synchronize()
         pieces = [[t for d, t in m_ if d == 3] for m_ in mp]
         solid_pieces = {t for ps in pieces[1:] for t in ps}               # tools and the ground slab
@@ -553,7 +603,8 @@ class Step:
             raise MeshError(f"{self.path.name}: {len(inside)} separate inside voids ({vols}); give inner=(x, y, z) "
                             f"a point of the one the drivers radiate into")
         inner = inside[0]
-        for d in self.drivers:                                     # the drivers sit on the front panel
+        for d in self._plain():                                    # the drivers sit on the front panel (mounted
+                                                                   # ones: checked by their lp.Mount)
             behind = d.frame.to_global(np.array([[0.0, 0.0, d.driver.z_baffle - 2e-4]]))[0]
             ahead = d.frame.to_global(np.array([[0.0, 0.0, d.driver.z_front + 2e-4]]))[0]
             if not g.model.isInside(3, inner, behind.tolist()):
@@ -574,23 +625,35 @@ class Step:
         occ.synchronize()
         if len(outer) != 1:
             raise MeshError(f"{self.path.name}: the cabinet is {len(outer)} separate solids (expected one body)")
-        return Cabinet(inner=keep_inner, cuts=[], outer=outer[0], openings=keep_bores,
+        inner_t, outer_t = keep_inner, outer[0]
+        for h in self.holes:                                      # the mounted drivers' openings in their panel
+            inner_t, outer_t = _open_panel(occ, inner_t, outer_t, h)
+        return Cabinet(inner=inner_t, cuts=[], outer=outer_t, openings=keep_bores,
                        opening_size=self.port_size if keep_bores else None)
 
     def solids(self, occ) -> tuple[list, set]:
-        """The file's solids in the current gmsh OCC model, scaled and translated: (their tags in file order, the
-        tags of the port bores named by points in openings=)."""
+        """The file's solids (or faces, a file of faces or curves) in the current gmsh OCC model, scaled and
+        translated: (their tags in file order, the tags of the port bores named by points in openings=)."""
         from loudpy.geometry.gmsh_session import gmsh_module
         g = gmsh_module()
-        solids = import_solids(occ, self.path, self.scale, self.translate)
-        bores = {t for o in self.openings if not isinstance(o, Port) for t in solids
+        dim, solids = import_shapes(occ, self.path, self.scale, self.translate)
+        bores = {t for o in self.openings if not isinstance(o, Port) and dim == 3 for t in solids
                  if g.model.isInside(3, t, list(map(float, o)))}
         return solids, bores
+
+    def made_of_faces(self) -> bool:
+        """Whether the file is a model of faces (or of curves: their closed loops' faces), not of solids — its walls
+        then have no thickness of their own: give them one (walls(thickness=…), lp.cabinets.Panel)."""
+        from loudpy.geometry import gmsh_session
+        with gmsh_session() as g:
+            g.model.add("loudpy_kind")
+            return import_shapes(g.model.occ, self.path, self.scale, self.translate)[0] == 2
 
     def wall_panels(self, points, normals, samples: int = 25) -> tuple[list, dict]:
         """The solid of the file each cavity wall point lies on (normals into the inside air): its index in the file
         (0, 1, …; None on a plug, the ground or a port bore), and each solid's thickness [m] measured through it
-        along the normals (the median over up to `samples` of its points). Read in a gmsh model of its own."""
+        along the normals (the median over up to `samples` of its points). A file of faces: the face each point lies
+        on, no thickness (it has none). Read in a gmsh model of its own."""
         from loudpy.geometry.gmsh_session import gmsh_module
         g = gmsh_module()
         current = g.model.getCurrent() if g.model.list() else None
@@ -599,6 +662,8 @@ class Step:
             occ = g.model.occ
             solids, bores = self.solids(occ)
             X, N = np.asarray(points, float), np.asarray(normals, float)
+            if not any(d == 3 and t in solids for d, t in g.model.getEntities(3)):     # a file of faces
+                return _on_faces(g, solids, X), {i: None for i in range(len(solids))}
             N = N / np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-300)
             size = float(np.linalg.norm(np.ptp(X, axis=0))) or 1.0
             delta = 1e-4 * size                                          # just inside the wall
@@ -639,25 +704,165 @@ class Step:
         """What the meshes depend on: the file's content and the settings."""
         digest = hashlib.sha256(Path(self.path).read_bytes()).hexdigest()[:16]
         return (f"lp.cabinets.Step/1 {digest} openings={self.openings!r} inner={self.inner!r} scale={self.scale!r} "
-                f"translate={tuple(self.translate)!r} port_size={self.port_size!r} plug_drivers={self.plug_drivers!r}")
+                f"translate={tuple(self.translate)!r} port_size={self.port_size!r} plug_drivers={self.plug_drivers!r}"
+                + (f" holes={self.holes!r}" if self.holes else ""))
 
     def describe(self) -> str:
         """A short description (scene tree)."""
         return f"Step {Path(self.path).name}" + (f" ({len(self.openings)} opening(s))" if self.openings else "")
 
 
-def import_solids(occ, path, scale: float = 1.0, translate=(0.0, 0.0, 0.0)) -> list:
-    """The solids of a CAD file (STEP / IGES / BREP) in the current gmsh OCC model, in metres, scaled and translated:
-    their tags in file order (MeshError when it has none)."""
+def locate_on(faces: dict, point, tol: float):
+    """The panel ({name: PanelFace}) a point lies on (within tol of its plane, inside its outline) and its (u, v)
+    about the panel's centre: (name, (u, v)), or None."""
+    x = np.asarray(point, float)
+    best = None
+    for name, f in faces.items():
+        dist = abs(float(np.dot(x - f.centre, f.normal)))
+        if dist <= tol and f.contains(f.local(x), 0.0) and (best is None or dist < best[0]):
+            best = (dist, name, f.local(x))
+    return None if best is None else (best[1], (float(best[2][0]), float(best[2][1])))
+
+
+@functools.lru_cache(maxsize=16)
+def _step_panels(path: str, mtime: float, scale: float, translate: tuple) -> tuple:
+    """((name, PanelFace), …) of a CAD file's flat panels: each face of a file of faces (its normal away from the
+    middle of all of them), else each outer face of a wall solid (its normal out of the solid, nothing beyond it;
+    its thickness measured through the solid). In a gmsh model of its own."""
+    from loudpy.geometry.gmsh_session import gmsh_module
+    g = gmsh_module()
+    current = g.model.getCurrent() if g.model.list() else None
+    g.model.add("loudpy_step_panels")
+    try:
+        occ = g.model.occ
+        dim, tags = import_shapes(occ, Path(path), scale, translate)
+        out = []
+        if dim == 2:
+            middle = np.mean([occ.getCenterOfMass(2, t) for t in tags], axis=0)
+            for i, t in enumerate(tags):
+                f = _flat_face(g, t, f"face_{i}", lambda c, n: n if np.dot(c - middle, n) >= 0 else -n, None)
+                if f is not None:
+                    out.append((f.name, f))
+            return tuple(out)
+        lo_hi = np.array([g.model.getBoundingBox(3, t) for t in tags]).reshape(-1, 2, 3)
+        lo, hi = lo_hi[:, 0].min(0), lo_hi[:, 1].max(0)
+        reach, middle = float(np.linalg.norm(hi - lo)), 0.5 * (lo + hi)
+        eps = 1e-5 * reach
+        biggest = max(occ.getMass(2, ft) for t in tags for _, ft in g.model.getBoundary([(3, t)], oriented=False))
+        for i, t in enumerate(tags):
+            def outward(c, n, t=t):
+                return -n if g.model.isInside(3, t, (c + eps * n).tolist()) else n
+            for j, (_, ft) in enumerate(g.model.getBoundary([(3, t)], oriented=False)):
+                if occ.getMass(2, ft) < 0.01 * biggest:                # (a wall's edge, a strip: no panel)
+                    continue
+                f = _flat_face(g, ft, f"solid_{i}.{j}", outward, (t, middle, reach))
+                if f is not None:
+                    out.append((f.name, f))
+        return tuple(out)
+    finally:
+        g.model.remove()
+        if current:
+            g.model.setCurrent(current)
+
+
+def _flat_face(g, tag, name, orient, solid):
+    """A flat face as a PanelFace (None: not flat, or — solid given (its tag, the middle of the cabinet, its size) —
+    not an outer face: its normal out of the solid turned toward the middle), its thickness measured through the
+    solid (0: a face)."""
+    from loudpy.scene.mount import PanelFace
+    if g.model.getType(2, tag) != "Plane":
+        return None
+    occ = g.model.occ
+    c = np.asarray(occ.getCenterOfMass(2, tag), float)
+    uv = g.model.getParametrization(2, tag, c.tolist())
+    n = np.asarray(g.model.getNormal(tag, list(uv)), float)
+    n = orient(c, n / np.linalg.norm(n))
+    thickness = 0.0
+    if solid is not None:
+        t, middle, reach = solid
+        if np.dot(c - middle, n) <= 0:
+            return None                                            # (an inner face: toward the cavity)
+        a, b = 1e-6 * reach, reach
+        if not g.model.isInside(3, t, (c - a * n).tolist()):
+            return None
+        for _ in range(40):
+            m = 0.5 * (a + b)
+            a, b = (m, b) if g.model.isInside(3, t, (c - m * n).tolist()) else (a, m)
+        thickness = 0.5 * (a + b)
+    up = np.array([0.0, 1.0, 0.0])
+    if abs(n @ up) > 0.99:                                         # a horizontal panel: v toward the back / front
+        v = np.array([0.0, 0.0, -1.0]) if n[1] > 0 else np.array([0.0, 0.0, 1.0])
+    else:
+        v = up - (up @ n) * n
+        v /= np.linalg.norm(v)
+    u = np.cross(v, n)
+    corners = _outline(g, tag)
+    loc = np.array([[(x - c) @ u, (x - c) @ v] for x in corners])
+    half = (float(np.ptp(loc[:, 0])) / 2, float(np.ptp(loc[:, 1])) / 2)
+    return PanelFace(name, c, n, u, v, half, float(thickness), corners, corners - thickness * n)
+
+
+def _outline(g, tag, per_curve: int = 12) -> np.ndarray:
+    """The points of a face's outer loop, in order (its largest loop: the holes left out); the loop's curves chained
+    end to start (gmsh gives them without their direction)."""
+    occ = g.model.occ
+    _, loops = occ.getCurveLoops(tag)
+    best, area = np.zeros((0, 3)), -1.0
+    for curves in loops:
+        runs = []
+        for cv in curves:
+            lo, hi = g.model.getParametrizationBounds(1, abs(int(cv)))
+            s = np.linspace(lo[0], hi[0], per_curve)
+            runs.append(np.asarray(g.model.getValue(1, abs(int(cv)), list(s)), float).reshape(-1, 3))
+        chain = [runs.pop(0)]
+        while runs:                                                # the next curve: the one starting (or ending)
+            end = chain[-1][-1]                                    # where the chain ends
+            k = int(np.argmin([min(np.linalg.norm(r[0] - end), np.linalg.norm(r[-1] - end)) for r in runs]))
+            r = runs.pop(k)
+            chain.append(r if np.linalg.norm(r[0] - end) <= np.linalg.norm(r[-1] - end) else r[::-1])
+        p = np.vstack([r[:-1] for r in chain])
+        c = p.mean(axis=0)
+        a = float(np.linalg.norm(np.sum(np.cross(p - c, np.roll(p, -1, axis=0) - c), axis=0)))
+        if a > area:
+            best, area = p, a
+    return best
+
+
+def _on_faces(g, faces, points, tol: float | None = None) -> list:
+    """The face (its index in `faces`) each point lies on, or None (farther than tol from all of them)."""
+    pts = np.asarray(points, float)
+    size = float(np.linalg.norm(np.ptp(pts, axis=0))) or 1.0
+    tol = tol if tol is not None else 1e-3 * size
+    out: list = []
+    for x in pts:
+        best, which = np.inf, None
+        for i, t in enumerate(faces):
+            y = np.asarray(g.model.getClosestPoint(2, t, x.tolist())[0], float)
+            d = float(np.linalg.norm(y - x))
+            if d < best:
+                best, which = d, i
+        out.append(which if best < tol else None)
+    return out
+
+
+def import_shapes(occ, path, scale: float = 1.0, translate=(0.0, 0.0, 0.0)) -> tuple[int, list]:
+    """The shapes of a CAD file (STEP / IGES / BREP) in the current gmsh OCC model, in metres, scaled and translated:
+    (3, its solids) when it has some, else (2, its faces) — a file of curves only: the faces of their closed loops
+    (loudpy.geometry.loops) — in file order (MeshError when it has none of them)."""
     from loudpy.geometry.gmsh_session import gmsh_module, in_metres, max_extent, step_correction
+    from loudpy.geometry.loops import fill_loops
     g = gmsh_module()
     path = Path(path)
     with in_metres(g):
-        solids = [t for d, t in occ.importShapes(str(path), highestDimOnly=True) if d == 3]
+        shapes = occ.importShapes(str(path), highestDimOnly=True)
     occ.synchronize()
-    if not solids:
-        raise MeshError(f"{path.name}: no solid in the file (it must hold solids: walls, panels, tubes; a room's air)")
-    dims = [(3, t) for t in solids]
+    dim = max((d for d, _ in shapes), default=-1)
+    tags = [t for d, t in shapes if d == dim]
+    if dim == 1:                                                   # a wireframe: the faces of its closed loops
+        dim, tags = 2, fill_loops(tags)
+    if dim < 2 or not tags:
+        raise MeshError(f"{path.name}: no solid, face or closed loop of curves in the file")
+    dims = [(dim, t) for t in tags]
     k = step_correction(path, max_extent(g, dims))                 # (OpenCASCADE's unit state)
     if k != 1.0:
         occ.dilate(dims, 0.0, 0.0, 0.0, k, k, k)
@@ -666,7 +871,15 @@ def import_solids(occ, path, scale: float = 1.0, translate=(0.0, 0.0, 0.0)) -> l
     if any(translate):
         occ.translate(dims, *map(float, translate))
     occ.synchronize()
-    return solids
+    return dim, tags
+
+
+def import_solids(occ, path, scale: float = 1.0, translate=(0.0, 0.0, 0.0)) -> list:
+    """The solids of a CAD file (import_shapes; MeshError when it has none: it must hold solids)."""
+    dim, tags = import_shapes(occ, path, scale, translate)
+    if dim != 3:
+        raise MeshError(f"{Path(path).name}: no solid in the file (it must hold solids here, e.g. a room's air)")
+    return tags
 
 
 def volume(cabinet, drivers=()) -> float:

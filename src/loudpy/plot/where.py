@@ -86,9 +86,9 @@ def _coords(res, field) -> np.ndarray:
     if m is not None and not (is_scene(res) and field == "u"):
         return np.asarray(m.coords, float)
     if is_scene(res):
-        cav = res.attachments.get("cavity")
-        if cav is not None:
-            return np.asarray(cav["nodes"], float)
+        air = res.attachments.get("room") or res.attachments.get("cavity")       # (a room: its air, not the box's)
+        if air is not None:
+            return np.asarray(air["nodes"], float)
         h = res.scene.get("hemisphere")
         if h:
             c, R = np.asarray(h["center"], float), float(h["radius"])
@@ -141,11 +141,23 @@ def _structure_size(res) -> float:
     return float(np.ptp(c, axis=0).max())
 
 
+def _in_front(res, X) -> np.ndarray:
+    """A point in front of a scene's first driver, on its axis: 1 m out, or 60 % of the way to the air's bound."""
+    d = res.scene["drivers"][0]
+    o, a = np.asarray(d["origin"], float), np.asarray(d["rotation"], float)[:, 2]
+    lo, hi = X.min(axis=0), X.max(axis=0)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        steps = np.where(a > 1e-9, (hi - o) / a, np.where(a < -1e-9, (lo - o) / a, np.inf))
+    return o + a * min(1.0, 0.6 * float(np.min(steps)))
+
+
 def _centre(res, X) -> np.ndarray:
     if is_scene(res):
         h = res.scene.get("hemisphere")
         if h:
             return np.asarray(h["center"], float)
+        if "room" in res.attachments and res.scene.get("drivers"):
+            return _in_front(res, X)                                   # (in a room: where one listens)
         return 0.5 * (X.min(axis=0) + X.max(axis=0))
     return np.array([0.0, _structure_top(res, X)])
 
@@ -199,15 +211,21 @@ def default(res, kind: str, field: str | None = None) -> dict:
             a, b = c.copy(), c.copy()
             a[2], b[2] = lo[2], hi[2]
             return {"kind": "line", "start": [float(x) for x in a], "end": [float(x) for x in b], "n": 100}
+        room = is_scene(res) and "room" in res.attachments and res.scene.get("drivers")
         if kind == "arc":
             h = res.scene.get("hemisphere") if is_scene(res) else None
             R = 1.5 * float(h["radius"]) if h else 0.4 * size
+            if room:                                                  # around the driver, through the listener
+                o = np.asarray(res.scene["drivers"][0]["origin"], float)
+                R, c = float(np.linalg.norm(c - o)), o
             return {"kind": "arc", "radius": round(R, 4), "from": -90.0, "to": 90.0, "step": 2.0,
                     "center": [float(x) for x in c], "axis": "z", "toward": "x"}
         if kind == "plane":                                           # across x, through the centre
             h = res.scene.get("hemisphere") if is_scene(res) else None
             span = (hi - lo) * 1.1
             origin = np.array([c[0], c[1] - 0.5 * span[1], c[2] - 0.5 * span[2]])
+            if room:                                                  # the whole room, through the driver's x
+                span, origin = hi - lo, np.array([c[0], lo[1], lo[2]])
             if h:                                                     # a half-space: from the ground up
                 up = int(h.get("up", 1))
                 origin[up] = float(h["center"][up])

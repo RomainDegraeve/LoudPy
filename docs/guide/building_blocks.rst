@@ -1521,6 +1521,8 @@ A cabinet from a CAD file (module docstring).
      - ``()``
      - the drivers the file was drawn for (hole checks)
 
+Only in a script: holes (set by the scene): the mounted drivers' openings, from their lp.Mount.
+
 Cabinet parts
 -------------
 
@@ -1717,10 +1719,10 @@ Where and how a driver sits on a panel of the cabinet (module docstring).
      - default
      - meaning
    * - ``panel``
-     - choice
+     - text
      - 
      - ``'front'``
-     - the panel of the box (not the bottom: the box stands on the ground) Choices: front, top, left, right, back.
+     - the panel: front, top, left, right, back of a Box (not the bottom: it stands on the ground); face_<i> / solid_<i>.<j> of a STEP cabinet (its panels())
    * - ``origin``
      - choice
      - 
@@ -1874,7 +1876,7 @@ Given by the context: scene.
      - pair
      - m
      - ``None``
-     - element size (near the drivers, far; empty: 6 mm, a quarter of the top mode's wavelength)
+     - element size (near the drivers, far; empty: 4 mm, a quarter of the top mode's wavelength)
    * - ``near``
      - pair
      - m

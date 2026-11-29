@@ -154,7 +154,7 @@ class _RoomAir:
     f_max: float = 300.0                   # the top frequency of the responses [Hz]
     modes_to: float = 1.5                  # room modes kept up to modes_to × f_max
     eta: float = 0.0                       # modal loss factor of the room's air (besides its walls)
-    mesh_size: tuple | None = None         # (near the drivers, far) [m]; None: (6 mm, a quarter of the top mode's λ)
+    mesh_size: tuple | None = None         # (near the drivers, far) [m]; None: (4 mm, a quarter of the top mode's λ)
     near: tuple = (0.01, 0.15)             # size ramp distances from the drivers [m]
     file: str = "room.msh"
     cache_modes: bool = True               # keep the room modes next to the mesh
@@ -163,7 +163,7 @@ class _RoomAir:
         """(near the drivers, far) mesh sizes [m]."""
         if self.mesh_size is not None:
             return tuple(float(x) for x in self.mesh_size)
-        return 0.006, c / (self.modes_to * self.f_max) / 4.0
+        return 0.004, c / (self.modes_to * self.f_max) / 4.0
 
 
 class Scene:
@@ -777,6 +777,8 @@ class Scene:
         from loudpy.geometry.meshing3d import add_driver_cutout, carve_drivers, mesh_volume
         r = self._room
         g, occ, cab = self._start("room")
+        occ.synchronize()                                              # (the openings' boxes before any boolean:
+        boxes = [np.array(occ.getBoundingBox(3, t)).reshape(2, 3) for t in cab.openings]   # the fuse consumes them)
         room, obstacles, wall_of = r.room.solid(occ)
         if obstacles:
             room = [t for d, t in occ.cut([(3, room)], [(3, t) for t in obstacles])[0] if d == 3][0]
@@ -794,7 +796,6 @@ class Scene:
                 "the inside must open into the room (a port), or use cavity() with the room"
             raise MeshError(f"the room's air is {len(vols)} volumes: {why}")
         self._keep_only(occ, vols)
-        boxes = [np.array(occ.getBoundingBox(3, t)).reshape(2, 3) for t in cab.openings]
         names, driver_of = self._driver_face_classifier()
 
         def classify(t):
