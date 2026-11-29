@@ -1453,6 +1453,13 @@ A parametric box (module docstring). Lengths in m.
      - m
      - ``None``
      - z of the outer front face (empty: the drivers' front plane)
+   * - ``front_wall``
+     - number
+     - m
+     - ``None``
+     - thickness of the front panel when every driver is mounted on a panel (empty: wall) Range: > 0.
+
+Only in a script: holes (set by the scene): the mounted drivers' openings, from their lp.Mount.
 
 ``lp.cabinets.Step``
 ^^^^^^^^^^^^^^^^^^^^
@@ -1653,7 +1660,7 @@ Driver placement
 ``lp.Driver.place``
 ^^^^^^^^^^^^^^^^^^^
 
-This driver in a scene: axis along `axis` (default +z) through `at` (origin of meridian z).
+This driver in a scene: axis along `axis` (default +z) through `at` (origin of meridian z); or mounted on a panel of the cabinet (mount=lp.Mount: panel, position, tilt, flush / surface / recessed / rear), its frame then set by the cabinet.
 
 Given by the context: driver.
 
@@ -1686,6 +1693,74 @@ Given by the context: driver.
      - 
      - ``None``
      - a direction fixing its rotation about the axis (empty: any)
+   * - ``mount``
+     - block (scene.mount)
+     - 
+     - ``None``
+     - on a panel of the Box: where, tilted, flush / surface / recessed / rear (then at, axis and ref are not used)
+
+Mounting on a panel
+-------------------
+
+``lp.Mount``
+^^^^^^^^^^^^
+
+Where and how a driver sits on a panel of the cabinet (module docstring).
+
+.. list-table::
+   :header-rows: 1
+   :widths: 18 14 8 16 44
+
+   * - parameter
+     - value
+     - unit
+     - default
+     - meaning
+   * - ``panel``
+     - choice
+     - 
+     - ``'front'``
+     - the panel of the box (not the bottom: the box stands on the ground) Choices: front, top, left, right, back.
+   * - ``origin``
+     - choice
+     - 
+     - ``'centre'``
+     - what `at` is measured from: the panel's centre (signed), an edge (the distance inward, the other along the centre line) or a corner (the distances from its two edges) Choices: centre, top, bottom, left, right, top left, top right, bottom left, bottom right.
+   * - ``at``
+     - pair
+     - m
+     - ``(0.0, 0.0)``
+     - where its centre is, from the origin: (a, b) along the panel seen from outside (a to the right, b up; on the top b toward the back); from an edge or a corner: distances inward
+   * - ``tilt``
+     - number
+     - °
+     - ``0.0``
+     - its axis turned away from the panel's normal (0 … 60°) Range: ≥ 0.
+   * - ``toward``
+     - number
+     - °
+     - ``0.0``
+     - the direction of the tilt in the panel (0: +v, 90: +u)
+   * - ``type``
+     - choice
+     - 
+     - ``'flush'``
+     - flush (front on the face), surface (flange on the face), recessed (depth below), rear (behind the panel) Choices: flush, surface, recessed, rear.
+   * - ``depth``
+     - number
+     - m
+     - ``0.0``
+     - how far a recessed driver sits below the face Range: ≥ 0.
+   * - ``cutout``
+     - number
+     - m
+     - ``None``
+     - radius of the hole through the panel (empty: the driver's, + 2 mm) Range: > 0.
+   * - ``chamfer``
+     - number
+     - m
+     - ``0.0``
+     - 45° chamfer on the outer edge of the bore Range: ≥ 0.
 
 Scene air and meshes
 --------------------

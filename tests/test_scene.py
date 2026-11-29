@@ -257,6 +257,23 @@ def test_scene_to_script_round_trip(driver, tmp_path):
 
 
 @pytest.mark.slow
+def test_mounted_drivers_in_a_document(driver, tmp_path):
+    """Drivers mounted on the Box's panels (lp.Mount) are saved in the document and in the script, and built the same."""
+    box = lp.cabinets.Box(W, H, D, wall=0.018, front_wall=0.018)
+    scene = lp.Scene(box, [driver.place("woofer", mount=lp.Mount("front", at=(0.0, -0.02), type="recessed",
+                                                                  depth=0.004, chamfer=0.003)),
+                           driver.place("top", mount=lp.Mount("top", tilt=10, toward=90))]).cavity()
+    doc = lp.Document.of(scene, name="mounted")
+    place = doc.scene["drivers"][1]["place"]["params"]
+    assert place == {"name": "top", "mount": {"type": "Mount", "params": {"panel": "top", "tilt": 10, "toward": 90}}}
+    again = lp.Document.load(doc.save(tmp_path / "m.loudpy.json")).build()
+    assert again.to_script() == scene.to_script() and "mount=lp.Mount(panel='top', tilt=10, toward=90)" in \
+        scene.to_script()
+    np.testing.assert_allclose(again.drivers[1].frame.rotation, scene.drivers[1].frame.rotation, atol=1e-12)
+    assert "mount=lp.Mount(" in lp.Document.load(tmp_path / "m.loudpy.json").to_script()
+
+
+@pytest.mark.slow
 def test_scene_document_round_trip(driver, tmp_path):
     """A scene (Box cabinet, a driver from its modes file, cavity + exterior air) as a document: saved, read back and
     built the same; a cabinet builder of a module file is an import; a lambda is refused."""

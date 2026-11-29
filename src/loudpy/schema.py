@@ -568,7 +568,10 @@ def _catalog() -> dict[str, Block]:
             _p("front", "number", "m", "z of the inner front plane (empty: the drivers' baffle plane)", "Size",
                optional=True),
             _p("front_face", "number", "m", "z of the outer front face (empty: the drivers' front plane)",
-               "Size", optional=True)]),
+               "Size", optional=True),
+            _p("front_wall", "number", "m", "thickness of the front panel when every driver is mounted on a "
+               "panel (empty: wall)", "Walls", optional=True, min=0)],
+            code_only={"holes (set by the scene)": "the mounted drivers' openings, from their lp.Mount"}),
         _make("cabinets.Step", "scene.cabinet", cab.Step, [
             _p("path", "file", help="the cabinet as built: STEP / IGES / BREP, any unit (read in metres)",
                group="File"),
@@ -618,8 +621,32 @@ def _catalog() -> dict[str, Block]:
             _p("axis", "point", help="its axis direction (empty: +z, facing the front)", group="Placement",
                optional=True),
             _p("ref", "point", help="a direction fixing its rotation about the axis (empty: any)",
-               group="Placement", optional=True)],
+               group="Placement", optional=True),
+            _p("mount", "block", help="on a panel of the Box: where, tilted, flush / surface / recessed / rear "
+               "(then at, axis and ref are not used)", group="Mounting", of="scene.mount", optional=True)],
             context=("driver",)),
+        _make("Mount", "scene.mount", lp.Mount, [
+            _p("panel", "choice", help="the panel of the box (not the bottom: the box stands on the ground)",
+               choices=("front", "top", "left", "right", "back"), group="Where"),
+            _p("origin", "choice", help="what `at` is measured from: the panel's centre (signed), an edge (the "
+               "distance inward, the other along the centre line) or a corner (the distances from its two edges)",
+               group="Where", choices=("centre", "top", "bottom", "left", "right", "top left", "top right",
+                                       "bottom left", "bottom right")),
+            _p("at", "pair", "m", "where its centre is, from the origin: (a, b) along the panel seen from outside (a "
+               "to the right, b up; on the top b toward the back); from an edge or a corner: distances inward",
+               "Where"),
+            _p("tilt", "number", "°", "its axis turned away from the panel's normal (0 … 60°)", "Angle", min=0,
+               min_inclusive=True),
+            _p("toward", "number", "°", "the direction of the tilt in the panel (0: +v, 90: +u)", "Angle"),
+            _p("type", "choice", help="flush (front on the face), surface (flange on the face), recessed "
+               "(depth below), rear (behind the panel)", group="How", choices=("flush", "surface", "recessed",
+                                                                                "rear")),
+            _p("depth", "number", "m", "how far a recessed driver sits below the face", "How", min=0,
+               min_inclusive=True),
+            _p("cutout", "number", "m", "radius of the hole through the panel (empty: the driver's, + 2 mm)",
+               "Opening", optional=True, min=0),
+            _p("chamfer", "number", "m", "45° chamfer on the outer edge of the bore", "Opening", min=0,
+               min_inclusive=True)]),
         _make("Scene.cavity", "scene.air", lp.Scene.cavity, [
             _p("mesh_size", "pair", "m", "element size (near the drivers, far)", "Mesh"),
             _p("f_max", "number", "Hz", "cavity modes kept up to", "Modes", min=0),
@@ -664,7 +691,7 @@ def _catalog() -> dict[str, Block]:
 _CATALOG: dict[str, Block] | None = None
 SECTIONS = ("model", "materials", "regions", "boundaries", "mesh_controls", "damping", "drives",
             "selectors", "profiles", "studies", "study_options", "signals", "scene", "scene.cabinet",
-            "scene.cabinet_parts", "scene.drivers", "scene.placement", "scene.air", "scene.walls", "scene.panels",
+            "scene.cabinet_parts", "scene.drivers", "scene.placement", "scene.mount", "scene.air", "scene.walls", "scene.panels",
             "circuit.parts", "circuit.filters", "circuit.coils")
 
 # Public names of loudpy that are not building blocks of a simulation, and why (the completeness test reads this).
@@ -1083,7 +1110,7 @@ SECTION_TITLES = {
     "profiles": "Wet profiles of a driver", "studies": "Studies", "study_options": "Study options",
     "signals": "Transient signals", "scene": "3D scene", "scene.cabinet": "Cabinets",
     "scene.cabinet_parts": "Cabinet parts", "scene.drivers": "Drivers", "scene.placement": "Driver placement",
-    "scene.air": "Scene air and meshes", "scene.walls": "Elastic walls", "scene.panels": "Wall panels",
+    "scene.mount": "Mounting on a panel", "scene.air": "Scene air and meshes", "scene.walls": "Elastic walls", "scene.panels": "Wall panels",
     "circuit.parts": "Circuit parts", "circuit.filters": "Filter stages", "circuit.coils": "Coil models"}
 
 

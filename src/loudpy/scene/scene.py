@@ -48,6 +48,32 @@ log = logging.getLogger("loudpy")
 AXES = {"x": 0, "y": 1, "z": 2}
 
 
+
+def _frames_of_mounted(occ, drivers) -> list:
+    """The frames of the mounted drivers (lp.Mount) as solids cut from the inside air: a cylinder as wide as the
+    hole, from the baffle plane out (the inside air ends on the baffle, as in front of an unmounted driver)."""
+    out = []
+    for d in drivers:
+        m = getattr(d, "mount", None)
+        if m is None:
+            continue
+        r = m.hole_radius(d.driver) if m.type != "rear" else float(d.driver.r_rear) + m.clearance(d.driver)
+        a, o = np.asarray(d.frame.rotation, float)[:, 2], np.asarray(d.frame.origin, float)
+        z0, z1 = float(d.driver.z_baffle), _z_top(d)
+        out.append(occ.addCylinder(*(o + z0 * a), *((z1 - z0) * a), r))
+    return out
+
+
+def _z_top(d):
+    """Up to where a driver's body is cut from the inside air: a mounted driver (lp.Mount) may sit inside the cavity
+    (rear-mounted, tilted, a thin panel): the column in front of its rear profile, out through the panel (no cap
+    of the cut-out meets the panel's inner face at a slant); else the default."""
+    if getattr(d, "mount", None) is None:
+        return None
+    rear = np.vstack(d.driver.rear_cutout)
+    r = max(d.driver.r_rear, d.driver.r_front)
+    return float(max(rear[:, 1].max(), d.driver.z_front)) + 0.1 + 2 * r
+
 @dataclass
 class Cabinet:
     """
@@ -125,6 +151,9 @@ class Scene:
         self.drivers = list(drivers)
         if hasattr(cabinet, "for_drivers"):                       # lp.cabinets: the drivers set the front
             cabinet = cabinet.for_drivers(self.drivers)
+        elif any(getattr(d, "mount", None) is not None for d in self.drivers):
+            raise ModelError("lp.Mount places a driver on a panel of an lp.cabinets.Box; with a cabinet builder or a "
+                             "STEP cabinet, place it with at= / axis=")
         self.cabinet = cabinet
         names = [d.name for d in self.drivers]
         if len(set(names)) != len(names):
@@ -511,8 +540,17 @@ class Scene:
 
     def _cabinet(self):
         """The cabinet with its lp.P references resolved (lp.cabinets dataclasses; a builder as it is)."""
-        from loudpy.model.parameters import resolve
-        return resolve(self.cabinet, self.parameters)
+        from dataclasses import replace
+        from loudpy.model.parameters import has_references, resolve
+        cab = resolve(self.cabinet, self.parameters)
+        mounted = [d for d in self.drivers if getattr(d, "mount", None) is not None]
+        if mounted and hasattr(cab, "for_drivers") and (cab is not self.cabinet or
+                                                         any(has_references(d.mount) for d in mounted)):
+            run = [replace(d, mount=resolve(d.mount, self.parameters)) for d in self.drivers]
+            cab = cab.for_drivers(run)                            # lp.Mount with lp.P: placed with this run's values
+            for d, r in zip(self.drivers, run):
+                d.frame = r.frame
+        return cab
 
     @staticmethod
     def _keep_only(occ, keep):
@@ -533,8 +571,8 @@ class Scene:
     def _mesh_cavity(self, path):
         from loudpy.geometry.meshing3d import add_driver_cutout, carve_drivers, mesh_cavity
         g, occ, cab = self._start("cavity")
-        cuts = [add_driver_cutout(d.driver.rear_cutout, center=d.frame) for d in self.drivers]
-        vols = carve_drivers(cab.inner, cuts, extra_cuts=list(cab.cuts))
+        cuts = [add_driver_cutout(d.driver.rear_cutout, center=d.frame, z_top=_z_top(d)) for d in self.drivers]
+        vols = carve_drivers(cab.inner, cuts, extra_cuts=list(cab.cuts) + _frames_of_mounted(occ, self.drivers))
         if len(vols) != 1:
             raise MeshError(f"the cavity is {len(vols)} volumes (expected one)")
         self._keep_only(occ, vols)
@@ -630,8 +668,9 @@ class Scene:
         else:
             boxes = [np.array(occ.getBoundingBox(3, t)).reshape(2, 3) for t in cab.openings]
             boxes = [(b[0] - cab.opening_margin, b[1] + cab.opening_margin) for b in boxes]
-            cuts = [add_driver_cutout(d.driver.rear_cutout, center=d.frame) for d in self.drivers]
-            inside = [(3, t) for t in carve_drivers(cab.inner, cuts, extra_cuts=list(cab.cuts))]
+            cuts = [add_driver_cutout(d.driver.rear_cutout, center=d.frame, z_top=_z_top(d)) for d in self.drivers]
+            inside = [(3, t) for t in carve_drivers(cab.inner, cuts,
+                                                    extra_cuts=list(cab.cuts) + _frames_of_mounted(occ, self.drivers))]
             ext = self._exterior_air(occ, cab)
             air, _ = occ.fuse(inside + ext, [(3, t) for t in cab.openings]) if cab.openings else \
                 occ.fuse(inside[:1], inside[1:] + ext)

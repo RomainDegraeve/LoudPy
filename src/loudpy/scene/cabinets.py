@@ -131,14 +131,57 @@ def _front_planes(drivers):
     for d in drivers:
         R = np.asarray(d.frame.rotation, float)
         if not np.allclose(R, np.eye(3), atol=1e-9):
-            raise ModelError(f"driver {d.name!r}: ready-made cabinets have the drivers on the front face "
-                             f"(axis +z); write a cabinet builder for other orientations")
+            raise ModelError(f"driver {d.name!r}: placed with at= a driver of a ready-made cabinet is on the front "
+                             f"face (axis +z); mount it on any panel, tilted, with mount=lp.Mount(…)")
         z0 = float(np.asarray(d.frame.origin, float)[2])
         zb.add(round(z0 + d.driver.z_baffle, 9))
         zf.add(round(z0 + d.driver.z_front, 9))
     if len(zb) > 1 or len(zf) > 1:
         raise ModelError(f"the drivers' baffle / front planes differ ({sorted(zb)} / {sorted(zf)}): one front face")
     return zb.pop(), zf.pop()
+
+
+def _hole(m, face, d) -> tuple:
+    """A mounted driver's openings as plain numbers (the box's signature holds them): (type, origin, axis, hole
+    radius, hole from local z, hole length, bore radius, bore from local z, bore length, chamfer)."""
+    a = np.asarray(d.frame.rotation, float)[:, 2]
+    o = np.asarray(d.frame.origin, float)
+    cos = max(float(np.dot(a, face.normal)), 1e-6)
+    r = max(d.driver.r_rear, d.driver.r_front)
+    through = (face.thickness + m.sink(d.driver)) / cos + r * np.sqrt(1 - cos ** 2) / cos + 0.01
+    if m.type == "rear":
+        hole = (0.0, 0.0, 0.0)
+    else:                                                          # inside air from the baffle plane inwards
+        hole = (m.hole_radius(d.driver), float(d.driver.z_baffle) - through, through)
+    if m.has_bore(d.driver):                                       # outside air from the front plane outwards
+        bore = (m.bore_radius(d.driver), float(d.driver.z_front), through)
+    else:
+        bore = (0.0, 0.0, 0.0)
+    r = lambda xs: tuple(round(float(x), 12) for x in xs)
+    return (m.type, r(o), r(a), *r(hole), *r(bore), round(float(m.chamfer), 12))
+
+
+def _open_panel(occ, inner, outer, h):
+    """The inside air fused with a driver's hole, the outer solid cut by its bore (and chamfer)."""
+    kind, o, a, rh, zh, lh, rb, zb_, lb, ch = h
+    o, a = np.asarray(o), np.asarray(a)
+    if rh > 0:
+        p = o + zh * a
+        cyl = occ.addCylinder(*p, *(lh * a), rh)
+        out, _ = occ.fuse([(3, inner)], [(3, cyl)])
+        vols = [t for d_, t in out if d_ == 3]
+        inner = vols[0] if len(vols) == 1 else occ.fuse([(3, vols[0])], [(3, t) for t in vols[1:]])[0][0][1]
+    if rb > 0:
+        p = o + zb_ * a
+        tools = [(3, occ.addCylinder(*p, *(lb * a), rb))]
+        if ch > 0:                                                  # 45°: radius rb at depth ch, rb + ch outside
+            q = o + (zb_ + lb - 0.01 - ch) * a
+            tools.append((3, occ.addCone(*q, *((ch + 0.01) * a), rb, rb + ch + 0.01)))
+        tools, _ = occ.cut(tools, [(3, inner)], removeTool=False)  # never into the inside air (a tilted rear mount)
+        cut, _ = occ.cut([(3, outer)], tools)
+        vols = [t for d_, t in cut if d_ == 3]
+        outer = vols[0]
+    return inner, outer
 
 
 @dataclass(frozen=True)
@@ -155,6 +198,8 @@ class Box:
     port_size: float | None = 0.005          # mesh size on the walls around the ports (merged air)
     front: float | None = None               # inside front plane z (set from the drivers by lp.Scene)
     front_face: float | None = None          # outer front face z (set from the drivers by lp.Scene)
+    front_wall: float | None = None          # the front panel's thickness when every driver is mounted (lp.Mount)
+    holes: tuple = field(default=(), repr=False)   # the mounted drivers' openings (set by for_drivers)
 
     def __post_init__(self):
         from loudpy.model.parameters import has_references
@@ -167,6 +212,8 @@ class Box:
         for name in ("width", "height", "depth"):
             if not getattr(self, name) > 0:
                 raise ModelError(f"lp.cabinets.Box: {name} must be > 0 m, got {getattr(self, name)!r}")
+        if self.front_wall is not None and not self.front_wall > 0:
+            raise ModelError(f"lp.cabinets.Box: front_wall must be > 0 m, got {self.front_wall!r}")
         if self.depth_top is not None and not self.depth_top > 0:
             raise ModelError("lp.cabinets.Box: depth_top must be > 0 m")
         if self.wall < 0 or self.bottom < 0:
@@ -180,16 +227,118 @@ class Box:
                     and y <= self.bottom + self.height - p.radius):
                 raise ModelError(f"lp.cabinets.Box: port at {p.at} (radius {p.radius} m) is not on the front face")
 
-    # the front planes come from the drivers
+    # the front planes come from the drivers (placed with at=), or the box has its own front panel (lp.Mount)
     def for_drivers(self, drivers) -> "Box":
-        """The box with its front planes taken from the placed drivers (called by lp.Scene); the drivers must lie on
-        the front face and overlap neither each other nor a port."""
-        zb, zf = _front_planes(drivers)
-        self._check_drivers(drivers)
-        for given, z, what in ((self.front, zb, "front (rear baffle plane)"), (self.front_face, zf, "front_face")):
-            if given is not None and abs(given - z) > 1e-9:
-                raise ModelError(f"lp.cabinets.Box: {what} = {given} m, but the drivers' plane is z = {z} m")
-        return replace(self, front=zb, front_face=zf)
+        """The box for the placed drivers (called by lp.Scene). Drivers placed with at= set the front planes (they
+        lie on the front face, overlap neither each other nor a port); drivers placed with mount= (lp.Mount) are put
+        on their panel — the box then has its own front panel (front_wall, else wall) — and the panel is opened for
+        them (a hole of inside air behind them, a bore of outside air in front of a recessed / rear one)."""
+        from loudpy.model.parameters import has_references
+        from loudpy.scene.mount import overlap
+        plain = [d for d in drivers if getattr(d, "mount", None) is None]
+        mounted = [d for d in drivers if getattr(d, "mount", None) is not None]
+        later = bool(mounted) and (has_references(self) or any(has_references(d.mount) for d in mounted))
+        if plain:
+            zb, zf = _front_planes(plain)
+            self._check_drivers(plain)
+            for given, z, what in ((self.front, zb, "front (rear baffle plane)"),
+                                   (self.front_face, zf, "front_face")):
+                if given is not None and abs(given - z) > 1e-9:
+                    raise ModelError(f"lp.cabinets.Box: {what} = {given} m, but the drivers' plane is z = {z} m")
+        elif later:
+            return self                                           # (lp.P: placed per run, lp.Scene._cabinet)
+        else:                                                     # every driver mounted: the box's own front
+            zb = self.front if self.front is not None else 0.0
+            if self.front_wall is not None:
+                zf = zb + self.front_wall
+            else:
+                zf = self.front_face if self.front_face is not None else zb + self.wall
+        box = replace(self, front=zb, front_face=zf)
+        if not mounted or later:
+            return box
+        holes, seen = [], []
+        for d in mounted:
+            if d.mount.panel == "bottom":
+                raise ModelError(f"driver {d.name!r}: the box stands on the ground (y = 0): no driver on its bottom")
+            m, face = d.mount, box.panel(d.mount.panel)
+            m.check(face, d.driver, d.name)
+            d.frame = m.frame(face, d.driver)
+            seen.append((d.name, m, d.driver, face))
+            holes.append(_hole(m, face, d))
+        bad = overlap(seen)
+        if bad:
+            raise ModelError(f"lp.cabinets.Box: {bad}")
+        return replace(box, holes=tuple(holes))
+
+    # ── its panels (lp.Mount) ───────────────────────────────────────────────────────────────────────────────
+    def panel(self, name: str):
+        """A panel of the box (lp.scene.mount.PanelFace): its outer face, outward normal, axes as seen from outside,
+        thickness, the corners of its inner face — "front", "back", "left", "right", "top", "bottom"."""
+        face = self._outer_panel(name)
+        zb, _ = self._planes()
+        W, b, H = self.width, self.bottom, self.height
+        bz = lambda y: float(self.back_z(y))
+        inner = {"front": [(0, b, zb), (W, b, zb), (W, b + H, zb), (0, b + H, zb)],
+                 "back": [(W, b, bz(b)), (0, b, bz(b)), (0, b + H, bz(b + H)), (W, b + H, bz(b + H))],
+                 "left": [(0, b, bz(b)), (0, b, zb), (0, b + H, zb), (0, b + H, bz(b + H))],
+                 "right": [(W, b, zb), (W, b, bz(b)), (W, b + H, bz(b + H)), (W, b + H, zb)],
+                 "top": [(0, b + H, zb), (W, b + H, zb), (W, b + H, bz(b + H)), (0, b + H, bz(b + H))],
+                 "bottom": [(0, b, zb), (W, b, zb), (W, b, bz(b)), (0, b, bz(b))]}[name]
+        return replace(face, inner=np.array(inner, float))
+
+    def _outer_panel(self, name: str):
+        from loudpy.scene.mount import PanelFace
+        zb, zf = self._planes()
+        W, H, b, t = self.width, self.height, self.bottom, self.wall
+        X, Y, Z = np.eye(3)
+        y0, y1 = 0.0, b + H + t
+        zbk0, zbk1 = float(self.back_z(y0)) - t, float(self.back_z(y1)) - t   # outer back at the bottom, the top
+        if name == "front":
+            c = np.array([W / 2, (y0 + y1) / 2, zf])
+            corners = np.array([[-t, y0, zf], [W + t, y0, zf], [W + t, y1, zf], [-t, y1, zf]])
+            return PanelFace("front", c, Z, X, Y, ((W + 2 * t) / 2, (y1 - y0) / 2), zf - zb, corners)
+        if name == "back":
+            p0, p1 = np.array([W / 2, y0, zbk0]), np.array([W / 2, y1, zbk1])
+            v = (p1 - p0) / np.linalg.norm(p1 - p0)
+            n = np.cross(-X, v)
+            corners = np.array([[W + t, y0, zbk0], [-t, y0, zbk0], [-t, y1, zbk1], [W + t, y1, zbk1]])
+            return PanelFace("back", (p0 + p1) / 2, n / np.linalg.norm(n), -X, v,
+                             ((W + 2 * t) / 2, float(np.linalg.norm(p1 - p0)) / 2), t, corners)
+        if name in ("left", "right"):
+            x = -t if name == "left" else W + t
+            corners = np.array([[x, y0, zbk0], [x, y0, zf], [x, y1, zf], [x, y1, zbk1]])
+            n, u = (-X, Z) if name == "left" else (X, -Z)
+            if name == "right":
+                corners = corners[[1, 0, 3, 2]]
+            zc = (zf + (zbk0 + zbk1) / 2) / 2
+            return PanelFace(name, np.array([x, (y0 + y1) / 2, zc]), n, u, Y,
+                             ((zf - (zbk0 + zbk1) / 2) / 2, (y1 - y0) / 2), t, corners)
+        if name in ("top", "bottom"):
+            y, n = (y1, Y) if name == "top" else (y0, -Y)
+            zbk = zbk1 if name == "top" else zbk0
+            v = -Z if name == "top" else Z
+            corners = np.array([[-t, y, zf], [W + t, y, zf], [W + t, y, zbk], [-t, y, zbk]])
+            thick = t if name == "top" else b
+            return PanelFace(name, np.array([W / 2, y, (zf + zbk) / 2]), n, X, v, ((W + 2 * t) / 2, (zf - zbk) / 2),
+                             thick, corners)
+        raise ModelError(f"lp.cabinets.Box: no panel {name!r} (panels: {BOX_SIDES})")
+
+    def panels(self) -> list[str]:
+        """The panels a driver can be mounted on (not the bottom: the box stands on the ground)."""
+        return ["front", "top", "left", "right", "back"]
+
+    def locate(self, point, tol: float | None = None):
+        """The panel a point of the box's outer surface lies on and its place there: (name, (u, v) about the
+        panel's centre), or None (a click in a 3D view: Mount.moved(box.panel(name), uv) puts a driver there)."""
+        x = np.asarray(point, float)
+        tol = tol if tol is not None else 1e-3 * max(self.width, self.height, self.depth)
+        best = None
+        for name in self.panels():
+            f = self.panel(name)
+            dist = abs(float(np.dot(x - f.centre, f.normal)))
+            if dist <= tol and f.contains(f.local(x), 0.0) and (best is None or dist < best[0]):
+                best = (dist, name, f.local(x))
+        return None if best is None else (best[1], (float(best[2][0]), float(best[2][1])))
 
     def _check_drivers(self, drivers):
         from loudpy.model.parameters import P
@@ -274,6 +423,8 @@ class Box:
             tube = p._tube(occ, zf, zb)
             cuts += tube or []
             openings.append(p._bore(occ, zf))
+        for h in self.holes:                                      # the mounted drivers' openings in their panel
+            inner, outer = _open_panel(occ, inner, outer, h)
         return Cabinet(inner=inner, cuts=cuts, outer=outer, openings=openings,
                        opening_size=self.port_size if self.ports else None)
 
@@ -289,7 +440,7 @@ class Box:
 
     def signature(self) -> str:
         """What the meshes depend on."""
-        return "lp.cabinets.Box/1 " + repr(self)
+        return "lp.cabinets.Box/1 " + repr(self) + (f" holes={self.holes!r}" if self.holes else "")
 
     def describe(self) -> str:
         """A short description (scene tree)."""

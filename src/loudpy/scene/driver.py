@@ -259,8 +259,15 @@ class Driver:
         """Local z of the start of the front profile [m]."""
         return float(self.front[0][0][1]) if self.front else self.z_baffle
 
-    def place(self, name: str, at=(0.0, 0.0), axis=None, ref=None) -> "PlacedDriver":
-        """This driver in a scene: axis along `axis` (default +z) through `at` (origin of meridian z)."""
+    def place(self, name: str, at=(0.0, 0.0), axis=None, ref=None, mount=None) -> "PlacedDriver":
+        """This driver in a scene: axis along `axis` (default +z) through `at` (origin of meridian z); or mounted on a
+        panel of the cabinet (mount=lp.Mount: panel, position, tilt, flush / surface / recessed / rear), its frame
+        then set by the cabinet."""
+        if mount is not None:
+            from loudpy.scene.mount import Mount
+            if not isinstance(mount, Mount):
+                raise ModelError(f"place(mount=…): an lp.Mount, got {mount!r}")
+            return PlacedDriver(name, self, as_frame((0.0, 0.0)), mount)
         frame = as_frame(at) if axis is None else Frame.from_axis(np.r_[np.asarray(at, float), [0.0] * (3 - len(at))],
                                                                   axis, ref)
         return PlacedDriver(name, self, frame)
@@ -272,10 +279,12 @@ class Driver:
 
 @dataclass
 class PlacedDriver:
-    """A driver placed in a scene: its name, the Driver and its Frame (Driver.place)."""
+    """A driver placed in a scene: its name, the Driver, its Frame (Driver.place) and how it is mounted (lp.Mount:
+    the cabinet sets its frame), or None."""
     name: str
     driver: Driver
     frame: Frame
+    mount: object = None
 
     @property
     def motor(self):

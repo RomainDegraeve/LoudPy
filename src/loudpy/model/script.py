@@ -110,6 +110,21 @@ def model_script(model, folder=None, title: str | None = None, flat=None) -> str
     return "\n".join(wrap_lines(lines))
 
 
+def place_args(d) -> str:
+    """The arguments of Driver.place that put a placed driver where it is (its lp.Mount, or its axis)."""
+    if getattr(d, "mount", None) is not None:
+        from loudpy import schema
+        p = schema.describe(d.mount)["params"]
+        args = ", ".join(f"{k}={tuple(v) if isinstance(v, list) else v!r}" for k, v in p.items())
+        return f"{d.name!r}, mount=lp.Mount({args})"
+    o = tuple(float(v) for v in np.asarray(d.frame.origin, float))
+    R = np.asarray(d.frame.rotation, float)
+    if np.allclose(R, np.eye(3), atol=1e-12):
+        return f"{d.name!r}, at={o!r}"
+    axis, ref = tuple(float(v) for v in R[:, 2]), tuple(float(v) for v in R[:, 0])
+    return f"{d.name!r}, at={o!r}, axis={axis!r}, ref={ref!r}"
+
+
 def scene_script(scene, folder=None, title: str | None = None, flat=None) -> str:
     """The code of a scene (module docstring); folder: where the script will be (paths relative to it); flat: files
     stored next to the script (a result file's embedded files). A cabinet builder defined at the top level of a
@@ -154,8 +169,7 @@ def scene_script(scene, folder=None, title: str | None = None, flat=None) -> str
                 args.append(f"coil={src['coil']!r}")
             args.append(f"name={d.driver.name!r}")
             lines.append(f"{var} = lp.Driver.from_modes({', '.join(args)})")
-        o = tuple(float(v) for v in np.asarray(d.frame.origin, float))
-        drivers.append(f"{made[key]}.place({d.name!r}, at={o!r})")
+        drivers.append(f"{made[key]}.place({place_args(d)})")
     params = f", parameters=lp.Parameters({', '.join(f'{k}={float(v)!r}' for k, v in s.parameters.items())})" \
         if len(s.parameters) else ""
     lines += ["", f"scene = lp.Scene(cabinet, [{', '.join(drivers)}], air={getattr(s.air, 'name', s.air)!r}{params})"]

@@ -38,8 +38,8 @@ other conditions with ``lp.Scene(cabinet, drivers, air=lp.air(temperature=…, h
   between two points (e.g. the rear air's boundary from the baffle to the cone foot). ``geometry=``
   is a path, a builder or the driver's ``lp.Model`` (then its region names can be used). gmsh curve
   tags (``lp.Profile([14, 7, 8, 33, 32], start=…)``) are still accepted.
-* :meth:`Driver.place(name, at, axis=None) <loudpy.Driver.place>` — one placed copy (axis +z
-  through ``at`` by default; any axis for slanted baffles). Several placements of the same driver
+* :meth:`Driver.place(name, at, axis=None, mount=None) <loudpy.Driver.place>` — one placed copy (axis +z
+  through ``at`` by default; any axis for slanted baffles; on a panel of a Box with ``mount=lp.Mount(…)``). Several placements of the same driver
   share its modal basis.
 * the **cabinet builder** — a function of the gmsh OCC kernel returning an
   :class:`lp.Cabinet <loudpy.Cabinet>`: the inside air (``inner``), solids removed from it
@@ -71,6 +71,38 @@ The frame is the one of the examples: the driver axis is +z, y is up and the box
 ``y = 0``. The driver sets the front (the inside ends on its rear baffle plane, the front face is its front
 plane), so a box has no front coordinate. Sizes may be parameters (``lp.cabinets.Box(lp.P("w"), …)`` with
 ``lp.Scene(…, parameters=lp.Parameters(w=0.2))``).
+
+**Drivers mounted on the panels.** ``place(name, mount=lp.Mount(…))`` puts a driver on any panel of a Box
+(``"front"``, ``"top"``, ``"left"``, ``"right"``, ``"back"`` — slanted too), the panel seen from outside (to the
+right, up; on the top "up" points to the back). ``at=(a, b)`` is where the driver's centre is, measured from
+``origin``: the panel's centre (default, signed), an edge (``"top"``: ``b`` is the distance below the top edge, ``a``
+from the vertical centre line) or a corner (``"bottom left"``: the distances from the left and the bottom edges).
+It is tilted ``tilt`` degrees from the panel's normal toward the direction ``toward`` in the panel (0: up, 90: to
+the right). The box then has its
+own front panel (``front_wall``, else ``wall``) and opens each panel for its driver:
+
+.. code-block:: python
+
+   box = lp.cabinets.Box(0.26, 0.20, 0.15, wall=0.018, front_wall=0.018)
+   lp.Mount("front", at=(0.0, 0.06), origin="top")            # centred, 6 cm below the top edge
+   lp.Mount("front", at=(0.10, 0.10), origin="bottom left")   # 10 cm from the left edge and from the bottom
+   scene = lp.Scene(box, [hp.place("woofer", mount=lp.Mount("front", at=(-0.06, 0.0))),
+                          hp.place("rear", mount=lp.Mount("front", at=(0.065, 0.0), type="rear", chamfer=0.005)),
+                          hp.place("top", mount=lp.Mount("top", tilt=15))])
+
+``type`` says how the driver sits in its panel: ``"flush"`` (its front plane on the outer face, the flange let
+in), ``"surface"`` (its baffle plane on the outer face, the flange on the panel), ``"recessed"`` (its front plane
+``depth`` below the face, a bore of outside air in front of it) or ``"rear"`` (behind the panel, its front on the
+inner face, a bore through the panel; ``chamfer``: a 45° chamfer on the bore's outer edge). A tilted driver sits
+in a sloped recess (down until the highest point of its rim is on its plane). The hole behind the driver (inside
+air up to its baffle plane) and the bore have the driver's radius plus a clearance of 2 mm (``cutout=`` for
+another). Where a driver may go: ``mount.allowed(box.panel("front"), driver)`` (the polygon its centre may be in:
+its flange on the outer face, its hole inside the inner face, off the other walls) and ``mount.range(…)`` in
+words; ``box.locate(point)`` gives the panel and the place of a point on the box (a click in a 3D view), and
+``mount.moved(box.panel(name), uv)`` the same mount there. Refused with a message that says where it may go: a driver off its panel or whose hole runs into another wall, two drivers that
+overlap, a recess deeper than the panel, the bottom (the box stands on the ground). Tested: a flush mount on a
+front panel as thick as the driver is the placement by ``at=`` exactly; on the top tilted 15°, on a side, behind
+the front panel, the cone moves as on the front to 1.3 % at 100 Hz (the box's stiffness rules there).
 
 **Your own CAD file.** ``lp.cabinets.Step("box.step")`` reads the cabinet as built (STEP, IGES or BREP, any
 unit: read in metres): walls, panels, braces, port tubes, as one or several solids, in the frame above

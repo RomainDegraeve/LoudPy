@@ -182,3 +182,154 @@ def test_step_scene_like_the_box(tmp_path, mesh_dir, cache_dir):
     np.testing.assert_allclose(b.cavity_frequencies[:6], a.cavity_frequencies[:6], rtol=2e-3)
     np.testing.assert_allclose(np.abs(b.driver("main").excursion().values),
                                np.abs(a.driver("main").excursion().values), rtol=2e-3)
+
+
+def test_mounts_on_the_panels():
+    """lp.Mount: a driver on any panel of a Box, flush / surface / recessed / rear; the panel opened for it."""
+    d, t = profile_driver(), api.Z_F - api.Z_B
+    old = [d.place("main", at=(W / 2, H / 2))]
+    same = [d.place("main", mount=lp.Mount("front"))]                       # front panel as thick as the driver
+    box = lp.cabinets.Box(W, H, D, front=api.Z_B, front_wall=t).for_drivers(same)
+    np.testing.assert_allclose(same[0].frame.origin, old[0].frame.origin, atol=1e-12)
+    assert lp.cabinets.volume(box) == pytest.approx(lp.cabinets.volume(lp.cabinets.Box(W, H, D), old), rel=1e-12)
+    assert lp.Mount("front", cutout=0.06).hole_radius(d) == 0.06 and lp.Mount("front").bore_radius(d) == 0.055
+
+    box = lp.cabinets.Box(W, H, D, front=api.Z_B, front_wall=0.018, wall=0.018)
+    r_r, r_b = 0.052, 0.055                                     # hole, bore: baffle / front radius + 2 mm clearance
+    full = masses(box.for_drivers([d.place("main", mount=lp.Mount("front"))]))[1]
+    for kind, kw, hole, bore in (("flush", {}, 0.018 - t, 0.0), ("surface", {}, 0.018, 0.0),
+                                 ("recessed", {"depth": 0.005}, 0.018 - 0.005 - t, 0.005),
+                                 ("rear", {}, 0.0, 0.018)):
+        b = box.for_drivers([d.place("main", mount=lp.Mount("front", type=kind, **kw))])
+        assert lp.cabinets.volume(b) - W * H * D == pytest.approx(np.pi * r_r ** 2 * hole, rel=1e-9, abs=1e-12)
+        assert full - masses(b)[1] == pytest.approx(np.pi * r_b ** 2 * bore, rel=1e-6, abs=1e-12)
+
+    slanted = lp.cabinets.Box(W, H, D, depth_top=0.12, wall=0.018, front_wall=0.018)
+    top = [d.place("tw", mount=lp.Mount("top", tilt=15))]                   # tilted toward the back (+v)
+    slanted.for_drivers(top)
+    np.testing.assert_allclose(top[0].frame.rotation[:, 2], [0, np.cos(np.radians(15)), -np.sin(np.radians(15))],
+                               atol=1e-12)
+    back = [d.place("b", mount=lp.Mount("back"))]
+    slanted.for_drivers(back)
+    n = np.array([0.0, D - 0.12, -H]) / np.hypot(D - 0.12, H)               # the slanted back's normal
+    np.testing.assert_allclose(back[0].frame.rotation[:, 2], n, atol=1e-12)
+    for name in ("front", "back", "left", "right", "top", "bottom"):           # each panel: a frame seen from outside
+        f = replace_box(slanted).panel(name)
+        np.testing.assert_allclose(np.cross(f.u, f.v), f.normal, atol=1e-12)
+        assert all(np.min(np.linalg.norm(replace_box(slanted).corners() - c, axis=1)) < 1e-9 for c in f.corners)
+    assert "tilted 20°" in lp.Mount("top", tilt=20).describe()
+
+
+def replace_box(box):
+    from dataclasses import replace
+    return replace(box, front=0.0, front_face=0.018)
+
+
+def test_mount_checks():
+    d = profile_driver()
+    box = lp.cabinets.Box(W, H, D, wall=0.018, front_wall=0.018)
+    with pytest.raises(ModelError, match="not inside the front panel"):
+        box.for_drivers([d.place("a", mount=lp.Mount("front", at=(0.12, 0.0)))])
+    with pytest.raises(ModelError, match="overlap on the front panel"):
+        box.for_drivers([d.place("a", mount=lp.Mount("front", at=(-0.04, 0.0))),
+                         d.place("b", mount=lp.Mount("front", at=(0.04, 0.0)))])
+    with pytest.raises(ModelError, match="use type 'rear'"):
+        box.for_drivers([d.place("a", mount=lp.Mount("front", type="recessed", depth=0.02))])
+    with pytest.raises(ModelError, match="smaller tilt"):                    # 53 mm × sin 30° > 18 mm
+        box.for_drivers([d.place("a", mount=lp.Mount("front", tilt=30))])
+    with pytest.raises(ModelError, match="runs into another wall"):          # on the outer face, not the inner one
+        box.for_drivers([d.place("a", mount=lp.Mount("top", at=(0.0, -(D / 2 + 0.018) + 0.06)))])
+    with pytest.raises(ModelError, match="'surface' mount lies on the panel"):
+        lp.Mount("top", type="surface", tilt=10)
+    with pytest.raises(ModelError, match="no driver on its bottom"):
+        box.for_drivers([d.place("a", mount=lp.Mount("bottom"))])
+    with pytest.raises(ModelError, match="no panel 'side'"):
+        box.for_drivers([d.place("a", mount=lp.Mount("side"))])
+    with pytest.raises(ModelError, match="no thickness"):
+        lp.cabinets.Box(W, H, D, wall=0.0, front_wall=0.018).for_drivers([d.place("a", mount=lp.Mount("top"))])
+    with pytest.raises(ModelError, match="tilt"):
+        lp.Mount("top", tilt=70)
+    with pytest.raises(ModelError, match="only for type 'recessed'"):
+        lp.Mount("front", depth=0.01)
+    with pytest.raises(ModelError, match="type is one of"):
+        lp.Mount("front", type="glued")
+    with pytest.raises(ModelError, match="cabinet builder or a STEP cabinet"):
+        lp.Scene(hand_box, [d.place("a", mount=lp.Mount("front"))])
+
+
+@pytest.mark.slow
+def test_mounted_drivers_mesh_and_solve(tmp_path, mesh_dir, cache_dir):
+    """A real driver mounted tilted on the top panel, and behind the front panel (rear, with a chamfer): the inside
+    and outside air mesh, the cone moves as in the same box with the driver on the front (the box's stiffness rules
+    at 100 Hz), and it radiates."""
+    api.driver_modes(mesh_dir, cache_dir)
+    hp = lp.Driver.from_modes(cache_dir / "driver_modes.h5", [0, 1, 2], f_max=5000.0, geometry=api.SPEAKER_GEO,
+                              rear=api.REAR_PROFILE, front=api.FRONT_PROFILE)
+    box = lp.cabinets.Box(W, H, D, wall=0.018, front_wall=0.018)
+    out = {}
+    for name, mount in (("front", lp.Mount("front")), ("top", lp.Mount("top", at=(0.0, 0.01), tilt=15)),
+                        ("rear", lp.Mount("front", type="rear", chamfer=0.004))):
+        scene = lp.Scene(box, [hp.place("main", mount=mount)])
+        scene.cavity(mesh_size=(0.008, 0.03), f_max=2000.0, eta=0.02, cache_modes=False)
+        scene.exterior(bands=[(20.0, 400.0)], driver_size=0.008, max_size=0.07, margin=0.04)
+        scene.mesh(tmp_path / name)
+        out[name] = lp.FrequencyResponse(scene, drive=lp.Force(1.0)).solve([100.0])
+    x = {k: np.abs(r.driver("main").excursion().values[0]) for k, r in out.items()}
+    assert x["top"] == pytest.approx(x["front"], rel=0.03) and x["rear"] == pytest.approx(x["front"], rel=0.03)
+    for r in out.values():
+        p = r.pressure(lp.Point(W / 2, H + 0.3, 0.3)).values
+        assert np.all(np.isfinite(p)) and np.all(np.abs(p) > 0)
+
+
+def test_mount_with_parameters():
+    """An lp.Mount holding lp.P references is placed per run, with the scene's values."""
+    d = profile_driver()
+    scene = lp.Scene(lp.cabinets.Box(W, H, D, wall=0.018, front_wall=lp.P("t")),
+                     [d.place("a", mount=lp.Mount("top", at=(lp.P("u"), 0.0)))], parameters=lp.Parameters(u=0.03, t=0.02))
+    cab = scene._cabinet()
+    assert cab.front_face - cab.front == pytest.approx(0.02) and len(cab.holes) == 1
+    assert scene.drivers[0].frame.origin[0] == pytest.approx(W / 2 + 0.03)
+    scene.parameters = lp.Parameters(u=-0.03, t=0.02)
+    scene._cabinet()
+    assert scene.drivers[0].frame.origin[0] == pytest.approx(W / 2 - 0.03)
+
+
+def test_easy_positions_on_a_panel():
+    """at measured from an edge or a corner; the allowed area is what the checks accept; a point of the box gives its
+    panel and place (a click); refusals say where the driver may go."""
+    d = profile_driver()
+    box = replace_box(lp.cabinets.Box(W, H, D, wall=0.018, front_wall=0.018))
+    front = box.panel("front")
+    u0, u1, v0, v1 = front.extent()
+    assert (u1 - u0, v1 - v0) == pytest.approx((W + 0.036, H + 0.018))
+    top = lp.Mount("front", at=(0.0, 0.08), origin="top")                     # centred, 8 cm below the top edge
+    np.testing.assert_allclose(top.uv(front), [0.0, v1 - 0.08])
+    corner = lp.Mount("front", at=(0.12, 0.15), origin="bottom left")
+    np.testing.assert_allclose(corner.uv(front), [u0 + 0.12, v0 + 0.15])
+    for origin in ("centre", "right", "top right", "bottom"):                  # at_of inverts uv_of
+        uv = np.array([0.031, -0.017])
+        np.testing.assert_allclose(lp.Mount.uv_of(front, lp.Mount.at_of(front, uv, origin), origin), uv, atol=1e-6)
+    m = lp.Mount("front")
+    poly = m.allowed(front, d)
+    r, rh, inner = m.footprint(d), m.hole_radius(d), front.polygon(inner=True)
+    lo = np.maximum([u0 + r, v0 + r], inner.min(axis=0) + rh)                  # its flange inside the outer face,
+    hi = np.minimum([u1 - r, v1 - r], inner.max(axis=0) - rh)                  # its hole inside the inner one
+    np.testing.assert_allclose(poly.min(axis=0), lo, atol=1e-9)
+    np.testing.assert_allclose(poly.max(axis=0), hi, atol=1e-9)
+    tight = m.allowed(box.panel("top"), d)                                     # on the top: off the front panel
+    inner = box.panel("top").polygon(inner=True)
+    assert tight[:, 1].min() >= inner[:, 1].min() + m.hole_radius(d) - 1e-9
+    for uv in tight:                                                           # every corner of the area fits
+        box.for_drivers([d.place("a", mount=m.moved(box.panel("top"), uv * 0.999))])
+    with pytest.raises(ModelError, match="a from .* to .* m, b from"):          # the refusal says where it may go
+        box.for_drivers([d.place("a", mount=lp.Mount("front", at=(0.01, 0.02), origin="top left"))])
+    name, uv = box.locate(front.point((0.05, -0.02)))                          # a click on the front face
+    assert name == "front" and uv == pytest.approx((0.05, -0.02))
+    side = box.panel("right")
+    name, uv = box.locate(side.point((0.01, 0.03)) + 1e-5 * side.normal)
+    moved = lp.Mount("front", origin="top").moved(box.panel(name), uv)
+    assert name == "right" and moved.panel == "right" and moved.uv(side) == pytest.approx([0.01, 0.03], abs=1e-6)
+    assert box.locate((W / 2, H / 2, -D / 2)) is None                           # inside: no panel
+    assert "from the top" in lp.Mount("front", at=(0, 0.08), origin="top").describe()
+    with pytest.raises(ModelError, match="origin is one of"):
+        lp.Mount("front", origin="middle")

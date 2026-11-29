@@ -5,6 +5,18 @@ versions follow [Semantic Versioning](https://semver.org/) (0.x: the API may sti
 
 ## [Unreleased]
 
+- Drivers mounted on the panels of an `lp.cabinets.Box`: `driver.place(name, mount=lp.Mount(panel, at=(u, v),
+  tilt, toward, type, depth, cutout, chamfer))` — any panel but the bottom (front, top, sides, the slanted back),
+  tilted, `"flush"`, `"surface"`, `"recessed"` or `"rear"` (behind the panel, a bore through it, a chamfer); the box
+  then has its own front panel (`front_wall`, else `wall`), opens each panel for its driver (the hole behind it is
+  inside air up to its baffle, the bore outside air) and refuses a driver off its panel, two that overlap, a recess
+  deeper than the panel — the message says where it may go. `at` is measured from `origin`: the panel's centre, an
+  edge (`"top"`: the distance below the top edge, centred) or a corner (`"bottom left"`: the distances from its two
+  edges). `Mount.allowed` / `range` (where its centre may be), `Box.locate(point)` (the panel and place of a point:
+  a click) and `Mount.moved`. `Box.panel(name)` gives a panel's outer face, normal, axes and thickness. Mounts are nodes
+  of the document (block `Mount`, `Driver.place` `mount`) and written by the scripts; lp.P in a mount is placed per
+  run. A placement by `at=` with another axis is now kept by documents and scripts (its axis and rotation were
+  lost).
 - A driver's motor is defined once, with the driver (its lp.Coil item's `motor=`, or `Driver.from_modes(motor=)`):
   a circuit's `Coil` part and a `Voltage` drive take it; values given there are used only when the driver has
   none, and values that differ from the driver's motor are refused ("change it there"). A sweep's resolved

@@ -576,6 +576,19 @@ def _same_driver(driver, node: dict) -> bool:
     return json.dumps(now, sort_keys=True, default=str) == json.dumps(want, sort_keys=True, default=str)
 
 
+def _place_params(d) -> dict:
+    """The parameters of a placed driver's Driver.place node: its mount (lp.Mount), else where its axis is (and its
+    direction when it does not face +z)."""
+    if getattr(d, "mount", None) is not None:
+        return {"name": d.name, "mount": schema.describe(d.mount)}
+    out: dict[str, Any] = {"name": d.name, "at": [float(v) for v in np.asarray(d.frame.origin, float)]}
+    R = np.asarray(d.frame.rotation, float)
+    if not np.allclose(R, np.eye(3), atol=1e-12):
+        out["axis"] = [float(v) for v in R[:, 2]]
+        out["ref"] = [float(v) for v in R[:, 0]]
+    return out
+
+
 def _describe_scene(s) -> dict:
     import dataclasses
     from loudpy.model.script import builder_module
@@ -598,9 +611,8 @@ def _describe_scene(s) -> dict:
     drivers = []
     for d in s.drivers:
         dp = _driver_params(d.driver, d.name)
-        at = [float(v) for v in np.asarray(d.frame.origin, float)]
         drivers.append({"driver": {"type": "Driver.from_modes", "params": dp},
-                        "place": {"type": "Driver.place", "params": {"name": d.name, "at": at}}})
+                        "place": {"type": "Driver.place", "params": _place_params(d)}})
     settings = []
     for attr in ("_cavity_spec", "_open_spec", "_walls_spec"):
         spec = getattr(s, attr)
