@@ -19,7 +19,8 @@ the ground). Braces: horizontal shelves across the width, from the back wall; po
 front, `length` from the front face inwards, tube wall `wall` inside the box (0: a plain hole).
 
 Step: a CAD file (STEP / IGES / BREP, any unit: read in metres) of the cabinet as built — walls, panels,
-braces, port tubes, as one or several solids, in the frame above (translate= / scale= otherwise). The inside
+braces, port tubes, as one or several solids, in the frame above (scale=, rotate=, translate= otherwise: a file
+drawn with z up comes in lying on its side, rotate=(-90, 0, 0) stands it up). The inside
 air is found by loudpy: the closed void enclosed by the solids (and the ground y = `ground` when the box has no
 bottom, as a box standing on the floor of the scene; ground=None: the file must be closed). Driver holes are closed at the drivers'
 positions (a plug between their baffle and front planes); port bores must be named, as openings= (an
@@ -453,7 +454,8 @@ class Step:
     openings: tuple = ()                     # lp.cabinets.Port, or points (x, y, z) inside bore solids of the file
     inner: tuple | None = None               # a point of the inside air, when the solids enclose several voids
     scale: float = 1.0                       # applied after reading in metres (e.g. a file drawn at 1:10)
-    translate: tuple = (0.0, 0.0, 0.0)       # applied after the scale
+    translate: tuple = (0.0, 0.0, 0.0)       # applied after the scale and the rotation
+    rotate: tuple = (0.0, 0.0, 0.0)          # degrees about x, then y, then z (through the origin), after the scale
     port_size: float | None = 0.005
     plug_drivers: bool = True                # close the driver holes at the drivers' positions
     ground: float | None = 0.0               # y of a rigid ground closing the bottom (None: the file is closed)
@@ -462,6 +464,7 @@ class Step:
 
     def __post_init__(self):
         object.__setattr__(self, "path", Path(self.path))
+        object.__setattr__(self, "rotate", _angles(self.rotate, "lp.cabinets.Step"))
         object.__setattr__(self, "openings", tuple(o if isinstance(o, Port) else tuple(float(c) for c in o)
                                                    for o in self.openings))
         if isinstance(self.scale, (int, float)) and not self.scale > 0:
@@ -501,7 +504,8 @@ class Step:
     def panel_faces(self) -> dict:
         """{panel name: lp.scene.mount.PanelFace} of the cabinet's flat panels (read once per file version)."""
         p = Path(self.path)
-        return dict(_step_panels(str(p), p.stat().st_mtime, float(self.scale), tuple(map(float, self.translate))))
+        return dict(_step_panels(str(p), p.stat().st_mtime, float(self.scale), tuple(map(float, self.translate)),
+                                 self.rotate))
 
     def panels(self) -> list[str]:
         """The panels a driver can be mounted on: "face_<i>" (a file of faces) or "solid_<i>.<j>" (the outer face j
@@ -536,7 +540,7 @@ class Step:
         from loudpy.geometry.gmsh_session import gmsh_module
         from loudpy.scene.scene import Cabinet
         g = gmsh_module()
-        dim, solids = import_shapes(occ, self.path, self.scale, self.translate)   # (as solids(): the panels' order)
+        dim, solids = import_shapes(occ, self.path, self.scale, self.translate, self.rotate)   # (solids()' order)
         zb, zf = self._front()
         bores, picked = [], set()
         for o in self.openings:
@@ -636,7 +640,7 @@ class Step:
         translated: (their tags in file order, the tags of the port bores named by points in openings=)."""
         from loudpy.geometry.gmsh_session import gmsh_module
         g = gmsh_module()
-        dim, solids = import_shapes(occ, self.path, self.scale, self.translate)
+        dim, solids = import_shapes(occ, self.path, self.scale, self.translate, self.rotate)
         bores = {t for o in self.openings if not isinstance(o, Port) and dim == 3 for t in solids
                  if g.model.isInside(3, t, list(map(float, o)))}
         return solids, bores
@@ -647,7 +651,7 @@ class Step:
         from loudpy.geometry import gmsh_session
         with gmsh_session() as g:
             g.model.add("loudpy_kind")
-            return import_shapes(g.model.occ, self.path, self.scale, self.translate)[0] == 2
+            return import_shapes(g.model.occ, self.path, self.scale, self.translate, self.rotate)[0] == 2
 
     def wall_panels(self, points, normals, samples: int = 25) -> tuple[list, dict]:
         """The solid of the file each cavity wall point lies on (normals into the inside air): its index in the file
@@ -705,6 +709,7 @@ class Step:
         digest = hashlib.sha256(Path(self.path).read_bytes()).hexdigest()[:16]
         return (f"lp.cabinets.Step/1 {digest} openings={self.openings!r} inner={self.inner!r} scale={self.scale!r} "
                 f"translate={tuple(self.translate)!r} port_size={self.port_size!r} plug_drivers={self.plug_drivers!r}"
+                + (f" rotate={self.rotate!r}" if any(self.rotate) else "")
                 + (f" holes={self.holes!r}" if self.holes else ""))
 
     def describe(self) -> str:
@@ -725,7 +730,7 @@ def locate_on(faces: dict, point, tol: float):
 
 
 @functools.lru_cache(maxsize=16)
-def _step_panels(path: str, mtime: float, scale: float, translate: tuple) -> tuple:
+def _step_panels(path: str, mtime: float, scale: float, translate: tuple, rotate: tuple = (0.0, 0.0, 0.0)) -> tuple:
     """((name, PanelFace), …) of a CAD file's flat panels: each face of a file of faces (its normal away from the
     middle of all of them), else each outer face of a wall solid (its normal out of the solid, nothing beyond it;
     its thickness measured through the solid). In a gmsh model of its own."""
@@ -735,7 +740,7 @@ def _step_panels(path: str, mtime: float, scale: float, translate: tuple) -> tup
     g.model.add("loudpy_step_panels")
     try:
         occ = g.model.occ
-        dim, tags = import_shapes(occ, Path(path), scale, translate)
+        dim, tags = import_shapes(occ, Path(path), scale, translate, rotate)
         out = []
         if dim == 2:
             middle = np.mean([occ.getCenterOfMass(2, t) for t in tags], axis=0)
@@ -845,8 +850,10 @@ def _on_faces(g, faces, points, tol: float | None = None) -> list:
     return out
 
 
-def import_shapes(occ, path, scale: float = 1.0, translate=(0.0, 0.0, 0.0)) -> tuple[int, list]:
-    """The shapes of a CAD file (STEP / IGES / BREP) in the current gmsh OCC model, in metres, scaled and translated:
+def import_shapes(occ, path, scale: float = 1.0, translate=(0.0, 0.0, 0.0),
+                  rotate=(0.0, 0.0, 0.0)) -> tuple[int, list]:
+    """The shapes of a CAD file (STEP / IGES / BREP) in the current gmsh OCC model, in metres, scaled, rotated (degrees
+    about x, then y, then z, through the origin) and translated:
     (3, its solids) when it has some, else (2, its faces) — a file of curves only: the faces of their closed loops
     (loudpy.geometry.loops) — in file order (MeshError when it has none of them)."""
     from loudpy.geometry.gmsh_session import gmsh_module, in_metres, max_extent, step_correction
@@ -868,15 +875,29 @@ def import_shapes(occ, path, scale: float = 1.0, translate=(0.0, 0.0, 0.0)) -> t
         occ.dilate(dims, 0.0, 0.0, 0.0, k, k, k)
     if float(scale) != 1.0:
         occ.dilate(dims, 0.0, 0.0, 0.0, float(scale), float(scale), float(scale))
+    for axis, deg in zip(np.eye(3), _angles(rotate, path.name)):
+        if deg:
+            occ.rotate(dims, 0.0, 0.0, 0.0, *axis, np.radians(deg))
     if any(translate):
         occ.translate(dims, *map(float, translate))
     occ.synchronize()
     return dim, tags
 
 
-def import_solids(occ, path, scale: float = 1.0, translate=(0.0, 0.0, 0.0)) -> list:
+def _angles(rotate, who: str) -> tuple:
+    """rotate= as three angles in degrees (about x, y, z), ModelError otherwise."""
+    try:
+        out = tuple(float(a) for a in (rotate or (0.0, 0.0, 0.0)))
+    except (TypeError, ValueError):
+        out = ()
+    if len(out) != 3:
+        raise ModelError(f"{who}: rotate= takes three angles in degrees (about x, y, z), got {rotate!r}")
+    return out
+
+
+def import_solids(occ, path, scale: float = 1.0, translate=(0.0, 0.0, 0.0), rotate=(0.0, 0.0, 0.0)) -> list:
     """The solids of a CAD file (import_shapes; MeshError when it has none: it must hold solids)."""
-    dim, tags = import_shapes(occ, path, scale, translate)
+    dim, tags = import_shapes(occ, path, scale, translate, rotate)
     if dim != 3:
         raise MeshError(f"{Path(path).name}: no solid in the file (it must hold solids here, e.g. a room's air)")
     return tags

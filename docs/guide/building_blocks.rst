@@ -1499,7 +1499,12 @@ A cabinet from a CAD file (module docstring).
      - point
      - m
      - ``(0.0, 0.0, 0.0)``
-     - translation applied to the file
+     - translation applied to the file (after the rotation)
+   * - ``rotate``
+     - point
+     - deg
+     - ``(0.0, 0.0, 0.0)``
+     - rotation about x, then y, then z (a file drawn with z up: -90, 0, 0)
    * - ``port_size``
      - number
      - m
@@ -2103,7 +2108,7 @@ A rectangular room: width (x), height (y), depth (z) [m] inside; `at` (x, z) of 
 ``lp.rooms.Step``
 ^^^^^^^^^^^^^^^^^
 
-A room from your CAD file (STEP / IGES / BREP, read in metres; scale=, translate= otherwise): its largest solid is the room's air, any other solid an obstacle (furniture) cut from it. walls: {face index of the room solid or "default": lp.Absorption} (the indices of lp.rooms.Step(…).faces()).
+A room from your CAD file (STEP / IGES / BREP, read in metres; scale=, rotate= (degrees about x, y, z: a file drawn with z up stands up with rotate=(-90, 0, 0)), translate= otherwise, in that order): its largest solid is the room's air, any other solid an obstacle (furniture) cut from it. walls: {face index of the room solid or "default": lp.Absorption} (the indices of lp.rooms.Step(…).faces()).
 
 .. list-table::
    :header-rows: 1
@@ -2133,7 +2138,12 @@ A room from your CAD file (STEP / IGES / BREP, read in metres; scale=, translate
      - point
      - m
      - ``(0.0, 0.0, 0.0)``
-     - translation applied to the file
+     - translation applied to the file (after the rotation)
+   * - ``rotate``
+     - point
+     - deg
+     - ``(0.0, 0.0, 0.0)``
+     - rotation about x, then y, then z (a file drawn with z up: -90, 0, 0)
 
 Room walls
 ----------

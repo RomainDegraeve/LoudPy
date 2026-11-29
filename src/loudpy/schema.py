@@ -587,7 +587,9 @@ def _catalog() -> dict[str, Block]:
             _p("inner", "point", "m", "a point inside the cabinet's air (empty: the closed void found)",
                "Inside", optional=True),
             _p("scale", "number", help="scale applied to the file", group="Placement", min=0),
-            _p("translate", "point", "m", "translation applied to the file", "Placement"),
+            _p("translate", "point", "m", "translation applied to the file (after the rotation)", "Placement"),
+            _p("rotate", "point", "deg", "rotation about x, then y, then z (a file drawn with z up: -90, 0, 0)",
+               "Placement"),
             _p("port_size", "number", "m", "mesh size on the port walls (empty: the default sizes)", "Mesh",
                optional=True, min=0),
             _p("plug_drivers", "bool", help="close the driver holes between their baffle and front planes",
@@ -715,7 +717,9 @@ def _catalog() -> dict[str, Block]:
             _p("walls", "mapping", help="{face index or default: Absorption} (lp.rooms.Step(…).faces())",
                group="Walls"),
             _p("scale", "number", help="scale applied to the file", group="Placement", min=0),
-            _p("translate", "point", "m", "translation applied to the file", "Placement")]),
+            _p("translate", "point", "m", "translation applied to the file (after the rotation)", "Placement"),
+            _p("rotate", "point", "deg", "rotation about x, then y, then z (a file drawn with z up: -90, 0, 0)",
+               "Placement")]),
         _make("Absorption", "scene.room_walls", lp.Absorption, [
             _p("alpha", "table", help="random-incidence absorption coefficient α (0 … 0.95), or {frequency: α} per "
                "band (interpolated in log f)", optional=True),

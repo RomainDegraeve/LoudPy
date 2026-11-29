@@ -372,6 +372,12 @@ def test_a_cabinet_made_of_faces(tmp_path):
     assert len(set(labels)) == 3 and None not in labels and all(v is None for v in thickness.values())
     with pytest.raises(ModelError, match="made of faces"):
         lp.cabinets.volume(lp.cabinets.Step(path, openings=[(0.1, 0.1, 0.0)]), placed)
+    upright = write_faces(tmp_path / "z_up.step", (0.0, -api.Z_B, 0.0), (W, D - api.Z_B, H))   # drawn with z up
+    stood = lp.cabinets.Step(upright, ground=None, rotate=(-90, 0, 0))                     # (x, y, z) → (x, z, −y)
+    assert lp.cabinets.volume(stood, placed) == pytest.approx(lp.cabinets.volume(box, placed), rel=1e-9)
+    assert "rotate=(-90.0, 0.0, 0.0)" in stood.signature() and "rotate" not in step.signature()
+    with pytest.raises(ModelError, match="three angles"):
+        lp.cabinets.Step(path, rotate=(90,))
 
 
 @pytest.mark.slow

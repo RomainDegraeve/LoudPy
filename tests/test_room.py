@@ -177,6 +177,9 @@ def test_a_room_from_a_cad_file(tmp_path):
     step = lp.rooms.Step(str(tmp_path / "empty.step"), walls={"default": lp.Absorption(0.1), 2: lp.Absorption(0.5)})
     assert len(step.faces()) == 6 and step.absorption("face_2").alpha == 0.5 and step.absorption("face_0").alpha == 0.1
     assert step.wall_near(step.faces()[4]["centre"]) == "face_4" and step.wall_near((1.5, 1.2, 2.0)) is None
+    lying = lp.rooms.Step(str(tmp_path / "empty.step"), rotate=(0, 0, 90))            # turned about z: x → y
+    centres = np.array([f["centre"] for f in lying.faces()])
+    assert centres[:, 1].max() == pytest.approx(3.0) and centres[:, 0].min() == pytest.approx(-2.5)
     modes = {}
     for key, r in (("box", room), ("step", step), ("sofa", lp.rooms.Step(str(tmp_path / "sofa.step")))):
         modes[key] = _empty_room(r, 100.0, tmp_path / key)

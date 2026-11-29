@@ -240,16 +240,20 @@ class Box:
 
 @dataclass(frozen=True)
 class Step:
-    """A room from your CAD file (STEP / IGES / BREP, read in metres; scale=, translate= otherwise): its largest solid
+    """A room from your CAD file (STEP / IGES / BREP, read in metres; scale=, rotate= (degrees about x, y, z: a file
+    drawn with z up stands up with rotate=(-90, 0, 0)), translate= otherwise, in that order): its largest solid
     is the room's air, any other solid an obstacle (furniture) cut from it. walls: {face index of the room solid or
     "default": lp.Absorption} (the indices of lp.rooms.Step(…).faces())."""
     path: str
     walls: dict = field(default_factory=dict)
     scale: float = 1.0
     translate: tuple = (0.0, 0.0, 0.0)
+    rotate: tuple = (0.0, 0.0, 0.0)
 
     def __post_init__(self):
+        from loudpy.scene.cabinets import _angles
         object.__setattr__(self, "translate", tuple(self.translate))
+        object.__setattr__(self, "rotate", _angles(self.rotate, "lp.rooms.Step"))
         object.__setattr__(self, "walls", {(int(k) if str(k).isdigit() else k): v
                                            for k, v in dict(self.walls or {}).items()})
         for k, v in self.walls.items():
@@ -260,7 +264,7 @@ class Step:
 
     def _import(self, occ) -> tuple[int, list]:
         from loudpy.scene.cabinets import import_solids
-        vols = import_solids(occ, Path(self.path), float(self.scale), tuple(self.translate))
+        vols = import_solids(occ, Path(self.path), float(self.scale), tuple(self.translate), self.rotate)
         mass = [occ.getMass(3, t) for t in vols]
         room = vols[int(np.argmax(mass))]
         return room, [t for t in vols if t != room]
@@ -323,7 +327,8 @@ class Step:
         import hashlib
         p = Path(self.path)
         digest = hashlib.sha256(p.read_bytes()).hexdigest()[:16] if p.exists() else "missing"
-        return f"lp.rooms.Step/1 {digest} {self.scale!r} {self.translate!r}"
+        return f"lp.rooms.Step/1 {digest} {self.scale!r} {self.translate!r}" + \
+            (f" rotate={self.rotate!r}" if any(self.rotate) else "")
 
 
 def _face_samples(tag: int, n: int = 12) -> np.ndarray:
