@@ -48,11 +48,17 @@ def kind(res) -> str:
     return getattr(res, "kind", "")
 
 
+def _modal_air(res) -> bool:
+    """Whether a scene's results hold an air as modes (its cavity, its room)."""
+    return is_scene(res) and any(res.attachments.get(k) is not None for k in ("cavity", "room"))
+
+
 def _pressure(res) -> bool:
-    """Whether results give a pressure at a point: a stored p, a scene's cavity modes or exterior expansion."""
+    """Whether results give a pressure at a point: a stored p, a scene's modal air (cavity, room) or exterior
+    expansion."""
     if "p" in names(res):
         return True
-    return is_scene(res) and (res.attachments.get("cavity") is not None or bool(res.scene.get("hemisphere")))
+    return _modal_air(res) or (is_scene(res) and bool(res.scene.get("hemisphere")))
 
 
 def _impedance(res) -> bool:
@@ -104,7 +110,7 @@ def fields(res) -> list[str]:
     out = names(res)
     if "u" in out and _forced(res) and not (kind(res) == "frequency" and getattr(res, "real", False)):
         out += [n for n in ("v", "a") if n not in out]
-    if is_scene(res) and "p" not in out and res.attachments.get("cavity") is not None:
+    if "p" not in out and _modal_air(res):
         out.append("p")
     if "p" in out and "u" in out and not is_scene(res):
         out.append(COUPLED)
@@ -112,16 +118,17 @@ def fields(res) -> list[str]:
 
 
 def field_at(res, name: str, k: int):
-    """The field `name` at entry k: a mode shape, a frequency (stored, or v / a from u; a scene's cavity pressure)
-    or a time step (v, a: the time derivative of u)."""
+    """The field `name` at entry k: a mode shape, a frequency (stored, or v / a from u; a scene's room or cavity
+    pressure) or a time step (v, a: the time derivative of u)."""
     if name not in fields(res):
         raise ResultsError(f"no field {name!r} in these results (fields: {fields(res)})")
     if name == COUPLED:                                               # the pressure (the structure: Resolved.structure)
         name = "p"
     if kind(res) == "modes":
         return res.mode(k, name)
-    if is_scene(res) and name == "p" and "p" not in names(res):
-        return res.cavity_field(float(res.values[k]))
+    if is_scene(res) and name == "p" and "p" not in names(res):          # from the modes: the room's, the cavity's
+        f = float(res.values[k])
+        return res.room_field(f) if res.attachments.get("room") is not None else res.cavity_field(f)
     return res.field(name, index=k)
 
 

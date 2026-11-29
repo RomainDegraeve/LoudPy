@@ -77,7 +77,7 @@ QUANTITIES: dict[str, Quantity] = {
     "angle": _q("angle", "Angle", r"\theta", "°"),
     "s": _q("s", "Distance along the line", "s", "m"),
     "r": _q("r", "Radius", "r", "m"),
-    "z": _q("z", "Height", "z", "m"),
+    "z": _q("z", "Axial position", "z", "m"),               # (2D: the axis of symmetry; a scene: the drivers' +z)
     "x": _q("x", "Position", "x", "m"),
     "y": _q("y", "Position", "y", "m"),
     "point": _q("point", "Point"),

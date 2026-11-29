@@ -5,6 +5,11 @@ versions follow [Semantic Versioning](https://semver.org/) (0.x: the API may sti
 
 ## [Unreleased]
 
+- Example 19 (`19_room_listening`): the vented box in a 5 × 2.6 × 4 m room, the walls absorbing per band, the
+  response at a seat and a map at ear height, the bare room for comparison (about a minute).
+- Results of a scene in a room as one air (no cavity) offer their pressure, SPL and field (the plots saw none); the
+  pressure of a modal air (room, cavity) at points is interpolated in its elements (it was the nearest node's: maps
+  were blocky, and empty in a graded room mesh); the axis label of z is "Axial position" (a scene's y is up).
 - Fixes: a scene in a room as one air with openings (a vented cabinet) no longer reads the openings after fusing
   them ("Unknown OpenCASCADE entity"); the room mesh is 4 mm near the drivers by default (their surround's details);
   plots of results in a room place their default point 1 m in front of the first driver (it was inside the cabinet)

@@ -65,8 +65,9 @@ def test_cavity_one_driver(driver, mesh_dir):
     assert res.spl(at=probes).dims == ("f", "point")
     p = res.cavity_field(FREQS[1])
     assert p.mesh.dim == 3 and p.values.shape == (p.mesh.n_nodes,)
-    k = p.mesh.nearest((0.03, 0.03, api.Z_B - 0.12))
-    np.testing.assert_allclose(p.values[k], res.cavity_pressure((0.03, 0.03, api.Z_B - 0.12)).values[1], rtol=1e-6)
+    k = p.mesh.nearest((0.03, 0.03, api.Z_B - 0.12))                       # at a node: that node's value (the
+    at = tuple(float(c) for c in p.mesh.coords[k])                           # pressure is interpolated in the cells)
+    np.testing.assert_allclose(p.values[k], res.cavity_pressure(at).values[1], rtol=1e-6)
     assert res.cavity_mode(1).coordinate == pytest.approx(res.cavity_frequencies[1])
 
 

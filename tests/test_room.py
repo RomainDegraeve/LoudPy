@@ -149,6 +149,11 @@ def test_a_vented_box_in_a_room_and_its_document(driver, tmp_path):
     res = lp.FrequencyResponse(scene, drive=lp.Force(1.0)).solve([40.0, 80.0, 120.0])
     p = res.spl(lp.Point(0.1, 1.2, 1.0)).values
     assert np.all(np.isfinite(p)) and np.all(p > 0)
+    from loudpy.plot.spec import PlotSpec, options                     # its plots, from the stored file too
+    stored = lp.load(res.save(tmp_path / "vented.h5"))
+    assert {"spl", "pressure", "field"} <= set(options(stored, {})["quantity"])
+    for spec in lp.plot.presets(stored).values():
+        PlotSpec.from_dict(spec).resolve(stored).shown()
     with pytest.raises(ModelError, match="above the room's f_max"):
         lp.FrequencyResponse(scene, drive=lp.Force(1.0)).solve([200.0])
     with pytest.raises(ModelError, match="the open air or the room"):
