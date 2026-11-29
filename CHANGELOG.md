@@ -18,6 +18,11 @@ versions follow [Semantic Versioning](https://semver.org/) (0.x: the API may sti
   are a `component`, not a show (former specs still read); `Resolved.data` is the data as evaluated (complex
   values kept), `Resolved.shown()` as shown; a deformed field moves by `Resolved.deformed_points()` (one scale over
   the phases; v and a drawn on the shape u gives); arrows for a vector field.
+- Faster probes at many points (planes, lines, arcs): each point is first tested against the straight cells of its
+  candidates, Newton runs on that cell only (all candidates again for the others); the weights are applied as a
+  sparse matrix — a 2D plane of 4800 points over 200 frequencies in 0.9 s (was 5 s).
+- Ready-made plots: no sampled plane maps on 2D results (the field view draws the section itself, exactly); planes
+  for the cuts through 3D scenes.
 - Every example defines its plots and exports: a `PLOTS` list in its `run.py` (plain PlotSpec dicts, chosen among
   the presets of its result: SPL, directivity, maps on a plane, fields, pressure and structure, impedance, impulse
   responses, spectra, mode shapes … and CSV / netCDF / VTU exports), drawn and written after the solve and by its

@@ -102,10 +102,10 @@ def _at_rows(arr, W):
     W = W.tocsr()
     cols = np.unique(W.indices)                                       # the nodes W uses
     sub = np.asarray(arr[:, cols])                                     # reads only those (lazy datasets)
-    Wc = W[:, cols].toarray()
+    Wc = W[:, cols]                                                    # (sparse: a few weights per point)
     if sub.ndim == 2:
-        return sub @ Wc.T                                              # (n, n_pts)
-    return np.einsum("pk,nkd->npd", Wc, sub)                           # (n, n_pts, dpn)
+        return np.asarray((Wc @ sub.T).T)                              # (n, n_pts)
+    return np.stack([np.asarray((Wc @ sub[:, :, d].T).T) for d in range(sub.shape[2])], axis=-1)   # (n, n_pts, dpn)
 
 
 class Results:

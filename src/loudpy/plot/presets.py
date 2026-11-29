@@ -28,6 +28,8 @@ def _candidates(res) -> list[tuple[str, dict]]:
             return None
 
     pt_p, arc, plane = place("point", "p"), place("arc", "p"), place("plane", "p")
+    if plane is not None and len(plane["origin"]) == 2:
+        plane = None                                    # (2D: the field view draws the section itself, exactly)
     pt_u, on_u = place("point", "u"), place("on", "u")
     if "spl" in q and pt_p:
         out.append(("SPL on the axis", {"quantity": "spl", "where": pt_p, "view": "curve",

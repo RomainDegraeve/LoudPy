@@ -218,6 +218,20 @@ class Mesh:
         return cls(np.asarray(nodes.node_tags), coords, groups, path)
 
 
+def _by_corners(corners, pts, cand, tol=0.05):
+    """For each point, the first of its candidates whose straight simplex (its corners) contains it within tol of
+    its size (Newton then checks the curved cell), −1 when none does."""
+    C = corners[cand]                                                   # (n, k, d+1, d)
+    v0 = C[:, :, 0, :]
+    T = np.swapaxes(C[:, :, 1:, :] - v0[:, :, None, :], -1, -2)        # (n, k, d, d): columns are the edges
+    det = np.linalg.det(T)
+    ok = np.abs(det) > 1e-300
+    T[~ok] = np.eye(T.shape[-1])
+    lam = np.linalg.solve(T, (pts[:, None, :] - v0)[..., None])[..., 0]   # barycentric (without λ0)
+    inside = ok & (lam >= -tol).all(axis=-1) & (lam.sum(axis=-1) <= 1.0 + tol)
+    return np.where(inside.any(axis=1), cand[np.arange(len(pts)), inside.argmax(axis=1)], -1)
+
+
 def _locate(X, dim, n_nodes, pts, scale, n_candidates=None, tol=1e-9):
     """
     For each point: the index of the cell (rows of X: (n_cells, n_nodes, dim) node coordinates) containing it,
@@ -233,6 +247,27 @@ def _locate(X, dim, n_nodes, pts, scale, n_candidates=None, tol=1e-9):
     kk = min(n_candidates or (16 if dim == 2 else 32), len(X))
     _, cand = cKDTree(X[:, :nv].mean(axis=1)).query(pts, k=kk)
     cand = np.asarray(cand).reshape(len(pts), kk)
+    if ref.simplex and nv == dim + 1 and len(pts) > 1:                 # first the straight cells through the corners:
+        best = _by_corners(X[:, :nv], pts, cand)                     # the points in one: Newton on that cell only
+        hit = best >= 0
+        if hit.any():
+            out = [np.full(len(pts), -1), np.zeros((len(pts), n_nodes)), np.zeros((len(pts), n_nodes, dim))]
+            c, w, g = _newton(X, elem, pts[hit], best[hit][:, None], scale, tol)
+            out[0][hit], out[1][hit], out[2][hit] = c, w, g
+            again = ~hit | (out[0] < 0)                                # (a curved cell said no: all candidates)
+            if again.any():
+                c, w, g = _newton(X, elem, pts[again], cand[again], scale, tol)
+                out[0][again], out[1][again], out[2][again] = c, w, g
+            return out[0], out[1], out[2]
+    return _newton(X, elem, pts, cand, scale, tol)
+
+
+def _newton(X, elem, pts, cand, scale, tol):
+    """The cell among each point's candidates containing it (−1: none), its basis values and gradients there:
+    reference coordinates by Newton on the isoparametric map."""
+    ref = elem.cell
+    dim = X.shape[2]
+    kk = cand.shape[1]
     P = np.repeat(pts, kk, axis=0)
     Xc = X[cand.ravel()]                                               # (m, n_nodes, dim)
     xi = np.repeat(ref.vertices.mean(axis=0)[None], len(P), axis=0)

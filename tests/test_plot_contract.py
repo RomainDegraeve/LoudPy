@@ -204,13 +204,14 @@ def test_presets_resolve_and_draw(kinds, tmp_path):
     """The ready-made plots of each kind of result resolve and draw (lp.plot.presets offers only those)."""
     import matplotlib.pyplot as plt
     expect = {"voltage": {"SPL on the axis", "Directivity (polar)", "Pressure and structure", "Impedance (Bode)",
-                          "Impulse response on the axis", "SPL map on a plane"},
+                          "Impulse response on the axis", "Pressure field (rolling phase)"},
               "modes": {"Mode shapes", "Displacement along the radiating surface"},
               "time": {"Spectrum at a point", "Velocity at a point", "Acceleration field with arrows"},
               "sweep": {"Mode shapes"}}
     for name, res in kinds.items():
         p = lp.plot.presets(res)
         assert expect[name] <= set(p), (name, sorted(p))
+        assert name == "scene" or not any("on a plane" in t for t in p)   # (2D: the field view, not a sampled map)
         for title, spec in p.items():
             PlotSpec.from_dict(spec).resolve(res).plot()
             plt.close("all")
