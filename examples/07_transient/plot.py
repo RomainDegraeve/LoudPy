@@ -57,15 +57,11 @@ view = res.field("u", t=t_ramp if t_ramp is not None else res.times[-1])
 lp.plot.save(view.plot(deformed=True, factor=1.0).figure, here / f"Figures/field_t{view.coordinate:.3f}s.pdf")
 lp.plot.save(view.restrict("cone").plot(deformed=True, factor=1.0).figure, here / "Figures/field_membrane.pdf")
 lp.plot.animate(res, here / "Figures/animation.mp4", start=t_ramp, factor=1.0, duration=10.0)
-
-# ── kept plots: plain data (lp.plot.PlotSpec dicts) — what a simulation's JSON keeps with a study ──────────────────
-TIP = {"kind": "point", "point": [0.0, 0.013]}
-PLOTS = [
-    {"name": "tip_spectrum", "quantity": "displacement", "where": TIP, "component": "z", "transform": "spectrum",
-     "style": {"show": "db", "xscale": "log"}},                                   # the FFT of the transient
-    {"name": "tip_velocity", "quantity": "velocity", "where": TIP, "component": "z"},
-    {"name": "acceleration_field", "quantity": "field", "field": "a", "component": "vector",
-     "style": {"deform": True}, "at": {"t": float(res.times[-1])}},               # arrows on the deformed shape
-]
-lp.plot.save_plots(res, PLOTS, here / "Figures/kept", fmt="pdf")
 print(f"✓ figures → {here / 'Figures'}")
+
+
+# ── the example's plots and exports (PLOTS of run.py: plain lp.plot.PlotSpec dicts) ───────────────────────────────
+from run import PLOTS  # noqa: E402  (run.py builds the model; it solves only under __main__)
+lp.plot.save_plots(stored(HERE, 'time'), PLOTS, HERE / "Results" / "Figures" / "kept", fmt="pdf",
+                   exports=HERE / "Results" / "Files" / "exports")
+print(f"✓ kept plots → {HERE / 'Results' / 'Figures' / 'kept'}, exports → {HERE / 'Results' / 'Files' / 'exports'}")

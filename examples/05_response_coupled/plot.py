@@ -72,20 +72,11 @@ for f in (20, 1000, 5000, 15000):
 lp.plot.save(u.restrict("surround").plot(deformed=True).figure, here / f"Figures/surround_{u.coordinate:.0f}Hz.pdf")
 lp.plot.save(lp.plot.boundary(u, res.boundary("wet_front")).figure,
              here / f"Figures/interface_{u.coordinate:.0f}Hz.pdf")
-
-# ── kept plots: plain data (lp.plot.PlotSpec dicts) — what a simulation's JSON keeps with a study ──────────────────
-PLANE = {"kind": "plane", "origin": [0.0, -0.13], "u": [0.29, 0.0], "v": [0.0, 0.46], "n": [60, 80]}
-TIP = {"kind": "point", "point": [0.0, 0.013]}
-PLOTS = [
-    {"name": "pressure_map_instant", "quantity": "pressure", "where": PLANE, "view": "map",
-     "style": {"show": "instant"}, "at": {"f": 1000.0, "phase": 45.0}},          # the rolling phase, at 45°
-    {"name": "spl_map", "quantity": "spl", "where": PLANE, "view": "map", "at": {"f": 5000.0}},
-    {"name": "pressure_and_structure", "quantity": "field", "field": "p+u", "style": {"show": "instant", "deform": True},
-     "at": {"f": 1000.0}},                                                        # mechanics and acoustics together
-    {"name": "cone_tip_u_r_and_u_z", "quantity": "displacement", "where": TIP, "component": "vector",
-     "style": {"show": "abs", "xscale": "log", "yscale": "log"}},
-    {"name": "impulse_response_on_axis", "quantity": "pressure", "where": {"kind": "point", "point": [0.0, 0.3]},
-     "transform": "impulse"},
-]
-lp.plot.save_plots(res, PLOTS, here / "Figures/kept", fmt="pdf")
 print(f"✓ figures → {here / 'Figures'}")
+
+
+# ── the example's plots and exports (PLOTS of run.py: plain lp.plot.PlotSpec dicts) ───────────────────────────────
+from run import PLOTS  # noqa: E402  (run.py builds the model; it solves only under __main__)
+lp.plot.save_plots(stored(HERE, 'sweep'), PLOTS, HERE / "Results" / "Figures" / "kept", fmt="pdf",
+                   exports=HERE / "Results" / "Files" / "exports")
+print(f"✓ kept plots → {HERE / 'Results' / 'Figures' / 'kept'}, exports → {HERE / 'Results' / 'Files' / 'exports'}")

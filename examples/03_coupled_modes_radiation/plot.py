@@ -99,3 +99,10 @@ def pages(name, indices):
 if len(structural):
     pages("modes_structural.pdf", structural)
 pages("modes_first.pdf", np.argsort(freq)[:N_FIRST])
+
+
+# ── the example's plots and exports (PLOTS of run.py: plain lp.plot.PlotSpec dicts) ───────────────────────────────
+from run import PLOTS  # noqa: E402  (run.py builds the model; it solves only under __main__)
+lp.plot.save_plots(stored(HERE, 'modes'), PLOTS, HERE / "Results" / "Figures" / "kept", fmt="pdf",
+                   exports=HERE / "Results" / "Files" / "exports")
+print(f"✓ kept plots → {HERE / 'Results' / 'Figures' / 'kept'}, exports → {HERE / 'Results' / 'Files' / 'exports'}")

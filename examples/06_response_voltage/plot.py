@@ -98,3 +98,10 @@ lp.plot.save(u.restrict("surround").plot(deformed=True).figure, here / f"Figures
 lp.plot.save(lp.plot.boundary(u, res.boundary("wet_front")).figure,
              here / f"Figures/interface_{u.coordinate:.0f}Hz.pdf")
 print(f"✓ figures → {here / 'Figures'}")
+
+
+# ── the example's plots and exports (PLOTS of run.py: plain lp.plot.PlotSpec dicts) ───────────────────────────────
+from run import PLOTS  # noqa: E402  (run.py builds the model; it solves only under __main__)
+lp.plot.save_plots(stored(HERE, 'sweep'), PLOTS, HERE / "Results" / "Figures" / "kept", fmt="pdf",
+                   exports=HERE / "Results" / "Files" / "exports")
+print(f"✓ kept plots → {HERE / 'Results' / 'Figures' / 'kept'}, exports → {HERE / 'Results' / 'Files' / 'exports'}")

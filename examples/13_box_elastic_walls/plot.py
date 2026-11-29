@@ -37,3 +37,10 @@ ax[1].set_ylabel(r"$|Q_\mathrm{walls}| / |Q_\mathrm{driver}|$ [dB]")
 ax[0].set_xlabel("")
 lp.plot.save(fig, HERE / "Results/Figures/walls_response.pdf")
 print("✓ figure →", HERE / "Results/Figures/walls_response.pdf")
+
+
+# ── the example's plots and exports (PLOTS of run.py: plain lp.plot.PlotSpec dicts) ───────────────────────────────
+from run import PLOTS  # noqa: E402  (run.py builds the model; it solves only under __main__)
+lp.plot.save_plots(stored(HERE, 'coupled_walls'), PLOTS, HERE / "Results" / "Figures" / "kept", fmt="pdf",
+                   exports=HERE / "Results" / "Files" / "exports")
+print(f"✓ kept plots → {HERE / 'Results' / 'Figures' / 'kept'}, exports → {HERE / 'Results' / 'Files' / 'exports'}")

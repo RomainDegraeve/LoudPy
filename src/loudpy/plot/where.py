@@ -213,7 +213,7 @@ def default(res, kind: str, field: str | None = None) -> dict:
                 origin[up] = float(h["center"][up])
                 span[up] = 1.1 * (hi[up] - origin[up]) if hi[up] > origin[up] else span[up]
             return {"kind": "plane", "origin": [round(float(x), 6) for x in origin], "u": [0.0, round(float(span[1]), 6), 0.0],
-                    "v": [0.0, 0.0, round(float(span[2]), 6)], "n": [60, 60]}
+                    "v": [0.0, 0.0, round(float(span[2]), 6)], "n": [30, 30]}     # (3D: 900 points, minutes saved)
     raise ResultsError(f"no default place of kind {kind!r} (kinds: {KINDS})")
 
 

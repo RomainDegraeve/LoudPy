@@ -66,3 +66,10 @@ ax.figure.colorbar(im, ax=ax, label="fs [Hz]")
 ax.set(xlabel="spider E [MPa]", ylabel="surround E [MPa]", xscale="log", yscale="log")
 lp.plot.save(fig, here / "Figures/speaker_fs.pdf")
 print(f"✓ figures → {here / 'Figures'}, exports → {here / 'Files'}")
+
+
+# ── the example's plots and exports (PLOTS of run.py: plain lp.plot.PlotSpec dicts) ───────────────────────────────
+from run import PLOTS  # noqa: E402  (run.py builds the model; it solves only under __main__)
+lp.plot.save_plots(stored(HERE, 'speaker_sweep'), PLOTS, HERE / "Results" / "Figures" / "kept", fmt="pdf",
+                   exports=HERE / "Results" / "Files" / "exports")
+print(f"✓ kept plots → {HERE / 'Results' / 'Figures' / 'kept'}, exports → {HERE / 'Results' / 'Files' / 'exports'}")

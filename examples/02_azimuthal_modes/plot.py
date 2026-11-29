@@ -36,3 +36,10 @@ for m in modes.orders:
             fig.suptitle(f"Azimuthal order $m$ = {m}: modes {start + 1}–{min(start + 16, len(om))} of {len(om)}")
             pdf.savefig(fig)
 print(f"✓ figures → {here / 'Figures'}")
+
+
+# ── the example's plots and exports (PLOTS of run.py: plain lp.plot.PlotSpec dicts) ───────────────────────────────
+from run import PLOTS  # noqa: E402  (run.py builds the model; it solves only under __main__)
+lp.plot.save_plots(stored(HERE, 'eigen_fourier'), PLOTS, HERE / "Results" / "Figures" / "kept", fmt="pdf",
+                   exports=HERE / "Results" / "Files" / "exports")
+print(f"✓ kept plots → {HERE / 'Results' / 'Figures' / 'kept'}, exports → {HERE / 'Results' / 'Files' / 'exports'}")

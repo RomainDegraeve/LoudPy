@@ -102,6 +102,13 @@ def save(results, folder, name: str, simulation: str | None = None) -> Path:
     return path
 
 
+def _study_of_name(stem: str, study: str) -> str | None:
+    """The study a file's name says it holds: "<study>" or "<study>_<YYYYmmdd>_<HHMMSS>" (another name: None —
+    "coupled_modes" is not a result of "coupled")."""
+    import re
+    return study if re.fullmatch(rf"{re.escape(study)}(_\d{{8}}_\d{{6}})?", stem) else None
+
+
 def results_of(folder, study: str | None = None, simulation: str | None = None) -> list[Path]:
     """The result files of a simulation folder (results/<simulation>/, every simulation when it has several), those
     of one study when given (by their stamp, else their name), oldest first."""
@@ -118,7 +125,7 @@ def results_of(folder, study: str | None = None, simulation: str | None = None) 
                     made = info(p).get("provenance") or {}
                 except Exception:                                    # noqa: BLE001  (a file being written)
                     continue
-                if made.get("study", p.stem.rsplit("_", 2)[0]) != study:
+                if made.get("study", _study_of_name(p.stem, study)) != study:
                     continue
             out.append(p)
     return sorted(out, key=lambda p: (p.stat().st_mtime, p.name))

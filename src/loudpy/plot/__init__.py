@@ -62,7 +62,8 @@ from loudpy.plot.scene3d import Camera, default_cameras
 from loudpy.plot.selection import selection
 from loudpy.plot.html import html
 from loudpy.plot.view3d import View3D
-from loudpy.plot.spec import PlotSpec, save_plots
+from loudpy.plot.spec import PlotSpec, export_spec, save_plots
+from loudpy.plot.presets import presets
 from loudpy.plot import options
 from loudpy.plot import catalog, display, where
 from loudpy.plot.draw import balloon, bode, nyquist, table
@@ -94,5 +95,5 @@ def directivity(res, f, radius: float | None = None, angles=None, center=None, a
 
 __all__ = ["selection", "html", "style", "figure", "save", "pdf_pages", "label_panels", "data", "line", "map",
            "polar", "field", "boundary", "modes", "coupled_modes", "mode_chart", "directivity", "View3D",
-           "Camera", "default_cameras", "animate", "PlotSpec", "save_plots", "options", "bode", "nyquist", "balloon", "table", "catalog", "display",
+           "Camera", "default_cameras", "animate", "PlotSpec", "save_plots", "export_spec", "presets", "options", "bode", "nyquist", "balloon", "table", "catalog", "display",
            "where"]

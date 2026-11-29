@@ -76,3 +76,10 @@ with lp.plot.pdf_pages(here / "Figures/labyrinth_response.pdf") as pdf:
     pdf.savefig(fig)
 print(f"✓ {here / 'Figures/labyrinth_response.pdf'}   (excursion minimum {f_min:.0f} Hz, "
       f"quarter-wave estimate {f_qw:.0f} Hz)")
+
+
+# ── the example's plots and exports (PLOTS of run.py: plain lp.plot.PlotSpec dicts) ───────────────────────────────
+from run import PLOTS  # noqa: E402  (run.py builds the model; it solves only under __main__)
+lp.plot.save_plots(stored(HERE, 'labyrinth'), PLOTS, HERE / "Results" / "Figures" / "kept", fmt="pdf",
+                   exports=HERE / "Results" / "Files" / "exports")
+print(f"✓ kept plots → {HERE / 'Results' / 'Figures' / 'kept'}, exports → {HERE / 'Results' / 'Files' / 'exports'}")

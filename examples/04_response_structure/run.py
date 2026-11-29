@@ -48,6 +48,53 @@ model.add(
     lp.FluidStructure("wet_front"),     # kept in the results for the plots
     lp.FluidStructure("wet_rear"),
 )
+# ── what this example plots and exports: plain lp.plot.PlotSpec dicts (an "export" key: a file instead of a figure),
+#    drawn after the solve and by plot.py (lp.plot.save_plots), kept as plot / export nodes by the interface ─────────
+PLOTS = [{'name': 'displacement_at_a_point',
+  'quantity': 'displacement',
+  'where': {'kind': 'point', 'point': [-0.0, 0.013]},
+  'component': 'z',
+  'style': {'xscale': 'log', 'yscale': 'log'},
+  'result': 'sweep',
+  'study': 'sweep'},
+ {'name': 'velocity_at_a_point',
+  'quantity': 'velocity',
+  'where': {'kind': 'point', 'point': [-0.0, 0.013]},
+  'component': 'z',
+  'style': {'xscale': 'log', 'yscale': 'log'},
+  'result': 'sweep',
+  'study': 'sweep'},
+ {'name': 'structure_deformed',
+  'quantity': 'field',
+  'field': 'u',
+  'style': {'deform': True},
+  'at': {'f': 999.9781200158551},
+  'result': 'sweep',
+  'study': 'sweep'},
+ {'name': 'displacement_along_the_radiating_surface',
+  'quantity': 'displacement',
+  'where': {'kind': 'on', 'name': 'wet_rear'},
+  'component': 'z',
+  'axes': ['s'],
+  'style': {'show': 'abs'},
+  'result': 'sweep',
+  'study': 'sweep'},
+ {'name': 'displacement_at_a_point_table',
+  'quantity': 'displacement',
+  'where': {'kind': 'point', 'point': [-0.0, 0.013]},
+  'component': 'z',
+  'result': 'sweep',
+  'study': 'sweep',
+  'view': 'table',
+  'export': {'format': 'CSV', 'file': 'displacement_at_a_point'}},
+ {'name': 'structure_deformed_vtu',
+  'quantity': 'field',
+  'field': 'u',
+  'at': {'f': 999.9781200158551},
+  'result': 'sweep',
+  'view': 'field',
+  'export': {'format': 'VTU (ParaView)', 'file': 'structure_deformed', 'entries': 'this one'}}]
+
 if __name__ == "__main__":
     model.mesh(mesh_path)
 
@@ -57,3 +104,7 @@ if __name__ == "__main__":
     print(res)
     path = study.save(HERE, name='sweep')
     print(f"Saved → {path}")
+    from loudpy.results.files import results_of            # its plots and exports, from the stored result
+    found = results_of(HERE, 'sweep')
+    stored = lp.load(found[-1] if found else HERE / "Results" / "Files" / 'sweep.h5')
+    lp.plot.save_plots(stored, PLOTS, HERE / "Results" / "Figures" / "kept", exports=HERE / "Results" / "Files" / "exports")

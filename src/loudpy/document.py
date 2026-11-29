@@ -175,7 +175,7 @@ class Document:
                  for s in self.studies for i, p in enumerate(s.get("plots") or [])]
         for where, what, spec in kept:
             try:
-                PlotSpec.from_dict({k: v for k, v in spec.items() if k not in ("result", "export", "study")})
+                PlotSpec.from_dict({k: v for k, v in spec.items() if k not in ("result", "export", "study", "overlay")})
             except Exception as e:                                   # noqa: BLE001  (said with its path)
                 out.append((where, f"{what}: {e}"))
         names = [s.get("name") for s in self.studies]
@@ -457,7 +457,8 @@ def _study_code(s: dict, target: str, path) -> list[str]:
     else:
         study, solve = make(_node(s), target)
     name = s["name"]
-    plots = [f"lp.plot.save_plots(res, {_plots_code(s['plots'])}, HERE / 'plots' / {name!r})"] if s.get("plots") else []
+    plots = [f"lp.plot.save_plots(res, {_plots_code(s['plots'])}, HERE / 'plots' / {name!r}, "
+             f"exports=HERE / 'exports')"] if s.get("plots") else []
     if s["type"] == "FrequencyResponse" and target == "scene" and not any(a.startswith("store=") for a in solve):
         return [f"study = {study}",
                 f"res = study.solve({', '.join(solve + [f'store=lp.result_path(HERE, {name!r}, study)'])})"] + plots
@@ -466,7 +467,7 @@ def _study_code(s: dict, target: str, path) -> list[str]:
 
 def _plots_code(plots) -> str:
     """A study's kept plots as a Python literal (plain data: PlotSpec dicts)."""
-    return repr([{k: v for k, v in p.items() if k not in ("result", "export", "study")} for p in plots])
+    return repr([{k: v for k, v in p.items() if k not in ("result", "study", "overlay")} for p in plots])
 
 
 def _relative(p: str, base: Path) -> str:

@@ -135,3 +135,10 @@ with lp.plot.pdf_pages(here / "Figures/deformation_3d.pdf") as pdf:
             row[1].set_title("front view", fontsize=8)
         pdf.savefig(fig)
 print(f"✓ figures → {here / 'Figures'}")
+
+
+# ── the example's plots and exports (PLOTS of run.py: plain lp.plot.PlotSpec dicts) ───────────────────────────────
+from run import PLOTS  # noqa: E402  (run.py builds the model; it solves only under __main__)
+lp.plot.save_plots(stored(HERE, 'coupled'), PLOTS, HERE / "Results" / "Figures" / "kept", fmt="pdf",
+                   exports=HERE / "Results" / "Files" / "exports")
+print(f"✓ kept plots → {HERE / 'Results' / 'Figures' / 'kept'}, exports → {HERE / 'Results' / 'Files' / 'exports'}")

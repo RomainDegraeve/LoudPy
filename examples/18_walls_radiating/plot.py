@@ -60,3 +60,10 @@ f = float(elastic.frequencies[int(np.argmax(ratio.values))])
 view = elastic.view(f)
 view.save(files / f"scene_{f:.0f}Hz.html", title=f"elastic walls radiating, {f:.0f} Hz")
 print("✓ 3D view →", files / f"scene_{f:.0f}Hz.html")
+
+
+# ── the example's plots and exports (PLOTS of run.py: plain lp.plot.PlotSpec dicts) ───────────────────────────────
+from run import PLOTS  # noqa: E402  (run.py builds the model; it solves only under __main__)
+lp.plot.save_plots(stored(HERE, 'elastic'), PLOTS, HERE / "Results" / "Figures" / "kept", fmt="pdf",
+                   exports=HERE / "Results" / "Files" / "exports")
+print(f"✓ kept plots → {HERE / 'Results' / 'Figures' / 'kept'}, exports → {HERE / 'Results' / 'Files' / 'exports'}")

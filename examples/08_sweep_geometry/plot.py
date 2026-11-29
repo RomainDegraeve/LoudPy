@@ -37,3 +37,10 @@ ax.set(xlabel="radius $a$ [mm]", ylabel="first frequency $f_1$ [Hz]", yscale="lo
 ax.legend(title="FE (dots), Kirchhoff (lines)")
 lp.plot.save(fig, here / "Figures/plate_f1.pdf")
 print(f"✓ figure → {here / 'Figures'}, export → {here / 'Files'}")
+
+
+# ── the example's plots and exports (PLOTS of run.py: plain lp.plot.PlotSpec dicts) ───────────────────────────────
+from run import PLOTS  # noqa: E402  (run.py builds the model; it solves only under __main__)
+lp.plot.save_plots(stored(HERE, 'plate_sweep'), PLOTS, HERE / "Results" / "Figures" / "kept", fmt="pdf",
+                   exports=HERE / "Results" / "Files" / "exports")
+print(f"✓ kept plots → {HERE / 'Results' / 'Figures' / 'kept'}, exports → {HERE / 'Results' / 'Files' / 'exports'}")

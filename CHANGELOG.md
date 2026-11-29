@@ -18,6 +18,18 @@ versions follow [Semantic Versioning](https://semver.org/) (0.x: the API may sti
   are a `component`, not a show (former specs still read); `Resolved.data` is the data as evaluated (complex
   values kept), `Resolved.shown()` as shown; a deformed field moves by `Resolved.deformed_points()` (one scale over
   the phases; v and a drawn on the shape u gives); arrows for a vector field.
+- Every example defines its plots and exports: a `PLOTS` list in its `run.py` (plain PlotSpec dicts, chosen among
+  the presets of its result: SPL, directivity, maps on a plane, fields, pressure and structure, impedance, impulse
+  responses, spectra, mode shapes … and CSV / netCDF / VTU exports), drawn and written after the solve and by its
+  `plot.py` (`Results/Figures/kept`, `Results/Files/exports`); example 18's document keeps them in its study. All
+  148 draw and write on the stored results.
+- Fixed: `results_of(folder, study)` took a file named `<study>_<other>` (e.g. `coupled_modes.h5` for study
+  `coupled`) as a result of that study when its provenance named none — example 10's `plot.py` read its modes
+  instead of its response; only `<study>` and `<study>_<date>_<time>` match now.
+- A plane through a 3D scene: 30 × 30 points by default (a cut through a large scene in seconds, not minutes).
+- `lp.plot.presets(res)`: the ready-made plots of results (PlotSpec dicts, those that apply); `lp.plot.export_spec`
+  writes an export spec (a quantity whole, a field at one or every entry); `save_plots` writes a study's exports too
+  (`exports=` folder). The generated script draws a study's plots and writes its exports after it.
 - Field `"p+u"`: the pressure in the air with the structure on top (coloured by |u|, deformed with `deform`, framed
   on the structure); a 3D field takes a plane place: its view cut by that plane.
 - Plots kept with a study: a study of a document may hold `"plots"` (PlotSpec dicts, checked by the document); the

@@ -169,13 +169,26 @@ only these choices offers nothing that fails.
 Field ``"p+u"`` (2D results with both fields) draws the pressure in the air with the structure on top, coloured by
 ``|u|`` and deformed with ``deform``; it is framed on the structure. A plane place on a 3D field cuts its view.
 
+Ready-made plots and exports
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+:func:`lp.plot.presets(res) <loudpy.plot.presets.presets>` gives the ready-made plots of results — SPL on the axis,
+directivity (polar, map), SPL and instant pressure maps on a plane, the pressure field (rolling phase), pressure and
+structure, the structure deformed (with arrows), displacement / velocity / acceleration at a point and along the
+radiating surface, the impedance (Bode, Nyquist, impulse response), impulse responses, a transient's spectrum, mode
+shapes … — those that apply, as PlotSpec dicts (a starting point: every setting can be changed). An export is a
+spec with ``"export": {"format", "file", "entries"}``: :func:`lp.plot.export_spec(res, spec, folder)
+<loudpy.plot.spec.export_spec>` writes a quantity whole (every entry, every point of its place: CSV, text, MAT,
+NumPy, netCDF) or a field at one entry (VTU, CSV, MAT, NumPy, HTML) or at every entry (a PVD series, MAT, NumPy).
+
 Plots kept with a study
 ~~~~~~~~~~~~~~~~~~~~~~~
 
 A study of a simulation's document may keep its plots — plain PlotSpec dicts, the same as above — in its ``"plots"``
 (``.loudpy.json``); the document checks them, and its generated script draws and saves them after the study runs
-(``plots/<study>/<name>.png``) with :func:`lp.plot.save_plots(res, plots, folder) <loudpy.plot.spec.save_plots>`
-(a plot that cannot be drawn on these results is said and skipped):
+(``plots/<study>/<name>.png``; its exports in ``exports/``) with :func:`lp.plot.save_plots(res, plots, folder,
+exports=…) <loudpy.plot.spec.save_plots>` (a plot that cannot be drawn on these results is said and skipped). The
+interface does the same after each Compute of the study:
 
 .. code-block:: json
 

@@ -89,14 +89,22 @@ def test_every_offered_spec_works(kinds, name, tmp_path):
         try:
             out = _check(res, spec, seen, tmp_path)
             _silent(res, spec)
-            views.setdefault(out.view, spec)
+            sh = spec.get("style", {}).get("show")
+            views.setdefault((out.view, spec.get("component"), spec.get("transform", ""), spec.get("field"),
+                              (spec.get("where") or {}).get("kind"), sh if sh in ("phase", "instant", "spl") else "",
+                              bool(spec.get("style", {}).get("deform"))), spec)
         except Exception as e:                                       # noqa: BLE001  (collected, all said at once)
             failed.append(f"{type(e).__name__}: {str(e)[:200]} — {spec}")
     assert not failed, f"{len(failed)} of {len(specs)} offered specs fail on {name}:\n" + "\n".join(failed[:30])
     import matplotlib.pyplot as plt
-    for view, spec in views.items():                                 # one of each view drawn
-        PlotSpec.from_dict(spec).resolve(res).plot()
+    drawn = []
+    for key, spec in views.items():          # each view × component × transform × field × place × show kind drawn
+        try:
+            PlotSpec.from_dict(spec).resolve(res).plot()
+        except Exception as e:                                       # noqa: BLE001
+            drawn.append(f"{type(e).__name__}: {str(e)[:200]} — {spec}")
         plt.close("all")
+    assert not drawn, f"{len(drawn)} of {len(views)} kinds of plot fail to draw on {name}:\n" + "\n".join(drawn[:20])
 
 
 def test_what_is_offered_follows_the_data(kinds):
@@ -190,3 +198,40 @@ def test_plots_kept_with_a_study(tmp_path):
     compile(script, "spk.py", "exec")
     doc.studies[0]["plots"].append({"quantity": "spl", "nonsense": 1})
     assert any("study 'fr', plot 2" in m for m in doc.check())
+
+
+def test_presets_resolve_and_draw(kinds, tmp_path):
+    """The ready-made plots of each kind of result resolve and draw (lp.plot.presets offers only those)."""
+    import matplotlib.pyplot as plt
+    expect = {"voltage": {"SPL on the axis", "Directivity (polar)", "Pressure and structure", "Impedance (Bode)",
+                          "Impulse response on the axis", "SPL map on a plane"},
+              "modes": {"Mode shapes", "Displacement along the radiating surface"},
+              "time": {"Spectrum at a point", "Velocity at a point", "Acceleration field with arrows"},
+              "sweep": {"Mode shapes"}}
+    for name, res in kinds.items():
+        p = lp.plot.presets(res)
+        assert expect[name] <= set(p), (name, sorted(p))
+        for title, spec in p.items():
+            PlotSpec.from_dict(spec).resolve(res).plot()
+            plt.close("all")
+
+
+def test_exports_of_any_data_and_field(kinds, tmp_path):
+    """An export spec written whole (every entry and point) or as a field (one entry, every entry: v computed);
+    save_plots writes a study's exports in their own folder."""
+    v = kinds["voltage"]
+    w = lp.plot.where.default(v, "line", "p")
+    path = lp.plot.export_spec(v, {"quantity": "pressure", "where": w, "export": {"format": "CSV", "file": "line"}},
+                               tmp_path)
+    assert path.name == "line.csv" and len(np.loadtxt(path, delimiter=",", comments="#", dtype=str)) >= len(FREQS)
+    one = lp.plot.export_spec(v, {"quantity": "field", "field": "u", "export": {"format": "VTU (ParaView)",
+                                                                            "file": "u"}}, tmp_path)
+    series = lp.plot.export_spec(v, {"quantity": "field", "field": "v", "export": {
+        "format": "NumPy", "file": "v", "entries": "every entry"}}, tmp_path)
+    z = np.load(series)
+    np.testing.assert_allclose(z["values"][1], 2j * np.pi * FREQS[1] * v.field("u", index=1).values)
+    assert one.suffix == ".vtu"
+    out = lp.plot.save_plots(v, [{"quantity": "spl", "where": lp.plot.where.default(v, "point", "p"), "name": "s"},
+                                 {"quantity": "impedance", "name": "z", "export": {"format": "MAT", "file": "z"}}],
+                             tmp_path / "plots", exports=tmp_path / "exports")
+    assert sorted(p.relative_to(tmp_path).as_posix() for p in out) == ["exports/z.mat", "plots/s.png"]

@@ -59,6 +59,44 @@ model.add(
     lp.Coil("coil_drive", motor=lp.circuit.Semi(Re=8.0, Bl=7.0, Le=4e-3, n=0.8)),   # its motor: kept in the modes file
     lp.FluidStructure("wet_front"),
 )
+# ── what this example plots and exports: plain lp.plot.PlotSpec dicts (an "export" key: a file instead of a figure),
+#    drawn after the solve and by plot.py (lp.plot.save_plots), kept as plot / export nodes by the interface ─────────
+PLOTS = [{'name': 'mode_shapes',
+  'quantity': 'field',
+  'field': 'u',
+  'style': {'deform': True},
+  'result': 'eigen_fourier',
+  'study': 'eigen_fourier'},
+ {'name': 'mode_shapes_with_arrows',
+  'quantity': 'field',
+  'field': 'u',
+  'component': 'vector',
+  'style': {'deform': True},
+  'result': 'eigen_fourier',
+  'study': 'eigen_fourier'},
+ {'name': 'displacement_along_the_radiating_surface',
+  'quantity': 'displacement',
+  'where': {'kind': 'on', 'name': 'wet_front'},
+  'component': 'z',
+  'axes': ['s'],
+  'style': {'show': 'real'},
+  'result': 'eigen_fourier',
+  'study': 'eigen_fourier'},
+ {'name': 'displacement_along_the_radiating_surface_table',
+  'quantity': 'displacement',
+  'where': {'kind': 'on', 'name': 'wet_front'},
+  'component': 'z',
+  'result': 'eigen_fourier',
+  'study': 'eigen_fourier',
+  'view': 'table',
+  'export': {'format': 'CSV', 'file': 'displacement_along_the_radiating_surface'}},
+ {'name': 'mode_shapes_vtu',
+  'quantity': 'field',
+  'field': 'u',
+  'result': 'eigen_fourier',
+  'view': 'field',
+  'export': {'format': 'VTU (ParaView)', 'file': 'mode_shapes', 'entries': 'this one'}}]
+
 if __name__ == "__main__":
     model.mesh(mesh_path)
 
@@ -68,3 +106,7 @@ if __name__ == "__main__":
     print(modes, {m: len(modes.order(m)) for m in modes.orders})
     path = study.save(HERE, name='eigen_fourier')
     print(f"Saved → {path}")
+    from loudpy.results.files import results_of            # its plots and exports, from the stored result
+    found = results_of(HERE, 'eigen_fourier')
+    stored = lp.load(found[-1] if found else HERE / "Results" / "Files" / 'eigen_fourier.h5')
+    lp.plot.save_plots(stored, PLOTS, HERE / "Results" / "Figures" / "kept", exports=HERE / "Results" / "Files" / "exports")

@@ -46,6 +46,53 @@ model.add(
     lp.Clamped("rims", on=lp.Group("surround_rim", "spider_rim")), lp.Clamped("axis", dofs="r"),
     lp.Coil("coil_drive"),
 )
+# ── what this example plots and exports: plain lp.plot.PlotSpec dicts (an "export" key: a file instead of a figure),
+#    drawn after the solve and by plot.py (lp.plot.save_plots), kept as plot / export nodes by the interface ─────────
+PLOTS = [{'name': 'displacement_at_a_point',
+  'quantity': 'displacement',
+  'where': {'kind': 'point', 'point': [-0.0, 0.013]},
+  'component': 'z',
+  'style': {'xscale': 'log', 'yscale': 'log'},
+  'result': 'speaker_sweep',
+  'study': 'speaker_sweep'},
+ {'name': 'velocity_at_a_point',
+  'quantity': 'velocity',
+  'where': {'kind': 'point', 'point': [-0.0, 0.013]},
+  'component': 'z',
+  'style': {'xscale': 'log', 'yscale': 'log'},
+  'result': 'speaker_sweep',
+  'study': 'speaker_sweep'},
+ {'name': 'structure_deformed',
+  'quantity': 'field',
+  'field': 'u',
+  'style': {'deform': True},
+  'at': {'f': 1000.0613684982181},
+  'result': 'speaker_sweep',
+  'study': 'speaker_sweep'},
+ {'name': 'displacement_along_the_radiating_surface',
+  'quantity': 'displacement',
+  'where': {'kind': 'on', 'name': 'rims'},
+  'component': 'z',
+  'axes': ['s'],
+  'style': {'show': 'abs'},
+  'result': 'speaker_sweep',
+  'study': 'speaker_sweep'},
+ {'name': 'displacement_at_a_point_table',
+  'quantity': 'displacement',
+  'where': {'kind': 'point', 'point': [-0.0, 0.013]},
+  'component': 'z',
+  'result': 'speaker_sweep',
+  'study': 'speaker_sweep',
+  'view': 'table',
+  'export': {'format': 'CSV', 'file': 'displacement_at_a_point'}},
+ {'name': 'structure_deformed_vtu',
+  'quantity': 'field',
+  'field': 'u',
+  'at': {'f': 1000.0613684982181},
+  'result': 'speaker_sweep',
+  'view': 'field',
+  'export': {'format': 'VTU (ParaView)', 'file': 'structure_deformed', 'entries': 'this one'}}]
+
 if __name__ == "__main__":
     model.mesh(f"{files}/speaker.msh")
 
@@ -55,3 +102,7 @@ if __name__ == "__main__":
     print(sweep)
     sweep.save(HERE, name='speaker_sweep')
     print(f"Saved → {files}/speaker_sweep.h5")
+    from loudpy.results.files import results_of            # its plots and exports, from the stored result
+    found = results_of(HERE, 'speaker_sweep')
+    stored = lp.load(found[-1] if found else HERE / "Results" / "Files" / 'speaker_sweep.h5')
+    lp.plot.save_plots(stored, PLOTS, HERE / "Results" / "Figures" / "kept", exports=HERE / "Results" / "Files" / "exports")

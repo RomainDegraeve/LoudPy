@@ -42,6 +42,44 @@ model.add(
     lp.Coil("coil_drive"),
     lp.FluidStructure("wet_front"),     # kept in the results for the plots
 )
+# ── what this example plots and exports: plain lp.plot.PlotSpec dicts (an "export" key: a file instead of a figure),
+#    drawn after the solve and by plot.py (lp.plot.save_plots), kept as plot / export nodes by the interface ─────────
+PLOTS = [{'name': 'mode_shapes',
+  'quantity': 'field',
+  'field': 'u',
+  'style': {'deform': True},
+  'result': 'modes',
+  'study': 'modes'},
+ {'name': 'mode_shapes_with_arrows',
+  'quantity': 'field',
+  'field': 'u',
+  'component': 'vector',
+  'style': {'deform': True},
+  'result': 'modes',
+  'study': 'modes'},
+ {'name': 'displacement_along_the_radiating_surface',
+  'quantity': 'displacement',
+  'where': {'kind': 'on', 'name': 'wet_front'},
+  'component': 'z',
+  'axes': ['s'],
+  'style': {'show': 'real'},
+  'result': 'modes',
+  'study': 'modes'},
+ {'name': 'displacement_along_the_radiating_surface_table',
+  'quantity': 'displacement',
+  'where': {'kind': 'on', 'name': 'wet_front'},
+  'component': 'z',
+  'result': 'modes',
+  'study': 'modes',
+  'view': 'table',
+  'export': {'format': 'CSV', 'file': 'displacement_along_the_radiating_surface'}},
+ {'name': 'mode_shapes_vtu',
+  'quantity': 'field',
+  'field': 'u',
+  'result': 'modes',
+  'view': 'field',
+  'export': {'format': 'VTU (ParaView)', 'file': 'mode_shapes', 'entries': 'this one'}}]
+
 if __name__ == "__main__":
     model.mesh(mesh_path)                           # reused when the geometry and settings are unchanged
 
@@ -51,3 +89,7 @@ if __name__ == "__main__":
     print(modes)
     path = study.save(HERE, name='modes')
     print(f"Saved → {path}")
+    from loudpy.results.files import results_of            # its plots and exports, from the stored result
+    found = results_of(HERE, 'modes')
+    stored = lp.load(found[-1] if found else HERE / "Results" / "Files" / 'modes.h5')
+    lp.plot.save_plots(stored, PLOTS, HERE / "Results" / "Figures" / "kept", exports=HERE / "Results" / "Files" / "exports")

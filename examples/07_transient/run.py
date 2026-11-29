@@ -76,6 +76,56 @@ model.add(
     lp.Coil("coil_drive"),
     lp.FluidStructure("wet_front"),
 )
+# ── what this example plots and exports: plain lp.plot.PlotSpec dicts (an "export" key: a file instead of a figure),
+#    drawn after the solve and by plot.py (lp.plot.save_plots), kept as plot / export nodes by the interface ─────────
+PLOTS = [{'name': 'displacement_at_a_point',
+  'quantity': 'displacement',
+  'where': {'kind': 'point', 'point': [-0.0, 0.013]},
+  'component': 'z',
+  'result': 'time',
+  'study': 'time'},
+ {'name': 'velocity_at_a_point',
+  'quantity': 'velocity',
+  'where': {'kind': 'point', 'point': [-0.0, 0.013]},
+  'component': 'z',
+  'result': 'time',
+  'study': 'time'},
+ {'name': 'spectrum_at_a_point',
+  'quantity': 'displacement',
+  'where': {'kind': 'point', 'point': [-0.0, 0.013]},
+  'component': 'z',
+  'transform': 'spectrum',
+  'style': {'show': 'db', 'xscale': 'log'},
+  'result': 'time',
+  'study': 'time'},
+ {'name': 'acceleration_field_with_arrows',
+  'quantity': 'field',
+  'field': 'a',
+  'component': 'vector',
+  'style': {'deform': True},
+  'result': 'time',
+  'study': 'time'},
+ {'name': 'structure_deformed',
+  'quantity': 'field',
+  'field': 'u',
+  'style': {'deform': True},
+  'result': 'time',
+  'study': 'time'},
+ {'name': 'displacement_at_a_point_table',
+  'quantity': 'displacement',
+  'where': {'kind': 'point', 'point': [-0.0, 0.013]},
+  'component': 'z',
+  'result': 'time',
+  'study': 'time',
+  'view': 'table',
+  'export': {'format': 'CSV', 'file': 'displacement_at_a_point'}},
+ {'name': 'acceleration_field_with_arrows_vtu',
+  'quantity': 'field',
+  'field': 'a',
+  'result': 'time',
+  'view': 'field',
+  'export': {'format': 'VTU (ParaView)', 'file': 'acceleration_field_with_arrows', 'entries': 'this one'}}]
+
 if __name__ == "__main__":
     # ── Check: spectrum of the steady-state block ──────────────────────────────────
     steady = signal[n_ramp:]
@@ -107,3 +157,7 @@ if __name__ == "__main__":
     path = study.save(HERE, name='time', case="multitone", f_min=F_MIN, f_max=F_MAX, freqs_tones=freqs,
                t_total=T_RAMP + T_BLOCK, t_ramp=T_RAMP, seed=SEED, force_amplitude=FORCE_AMPLITUDE)
     print(f"Saved → {path}")
+    from loudpy.results.files import results_of            # its plots and exports, from the stored result
+    found = results_of(HERE, 'time')
+    stored = lp.load(found[-1] if found else HERE / "Results" / "Files" / 'time.h5')
+    lp.plot.save_plots(stored, PLOTS, HERE / "Results" / "Figures" / "kept", exports=HERE / "Results" / "Files" / "exports")
