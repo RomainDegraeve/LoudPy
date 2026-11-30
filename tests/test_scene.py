@@ -101,7 +101,7 @@ def test_cavity_elastic_walls(driver, mesh_dir, tmp_path):
     scene = lp.Scene(box_cabinet, [driver.place("main", at=(W / 2, H / 2))])
     scene.cavity(f_max=3000.0, eta=0.02, file="box_one_driver.msh", cache_modes=False)
     assert {s.key: s for s in lp.readiness(scene)}["walls"].state == "optional"         # rigid
-    scene.walls("MDF", thickness=0.018)
+    scene.walls("MDF", thickness=0.018, fixed="edges")
     assert "Walls: MDF" in scene.tree()
     walls = {s.key: s for s in lp.readiness(scene)}["walls"]
     assert walls.state == "done" and "MDF" in walls.message
@@ -227,6 +227,24 @@ def test_open_scene_matches_toolkit(driver, mesh_dir, tmp_path, kind, reference)
 
 # ── F3: the scene follows the model pattern ─────────────────────────────────
 @pytest.mark.slow
+def test_modal_bases_cover_the_band(driver):
+    """Every modal basis a scene's response rests on reaches above its frequencies: a cavity kept to 500 Hz cannot
+    answer at 800 Hz (refused, naming the setting to change); kept to 1 kHz it answers, with a note (< 1.5 ×); the
+    walls' modes default to the cavity's reach."""
+    from loudpy.study.scene_response import check_bases
+    scene = lp.Scene(lp.cabinets.Box(*api.BOX), [driver.place("main", at=(0.1, 0.1))]).cavity(f_max=500.0)
+    bases = {b["kind"]: b for b in scene.modal_bases()}
+    assert bases["cavity"]["cut_off"] == 500.0 and bases["driver"]["cut_off"] == pytest.approx(driver.modes.freq.max())
+    notes: list = []
+    with pytest.raises(lp.errors.ModelError, match="cavity \\(modes up to 500 Hz: cavity\\(f_max"):
+        check_bases(scene, [100.0, 800.0], notes.append)
+    scene.cavity(f_max=1000.0)
+    check_bases(scene, [100.0, 800.0], notes.append)
+    assert [n for n in notes if "cavity" in n] and "1.25 ×" in notes[0]
+    scene.walls()
+    assert {b["kind"]: b for b in scene.modal_bases()}["walls"]["cut_off"] == 1000.0
+
+
 def test_cavity_without_an_acoustic_mode_is_refused(driver, tmp_path):
     """A cavity whose f_max is below its first acoustic mode keeps only the constant mode: loudpy says to raise the
     cavity's f_max (it raised an IndexError in the static correction)."""

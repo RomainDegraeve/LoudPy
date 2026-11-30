@@ -236,6 +236,15 @@ class WallShells:
         """Shell nodes on the free boundary of the walls and on their folds (panel edges)."""
         return fe.feature_nodes(self.nodes, self.cells, angle)
 
+    def free_boundary_nodes(self):
+        """Shell nodes where the walls end (the rims of the driver cut-outs, the port tubes, the ground): their
+        folds and T-junctions left joined."""
+        return fe.free_boundary_nodes(self.nodes, self.cells)
+
+    def corner_nodes(self, angle=30.0):
+        """Shell nodes at the cabinet's corners (three folds meeting)."""
+        return fe.corner_nodes(self.nodes, self.cells, angle)
+
     def coupling(self, n_air):
         """A (6 n_shell × n_air, csr): ∫ N_a n_i N_j dS (see the module docstring)."""
         return shell_air_coupling(self, n_air)
@@ -523,11 +532,18 @@ def one_side(normals, areas, labels, cos: float = 0.7):
     return keep
 
 
-def cavity_walls(nodes, tets, faces, material, thickness, damping=None, fixed="edges", f_max=1000.0,
+FIXED = {"joined": "the panels joined at their folds (one folded shell), held at the cabinet's corners and where "
+                   "the walls end — the rims of the driver cut-outs, the port tubes, the ground",
+         "edges": "every panel clamped along its edges (independent plates: the stiffest — an upper bound on the "
+                  "wall frequencies)"}
+
+
+def cavity_walls(nodes, tets, faces, material, thickness, damping=None, fixed="joined", f_max=1000.0,
                  angle=30.0, panels=None) -> WallModes:
     """Shells on the wall faces of a cavity (`faces`: TRI6, cavity rows), their in-vacuo modes up to f_max and
-    the coupling columns. fixed: "edges" (folds sharper than `angle` and the free boundary of the walls, e.g.
-    the rims of the driver cut-outs) or a function of the node coordinates (n, 3) → mask of clamped nodes.
+    the coupling columns. fixed: "joined" (the panels joined at their folds, held at the cabinet's corners — three
+    folds meeting — and where the walls end: the rims of the driver cut-outs, the port tubes, the ground), "edges" (also every fold sharper than `angle` clamped: each
+    panel an independent clamped plate) or a function of the node coordinates (n, 3) → mask of clamped nodes.
     panels: (label per face, {label: (material, thickness, damping)}) — each panel of its own material, thickness
     [m] and damping; faces labelled None are not walls (rigid: a plug, the ground, a port tube)."""
     table, extra = None, None
@@ -545,16 +561,19 @@ def cavity_walls(nodes, tets, faces, material, thickness, damping=None, fixed="e
         faces, labels = faces[side], labels[side]
     walls = wall_shells(nodes, tets, faces)
     if isinstance(fixed, str):
-        if fixed != "edges":
-            raise ModelError(f"walls fixed= 'edges' or a function of the node coordinates, not {fixed!r}")
-        rows = walls.feature_nodes(angle)
+        if fixed not in FIXED:
+            raise ModelError(f"walls fixed= one of {list(FIXED)} or a function of the node coordinates, not {fixed!r}")
+        rows = walls.feature_nodes(angle) if fixed == "edges" else \
+            np.union1d(walls.free_boundary_nodes(), walls.corner_nodes(angle))
     elif callable(fixed):
         rows = np.where(np.asarray(fixed(walls.nodes), bool))[0]
     else:
-        raise ModelError("walls fixed= 'edges' or a function of the node coordinates")
+        raise ModelError(f"walls fixed= one of {list(FIXED)} or a function of the node coordinates")
     if len(rows) == 0:
-        raise ModelError("the walls are not held anywhere (fixed selects no node): their rigid motions "
-                         "would be free")
+        raise ModelError("the walls are not held anywhere (fixed selects no node): their rigid motions would be free"
+                         + (" — joined walls are held where they end (a driver cut-out, a port tube, the ground), "
+                            "and these walls close on themselves: give fixed='edges' or a function"
+                            if fixed == "joined" else ""))
     if table is None:
         shell = ShellStructure(walls.nodes, walls.cells, material, thickness, damping, fixed=rows)
     else:

@@ -2,6 +2,7 @@
 import numpy as np
 import pytest
 
+import loudpy as lp
 from support import current_api as api
 
 # λ²_mn of the clamped circular plate (Leissa), first bending mode of each order m
@@ -66,6 +67,21 @@ def test_multishift_takes_its_number_of_shifts(mesh_dir):
     assert shown(physics="structure", method="arpack") == ["method", "n_modes", "f_target"]
     assert shown(physics="coupled", method="multishift") == ["n_per_shift"]
     assert shown(physics="acoustic", method="multishift") == ["n_modes", "f_target"]
+    orders = next(p for p in lp.schema.block("Modes").params if p.name == "orders")
+    assert orders.applies({"physics": "structure"}) and not orders.applies({"physics": "coupled"})
+
+
+def test_orders_and_open_air_are_said_not_ignored(mesh_dir):
+    """Azimuthal orders belong to the structure in vacuo: the coupled modes (axisymmetric) refuse orders other than
+    [0] instead of returning the m = 0 modes unlabelled; the acoustic modes are a closed cavity's: a model with a PML
+    or a radiation boundary is refused instead of computed with them left out."""
+    fsi = api._meshed(api.speaker_model(acoustic=True), mesh_dir, api._speaker_tag(1e-3, True, False))
+    with pytest.raises(lp.errors.ModelError, match="axisymmetric"):
+        lp.Modes(fsi, physics="coupled").solve(f_max=2000.0, orders=[1])
+    with pytest.raises(lp.errors.ModelError, match="axisymmetric"):
+        lp.Modes(fsi, physics="acoustic").solve(f_max=2000.0, orders=[0, 2])
+    with pytest.raises(lp.errors.ModelError, match="PML / radiation"):
+        lp.Modes(fsi, physics="acoustic").solve(f_max=2000.0)
 
 
 def test_modes_progress_counts_finished_shifts_over_all_orders(mesh_dir):

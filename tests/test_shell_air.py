@@ -87,6 +87,20 @@ def test_rigid_wall_limit(verify):
     assert 9 < dev[1] / dev[2] < 11, dev
 
 
+def test_joined_walls_are_held_at_the_corners():
+    """fixed="joined": the walls of a closed box are one folded shell held at its eight corners (its folds free to
+    turn), not six clamped plates: its first mode falls below the clamped one; a closed surface has no free boundary
+    to hold, so "joined" alone holds it at the corners."""
+    nodes, tets, faces = box_cavity(0.3, 0.25, 0.2, 0.06)
+    walls = wall_shells(nodes, tets, np.vstack(list(faces.values())))
+    assert len(walls.free_boundary_nodes()) == 0 and len(walls.corner_nodes()) == 8
+    f = {}
+    for name, rows in (("edges", walls.feature_nodes()), ("joined", walls.corner_nodes())):
+        shell = ShellStructure(walls.nodes, walls.cells, "MDF", 0.018, damping=lp.Undamped(), fixed=rows)
+        f[name] = float(shell.modes(f_max=4000.0)[0][0])
+    assert 0.4 < f["joined"] / f["edges"] < 0.9, f
+
+
 def test_wall_modes_converge_to_direct():
     """Elastic walls by modes (in-vacuo wall modes + rigid-wall cavity modes + static correction, as in the
     scenes) against the direct shell–air system: one MDF wall (6 mm) of a box under a uniform pressure load,

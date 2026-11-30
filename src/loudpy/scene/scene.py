@@ -93,6 +93,17 @@ class Cabinet:
     opening_margin: float = 0.005
 
 
+OPEN_WITH_CAVITY = ("the cabinet has {n} opening(s) (ports, slots): cavity modes are those of a closed inside air, "
+                    "its openings would be closed — use merged() (one air: the inside, the openings, the outside) or "
+                    "room() without cavity() (one air: the inside, the openings, the room)")
+
+
+def known_openings(cabinet) -> list:
+    """The openings a cabinet declares before it is built: an lp.cabinets.Box's ports, an lp.cabinets.Step's
+    openings ([] for a builder function: its openings are known when it is built)."""
+    return list(getattr(cabinet, "ports", ()) or ()) + list(getattr(cabinet, "openings", ()) or ())
+
+
 def _n_voids(cab) -> int:
     """How many inside voids a cabinet has (several: sealed chambers beside the main inside air)."""
     return len(cab.inner) if isinstance(cab.inner, list) else 1
@@ -113,7 +124,7 @@ class _Walls:
     material: object = "MDF"               # library name or lp.Material (solid)
     thickness: float = 0.018               # [m]
     damping: object = None                 # lp.Rayleigh() (None), lp.Hysteretic(), lp.Undamped()
-    fixed: object = "edges"                # "edges" (panel edges and the driver cut-out rims), or f(points) → bool
+    fixed: object = "joined"               # "joined" (held where the walls end), "edges" (every panel clamped), f(pts)
     f_max: float | None = None             # wall modes kept [Hz] (None: the cavity's f_max)
     angle: float = 30.0                    # a fold sharper than this is a panel edge [deg]
     panels: dict | None = None             # {panel key: lp.cabinets.Panel} (a STEP solid's index, a Box side)
@@ -298,14 +309,16 @@ class Scene:
         self._cavity = self._cavity_spec = _Cavity(tuple(mesh_size), tuple(near), f_max, eta, file, cache_modes)
         return self
 
-    def walls(self, material="MDF", thickness=0.018, damping=None, fixed="edges", f_max=None, angle=30.0,
+    def walls(self, material="MDF", thickness=0.018, damping=None, fixed="joined", f_max=None, angle=30.0,
               panels=None, mesh_size=None):
         """
         Elastic cabinet walls: shells (MITC3) on the walls of the cavity mesh, coupled to the cavity air through
         their in-vacuo modes (configuration cavity). material: library name or lp.Material; thickness [m] (or
-        lp.P); damping: lp.Rayleigh() (default), lp.Hysteretic(), lp.Undamped(); fixed: "edges" (the panel edges
-        — folds sharper than `angle` — and the rims of the driver cut-outs are clamped) or a function of the
-        node coordinates (n, 3) returning a mask of clamped nodes; f_max: wall modes kept (default: the cavity's).
+        lp.P); damping: lp.Rayleigh() (default), lp.Hysteretic(), lp.Undamped(); fixed: "joined" (the panels
+        joined at their folds — one folded shell — held where the walls end: the rims of the driver cut-outs, the
+        port tubes, the ground), "edges" (every fold sharper than `angle` clamped too: each panel an independent
+        clamped plate, the stiffest — an upper bound on the wall frequencies) or a function of the node coordinates
+        (n, 3) returning a mask of clamped nodes; f_max: wall modes kept (default: the cavity's).
         The shells lie on the inner faces of the walls (no offset), one per panel (a board wet on both faces: one
         side). With the outside air (cavity() + exterior()) the outer face of each wall moves with its shell (rigid
         through the thickness) and radiates; else it is in vacuo. With one merged air domain (merged(), an lp.cabinets
@@ -371,6 +384,45 @@ class Scene:
         self._room = self._room_spec = _RoomAir(room, f_max, modes_to, eta, None if mesh_size is None else
                                                 tuple(mesh_size), tuple(near), file, cache_modes)
         return self
+
+    def walls_f_max(self) -> float | None:
+        """The frequency the walls' modes are kept up to [Hz]: walls(f_max=), else the cavity's f_max, else twice
+        the top of the air bands (None: no elastic walls)."""
+        from loudpy.model.parameters import resolve
+        w = resolve(self._walls_spec, self.parameters)
+        if w is None:
+            return None
+        if w.f_max:
+            return float(w.f_max)
+        cav = resolve(self._cavity_spec, self.parameters)
+        if cav is not None:
+            return float(cav.f_max)
+        opn = resolve(self._open_spec, self.parameters)
+        return 2.0 * max(b[1] for b in opn.bands) if opn is not None and opn.bands else None
+
+    def modal_bases(self) -> list[dict]:
+        """
+        The modal bases the scene's responses are built on and how far each reaches [Hz] — the drivers' in-vacuo modes
+        (their highest mode), the cavity's, the walls', the room's (the frequencies they are kept up to):
+        [{"name", "kind", "cut_off", "set_by"}]. A response above a basis's cut-off misses its modes there
+        (FrequencyResponse refuses it; below 1.5 × it says so).
+        """
+        from loudpy.model.parameters import resolve
+        out = []
+        for d in self.drivers:
+            f = np.asarray(getattr(d.driver.modes, "freq", []), float)
+            out.append(dict(name=f"driver {d.name!r}", kind="driver", cut_off=float(f.max()) if f.size else 0.0,
+                            set_by="its modes' f_max (lp.Modes(model).solve(f_max=…), Driver.from_modes(f_max=…))"))
+        cav = resolve(self._cavity_spec, self.parameters)
+        if cav is not None:
+            out.append(dict(name="cavity", kind="cavity", cut_off=float(cav.f_max), set_by="cavity(f_max=…)"))
+        if self._walls_spec is not None and self.walls_f_max() is not None:
+            out.append(dict(name="walls", kind="walls", cut_off=self.walls_f_max(), set_by="walls(f_max=…)"))
+        room = resolve(self._room_spec, self.parameters)
+        if room is not None:
+            out.append(dict(name="room", kind="room", cut_off=float(room.modes_to * room.f_max),
+                            set_by="room(modes_to=…, f_max=…)"))
+        return out
 
     def _no_room(self, what: str) -> None:
         if self._room_spec is not None:
@@ -484,6 +536,8 @@ class Scene:
         if self._room is not None and self._walls is not None:
             raise ModelError("elastic walls in a room: not yet (their outer faces do not load the room's modes) — "
                              "remove walls() or the room")
+        if self._cavity is not None and known_openings(self.cabinet):
+            raise ModelError(OPEN_WITH_CAVITY.format(n=len(known_openings(self.cabinet))))
         if self._walls is not None and self._walls.mesh_size is not None and self._cavity is not None:
             raise ModelError("walls(mesh_size=) is for one merged air domain: with cavity modes the shells lie on "
                              "the cavity mesh (set cavity(mesh_size=))")
@@ -662,6 +716,9 @@ class Scene:
     def _mesh_cavity(self, path):
         from loudpy.geometry.meshing3d import add_driver_cutout, carve_drivers, mesh_cavity
         g, occ, cab = self._start("cavity")
+        if cab.openings and not self.__dict__.get("_walls_pass"):
+            g.clear()
+            raise MeshError(OPEN_WITH_CAVITY.format(n=len(cab.openings)))
         cuts = [add_driver_cutout(d.driver.rear_cutout, center=d.frame, z_top=_z_top(d)) for d in self.drivers]
         vols = carve_drivers(cab.inner, cuts, extra_cuts=list(cab.cuts) + _frames_of_mounted(occ, self.drivers))
         if len(vols) != 1:
@@ -686,11 +743,11 @@ class Scene:
         """The inside air meshed for the shells of the elastic walls (a merged air domain has no cavity of its own):
         walls(mesh_size=), else the cavity's default sizes."""
         saved = self._cavity
-        self._cavity = self._walls_sizes()
+        self._cavity, self._walls_pass = self._walls_sizes(), True      # (the inside air: its openings stay open)
         try:
             self._mesh_cavity(path)
         finally:
-            self._cavity = saved
+            self._cavity, self._walls_pass = saved, False
 
     def _vertices(self, occ, solids):
         g = gmsh_module()
@@ -762,8 +819,24 @@ class Scene:
         return solid
 
     def _exterior_air(self, occ, cab):
-        air, _ = occ.cut(self._hemi(occ), self._plugged(occ, cab, self._open.plug_from))
+        hemi = self._hemi(occ)
+        if self._open.baffle == "infinite" and not self.hemisphere.get("full"):
+            hemi = self._with_recesses(occ, hemi)
+        air, _ = occ.cut(hemi, self._plugged(occ, cab, self._open.plug_from))
         return air
+
+    def _with_recesses(self, occ, hemi):
+        """The half space in front of an infinite baffle with each driver's front recess added: the baffle is the
+        drivers' front plane, and a cone lies below it — its front air (between the cone and that plane) is part of
+        the outside air, as it is when the air surrounds the cabinet."""
+        from loudpy.geometry.meshing3d import add_driver_front
+        cyls = []
+        for d in self.drivers:
+            rev, cyl, _, _ = add_driver_front(d.driver.front, d.frame, min(self._open.plug_from, d.driver.z_baffle))
+            occ.remove([(3, rev)], recursive=True)
+            cyls.append((3, cyl))
+        out, _ = occ.fuse(hemi, cyls)
+        return out
 
     def _driver_size(self, j: int, size: float) -> float:
         """The air element size on driver j's faces: the scene's, or the driver's own mesh_size when smaller."""
@@ -924,7 +997,9 @@ class Scene:
             problems.append(str(e))
         if not self.drivers:
             problems.append("no driver (Driver.place)")
-        if self._walls_spec is not None and self._cavity_spec is None and \
+        if self._room_spec is not None and self._walls_spec is not None:
+            problems.append("elastic walls in a room: not yet (their outer faces do not load the room's modes)")
+        elif self._walls_spec is not None and self._cavity_spec is None and \
                 (self._open_spec is None or self._open_spec.kind != "merged"):
             problems.append("elastic walls need the air: cavity() (+ exterior()) or merged()")
         for spec in (self._cavity_spec, self._open_spec, self._walls_spec, self._room_spec):
@@ -934,12 +1009,17 @@ class Scene:
                 problems.append(str(e))
         if self._open_spec is not None and not self._open_spec.bands:
             problems.append("no frequency band for the FE air")
+        if self._cavity_spec is not None and known_openings(self.cabinet):
+            problems.append(OPEN_WITH_CAVITY.format(n=len(known_openings(self.cabinet))))
+        if self._open_spec is not None and self._open_spec.kind == "merged" and \
+                isinstance(getattr(self.cabinet, "ports", getattr(self.cabinet, "openings", None)), tuple) and \
+                not known_openings(self.cabinet):
+            problems.append("merged(): one air through the cabinet's openings — this cabinet has none (a sealed box: "
+                            "cavity() + exterior(), its inside as modes and the outside as FE)")
         if problems:
             raise ModelError("the scene has problems:\n  - " + "\n  - ".join(problems))
         if self._cavity_spec is not None and self._open_spec is None and self._room_spec is None:
             notes.append("cavity only: the driver fronts radiate in vacuo")
-        if self._room_spec is not None and self._walls_spec is not None:
-            problems.append("elastic walls in a room: not yet")
         return notes
 
     def tree(self) -> str:

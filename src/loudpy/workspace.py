@@ -326,14 +326,14 @@ class Workspace:
             self._target_key = key
         return self._target
 
-    def fingerprint(self, what: str = "target") -> str:
+    def fingerprint(self, what: str = "target", legacy: bool = False) -> str:
         """Document.fingerprint, kept until the next change (refresh(): files changed outside)."""
         if self._fingerprints[0] != self._version:
             self._fingerprints = (self._version, {})
         found = self._fingerprints[1]
-        if what not in found:
-            found[what] = self.document.fingerprint(what)
-        return found[what]
+        if (what, legacy) not in found:
+            found[(what, legacy)] = self.document.fingerprint(what, legacy=legacy)
+        return found[(what, legacy)]
 
     def build(self):
         """A new build of the document (objects of its own: the target's are not shared); the drivers built
@@ -387,7 +387,9 @@ class Workspace:
             state = "unknown"
         else:
             try:
-                state = "current" if self.fingerprint(f"study:{study}") == prov.get("fingerprint") \
+                fp = prov.get("fingerprint")
+                state = "current" if fp is not None and fp in (self.fingerprint(f"study:{study}"),
+                                                                self.fingerprint(f"study:{study}", legacy=True)) \
                     else "out of date"
             except ModelError:
                 state = "out of date"                                 # (its study no longer exists)

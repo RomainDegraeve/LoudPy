@@ -556,34 +556,51 @@ class SceneResults(FrequencyResults):
         return self._pressure_data(self._cavity(sel.points(3)), sel)
 
     def pressure(self, at) -> Data:
-        """Pressure at points / a selection: far field outside the hemisphere, FE field inside, cavity otherwise; in a
-        room, its modes (the cavity's inside the cabinet)."""
+        """
+        Pressure at points / a selection, from the air each point lies in: beyond the open air's bound the far field
+        (its DtN expansion); inside it the FE field (kept with solve(…, store=)); inside the cabinet the cavity's
+        modes; in a room, its modes (the cavity's inside the cabinet). A point in no air (in a solid, below the ground,
+        in the outside air of results that did not keep its field) is NaN for a plane or a line (outside="nan") and
+        refused for points — never given the nearest node's value of another air.
+        """
+        from loudpy.results.selection import Points
         sel = as_selection(at)
-        pts = sel.points(3)
+        pts = np.asarray(sel.points(3), float)
+        outside = getattr(sel, "outside", "nearest")
         if "room" in self.attachments:                                # a scene in a room: its modes everywhere
-            return self._pressure_data(self._in_room(pts, getattr(sel, "outside", "nearest")), sel)
-        P = np.zeros((len(self), len(pts)), complex)
+            return self._pressure_data(self._in_room(pts, outside), sel)
+        P = np.full((len(self), len(pts)), np.nan, complex)
         h = self.scene.get("hemisphere")
-        out = np.zeros(len(pts), bool) if not h else \
+        far = np.zeros(len(pts), bool) if not h else \
             np.linalg.norm(pts - np.asarray(h["center"]), axis=1) >= h["radius"]
-        if out.any():
-            P[:, out] = self._far(pts[out])
-        if h and not h.get("full") and getattr(sel, "outside", "nearest") == "nan":   # below a half-space's ground
+        below = np.zeros(len(pts), bool)
+        if h and not h.get("full"):                                   # below a half space's ground (or baffle)
             up = int(h.get("up", 1))
             below = pts[:, up] < float(h["center"][up]) - 1e-9 * float(h["radius"])
-            out &= ~below
-        else:
-            below = np.zeros(len(pts), bool)
-        if (~out & ~below).any():
-            inner_pts = ~out & ~below
-            if "p" in self.names:
-                from loudpy.results.selection import Points
-                inner = Points(pts[inner_pts])
-                inner.outside = getattr(sel, "outside", "nearest")    # (a plane: NaN inside the solids)
-                P[:, inner_pts] = np.asarray(self.probe("p", inner))
+        far &= ~below
+        if far.any():
+            P[:, far] = self._far(pts[far])
+        todo = ~far
+        if todo.any() and "p" in self.names:                          # the FE air (outside air, or merged)
+            inner = Points(pts[todo])
+            inner.outside = "nan"
+            P[:, todo] = np.asarray(self.probe("p", inner))
+        todo &= np.isnan(P).all(axis=0)
+        if todo.any() and "cavity" in self.attachments:               # inside the cabinet: its cavity modes
+            P[:, todo] = self._cavity(pts[todo], "nan")
+        lost = todo & np.isnan(P).all(axis=0)
+        if lost.any() and outside != "nan":
+            first = np.round(pts[lost][0], 4).tolist()
+            if h and "p" not in self.names and not below[lost][0]:
+                why = ("it lies in the outside air, whose pressure field is not kept in these results — "
+                       "solve(…, store=path) streams it to the file (lp.load reads it back); beyond the open air's "
+                       "bound the far field gives it")
+            elif not h and "p" not in self.names:
+                why = (f"it lies in no air of this scene (configuration {self.meta.get('configuration')}: no outside "
+                       f"air — the drivers' fronts radiate into vacuum)")
             else:
-                P[:, inner_pts] = self._cavity(pts[inner_pts], getattr(sel, "outside", "nearest"))
-        P[:, below] = np.nan
+                why = "it lies in no air (in a solid — the cabinet, a driver — or below the ground)"
+            raise ResultsError(f"pressure at {first} m: {why}")
         return self._pressure_data(P, sel)
 
     def spl(self, at, rms: bool = True) -> Data:

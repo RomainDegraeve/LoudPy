@@ -89,8 +89,7 @@ def scene_walls(scene, cav):
     panels = wall_panels(scene, nodes, tets, faces["walls"]) if (w.panels or w.thickness is None or merged) \
         else None
     return cavity_walls(nodes, tets, faces["walls"], w.material, w.thickness, w.damping, w.fixed,
-                        w.f_max or (scene._cavity.f_max if scene._cavity is not None else
-                                    2 * max(b[1] for b in scene._open.bands)), w.angle, panels=panels)
+                        scene.walls_f_max(), w.angle, panels=panels)
 
 
 def wall_panels(scene, nodes, tets, faces):
@@ -240,6 +239,24 @@ def _mesh_meta(path) -> dict:
     return {"mesh": str(path), "mesh_fingerprint": fingerprint(path) or ""}
 
 
+ENOUGH = 1.5                     # a modal basis should reach this many times the top frequency of a response
+
+
+def check_bases(scene, freqs, log) -> None:
+    """Refuse a response above a modal basis's cut-off (its modes are missing there); say when one reaches less than
+    ENOUGH × the top frequency (the truncated modes' stiffness and mass are missing near the top)."""
+    f_top = float(np.max(freqs))
+    bases = scene.modal_bases()
+    short = [b for b in bases if b["cut_off"] < f_top * (1 - 1e-9)]
+    if short:
+        raise ModelError(f"responses up to {f_top:g} Hz, above where these modal bases stop: " + "; ".join(
+            f"{b['name']} (modes up to {b['cut_off']:g} Hz: {b['set_by']})" for b in short))
+    for b in bases:
+        if b["cut_off"] < ENOUGH * f_top and b["kind"] != "room":
+            log(f"  note: the {b['name']} modes stop at {b['cut_off']:g} Hz, {b['cut_off'] / f_top:.2f} × the top "
+                f"frequency (keep ≥ {ENOUGH:g} ×: {b['set_by']})")
+
+
 def solve(study, freqs, store=None, chunk_hz=50.0, rtol=1e-7, log=None):
     """Frequency response of a scene in its configuration (cavity, cavity + exterior, merged); the 3D
     pressure field is streamed to `store` when given. Returns SceneResults."""
@@ -266,6 +283,7 @@ def solve(study, freqs, store=None, chunk_hz=50.0, rtol=1e-7, log=None):
                              f"({lo:g}–{hi:g} Hz): give the air bands up to {freqs.max():g} Hz "
                              f"(scene.merged / exterior(bands=lp.Scene.bands({freqs.max():g})), or f_max= of "
                              f"lp.Scene.sealed_box / vented_box) and mesh again")
+    check_bases(scene, freqs, log)
     from loudpy.physics import electric
     drivers = multidriver(scene)
     names = [d.name for d in scene.drivers]

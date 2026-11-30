@@ -442,6 +442,25 @@ class Circuit:
         """The parts whose current is an unknown (inductors, sources, filters, coils)."""
         return [p.name for p in self.parts if isinstance(p, _BRANCH)]
 
+    def loads(self, source: str | None = None) -> bool:
+        """Whether a source delivers a current: a part on its nodes other than an ideal filter block's input (which
+        draws none) — what its input impedance needs to be defined."""
+        src = [p for p in self.parts if isinstance(p, Source)]
+        if not src:
+            return False
+        s = src[0] if source is None else self[source]
+        ends = {n for n in (s.a, s.b) if n != GROUND}
+        for p in self.parts:
+            if p is s:
+                continue
+            if isinstance(p, Filter):
+                if p.out in ends:                                     # (a filter's output drives that node)
+                    return True
+                continue
+            if ends & {p.a, p.b}:
+                return True
+        return False
+
     @property
     def coils(self) -> list:
         """The coil parts (one per driver it drives)."""

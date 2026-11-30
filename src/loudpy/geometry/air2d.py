@@ -22,6 +22,9 @@ Domains: the driver's parts, "air_front", "air_rear" (and "air_pocket_<i>"). Cur
 "baffle" (the baffle's faces in the air), "dtn_front" / "dtn_rear" or "pml_front_r", "pml_front_z", "pml_rear_r",
 "pml_rear_z" (the outer side r = radius and the far end z = at ± radius of each half).
 
+box=(radius, depth): a closed cylindrical box behind the baffle instead of the rear half-space — the driver in a
+sealed enclosure on an infinite baffle: "air_rear" is the box's air, "box" its rigid walls (no rear truncation).
+
 lp.FreeAir: no baffle — the air around the whole driver, front and rear joined:
 
     truncation="dtn"   a half circle of `radius` about (0, `center`) from the axis to the axis (in 3D a whole
@@ -54,11 +57,17 @@ class InBaffle:
     thickness: float = 0.001            # of the baffle [m]
     truncation: str = "dtn"             # "dtn" (half circles) or "pml" (rectangles)
     radius: float = 0.2                 # of the half circles, or the rectangles' width and height [m]
+    box: tuple | None = None            # (radius, depth) of a closed cylindrical box behind the baffle [m]
 
     def __post_init__(self):
         object.__setattr__(self, "driver", Path(self.driver).resolve())
         if not self.driver.exists():
             raise ModelError(f"lp.InBaffle: {self.driver} not found")
+        if self.box is not None:
+            object.__setattr__(self, "box", tuple(float(x) for x in self.box))
+            if len(self.box) != 2 or not (self.inner_radius < self.box[0] < self.radius and self.box[1] > 0):
+                raise ModelError(f"lp.InBaffle: box=(radius, depth) with inner_radius < radius < the air's radius "
+                                 f"and depth > 0, got {self.box!r}")
         if self.truncation not in TRUNCATIONS:
             raise ModelError(f"lp.InBaffle: truncation is one of {TRUNCATIONS}, got {self.truncation!r}")
         if not self.thickness > 0:
@@ -77,18 +86,22 @@ class InBaffle:
         files = GeometrySource(self.driver).files()
         digest = hashlib.sha256(repr(sorted(files.items())).encode() + Path(__file__).read_bytes()).hexdigest()[:16]
         return (f"lp.InBaffle/1 {digest} at={self.at!r} inner_radius={self.inner_radius!r} "
-                f"thickness={self.thickness!r} truncation={self.truncation!r} radius={self.radius!r}")
+                f"thickness={self.thickness!r} truncation={self.truncation!r} radius={self.radius!r}"
+                + (f" box={self.box!r}" if self.box is not None else ""))
 
     def code(self) -> str:
         """The Python expression that makes it (a script, a document)."""
         return (f"lp.InBaffle({str(self.driver)!r}, at={self.at!r}, inner_radius={self.inner_radius!r}, "
-                f"thickness={self.thickness!r}, truncation={self.truncation!r}, radius={self.radius!r})")
+                f"thickness={self.thickness!r}, truncation={self.truncation!r}, radius={self.radius!r}"
+                + (f", box={self.box!r}" if self.box is not None else "") + ")")
 
     def describe(self) -> str:
         """In words (a model's tree)."""
         bound = "half circles (exact radiation)" if self.truncation == "dtn" else "rectangles (PML edges)"
+        box = f", a closed box behind it ({self.box[0]:g} m radius, {self.box[1]:g} m deep)" if self.box else ""
         return (f"{Path(self.driver).name} in an infinite baffle (front face z = {self.at:g} m, from r = "
-                f"{self.inner_radius:g} m, {self.thickness * 1e3:g} mm thick), air to {self.radius:g} m: {bound}")
+                f"{self.inner_radius:g} m, {self.thickness * 1e3:g} mm thick){box}, air to {self.radius:g} m: "
+                f"{bound}")
 
     # ── the builder ──────────────────────────────────────────────────────────
     def __call__(self, occ) -> dict:
@@ -109,10 +122,13 @@ class InBaffle:
                 disk = occ.addDisk(0.0, z0, 0.0, R, R)
                 box = occ.addRectangle(0.0, z0 if up else z0 - R, 0.0, R, R)
                 return occ.intersect([(2, disk)], [(2, box)])[0]
-            front, rear = half(zf, True), half(zr, False)
+            front = half(zf, True)
+            rear = half(zr, False) if self.box is None else None
         else:
             front = [(2, occ.addRectangle(0.0, zf, 0.0, R, R))]
-            rear = [(2, occ.addRectangle(0.0, zr - R, 0.0, R, R))]
+            rear = [(2, occ.addRectangle(0.0, zr - R, 0.0, R, R))] if self.box is None else None
+        if self.box is not None:                                      # a closed box behind the baffle
+            rear = [(2, occ.addRectangle(0.0, zr - self.box[1], 0.0, self.box[0], self.box[1]))]
         band = [(2, occ.addRectangle(0.0, zr, 0.0, R, t))]
         whole, _ = occ.fuse(front, rear + band)
         baffle = occ.addRectangle(float(self.inner_radius), zr, 0.0, R - float(self.inner_radius), t)
@@ -124,7 +140,7 @@ class InBaffle:
         of the baffle, the one holding a point far behind it, the others."""
         R = float(self.radius)
         far_front = [1e-3 * R, float(self.at) + 0.6 * R, 0.0]
-        far_rear = [1e-3 * R, float(self.at) - float(self.thickness) - 0.6 * R, 0.0]
+        far_rear = [1e-3 * R, float(self.at) - float(self.thickness) - 0.6 * (self.box[1] if self.box else R), 0.0]
         front = [t for t in faces if g.model.isInside(2, t, far_front)]
         rear = [t for t in faces if g.model.isInside(2, t, far_rear)]
         if len(front) != 1 or len(rear) != 1:
@@ -142,8 +158,16 @@ class InBaffle:
         """The outer edges of the air ("dtn_*" or "pml_*") and the baffle's faces in it ("baffle")."""
         zf, zr, R = float(self.at), float(self.at) - float(self.thickness), float(self.radius)
         tol = 1e-7 * R
-        out: dict = {"baffle": []}
+        out: dict = {"baffle": [], **({"box": []} if self.box else {})}
         for half, faces, z0, s in (("front", named["air_front"], zf, 1.0), ("rear", named["air_rear"], zr, -1.0)):
+            if self.box is not None and half == "rear":               # the box's rigid walls, no truncation
+                rb, db = self.box
+                for _, c in g.model.getBoundary([(2, t) for t in faces], combined=False, oriented=False):
+                    p = _samples(g, abs(c))
+                    if np.all(np.abs(p[:, 0] - rb) < tol) or np.all(np.abs(p[:, 1] - (zr - db)) < tol) or \
+                            (np.all(np.abs(p[:, 1] - zr) < tol) and np.all(p[:, 0] >= float(self.inner_radius) - tol)):
+                        out["box"].append(abs(c))
+                continue
             if self.truncation == "dtn":
                 out[f"dtn_{half}"] = []
             else:

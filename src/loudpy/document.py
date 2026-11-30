@@ -234,14 +234,15 @@ class Document:
             return [Step("build", "The model", "todo", str(e), "model" if self.model is not None else "scene")]
         return readiness(target, self.studies, self.circuits)
 
-    def fingerprint(self, what: str = "target") -> str:
-        """A digest of what a result depends on, changed by any change of it (files by their content, large ones by
-        size and date): "target" (the model or scene), "study:<name>" (the study, the circuit it names, the target),
-        "circuit:<name>"."""
+    def fingerprint(self, what: str = "target", legacy: bool = False) -> str:
+        """A digest of what a result depends on, changed by any change of it — its files by their content (a large one
+        by its size and its first and last MiB: a copied or moved folder keeps its results current): "target" (the
+        model or scene), "study:<name>" (the study, the circuit it names, the target), "circuit:<name>".
+        legacy=True: the former digest (large files by size and date), to recognise results written before."""
         import hashlib
         kind, _, name = what.partition(":")
         if kind == "target":
-            data: Any = self._content(self.model if self.model is not None else self.scene)
+            data: Any = self._content(self.model if self.model is not None else self.scene, legacy)
         elif kind == "circuit":
             data = self.circuits.get(name)
         elif kind == "study":
@@ -251,15 +252,16 @@ class Document:
                     n.get("type") == "CircuitRef"]
             inner = self.find(s["of"]) if s.get("of") else None
             data = {"study": s, "inner": inner, "circuits": {r: self.circuits.get(r) for r in refs},
-                    "target": self.fingerprint("target")}
+                    "target": self.fingerprint("target", legacy)}
         else:
             raise ModelError(f"fingerprint of 'target', 'study:<name>' or 'circuit:<name>', not {what!r}")
         text = json.dumps(data, sort_keys=True, default=str)
         return hashlib.sha256(text.encode()).hexdigest()[:16]
 
-    def _content(self, node):
+    def _content(self, node, legacy: bool = False):
         """A node with its files (absolute paths) replaced by their content's digest."""
         import hashlib
+        big = 5_000_000
 
         def digest(p: str) -> str:
             q = _absolute(p, self.folder)
@@ -267,8 +269,14 @@ class Document:
                 st = q.stat()
             except OSError:
                 return f"missing:{Path(p).name}"
-            if st.st_size > 5_000_000:                               # (a modes file: its size and date)
+            if st.st_size > big and legacy:                           # (the former digest: size and date)
                 return f"{q.name}:{st.st_size}:{st.st_mtime_ns}"
+            if st.st_size > big:                                      # (a modes file: its size, its ends)
+                with open(q, "rb") as f:
+                    head = f.read(1 << 20)
+                    f.seek(-(1 << 20), 2)
+                    tail = f.read()
+                return f"{st.st_size}:" + hashlib.sha256(head + tail).hexdigest()[:16]
             return hashlib.sha256(q.read_bytes()).hexdigest()[:16]
         return map_files(node, digest)
 

@@ -5,11 +5,43 @@ versions follow [Semantic Versioning](https://semver.org/) (0.x: the API may sti
 
 ## [Unreleased]
 
+- **No silent answers (phase C1).** Combinations that used to compute something else without a word now refuse, or
+  say what they compute:
+  - `lp.Modes(model, physics="coupled" | "acoustic").solve(orders=…)`: orders other than [0] refused (they gave the
+    m = 0 modes); a scene's modes refuse `orders`; the interface offers orders for the structure only.
+  - `lp.Modes(model, physics="acoustic")` on a model with a PML or `lp.Radiation`: refused (they were left out: the
+    modes of a closed rigid cavity); on a model without air: said so (was an internal error).
+  - A cabinet with ports or slots and `cavity()` (alone, + `exterior()`, + `room()`): refused (the openings were
+    closed: a vented box solved as a sealed one); `merged()` on a cabinet with no opening: refused.
+  - Every modal basis of a scene (the drivers', the cavity's, the walls', the room's) checked against the response's
+    top frequency: refused above where it stops, a note below 1.5 × (`Scene.modal_bases()`).
+  - `Scene.check()`: elastic walls in a room are reported (the problem was added after the check had passed).
+  - Scene results: a point's pressure comes from the air it lies in — the FE field, else the cavity's modes, else
+    the far field; a point in no air, or in the outside air of results that did not store its field, is refused
+    (a point of the outside air was given the cavity's pressure; a point in the box, the nearest outside node's).
+- **Fix: the infinite baffle in 3D** (`exterior(baffle="infinite")`, `merged(baffle="infinite")`): the drivers' front
+  recesses (a cone below the front plane) are part of the outside air — they were left out, the cone radiating only
+  through what stood above the plane (−16 dB at 100 Hz on the validation case below).
+- **The 3D route checked against the 2D one** (tests/test_validation_2d_3d.py): a woofer on an infinite baffle with a
+  closed cylindrical box behind it, solved fully coupled in 2D (`lp.InBaffle(box=(radius, depth))`, new) and as a 3D
+  scene (driver modes, cavity modes, FE air with the exact DtN): coil excursion within 2.1 %, the pressure in the box,
+  8 cm in front and at 0.5 m within 0.43 dB; the coupled modes (order 0, exact DtN) agree with the forced response.
+- **Elastic walls joined at their folds** (`scene.walls(fixed="joined")`, the new default): one folded shell held at
+  the cabinet's corners and where the walls end (the drivers' cut-outs, port tubes, the ground); `fixed="edges"`
+  (every panel clamped, the former default) is the stiffest bound — first wall mode of a 18 mm MDF box 1083 Hz
+  clamped, 698 Hz joined.
+- Results stay current when their folder is copied or moved: large files enter a study's fingerprint by their content
+  (size, first and last MiB) instead of their date; results written before are still recognised.
+- `Circuit.loads()`: whether a source delivers a current (an amplifier into ideal filter blocks does not).
+- The feature matrix covers every Modes physics and the frequency response on every kind of model (structure, air +
+  PML, air + radiation, air only), and every scene air setting with a sealed or a ported cabinet and rigid or
+  elastic walls — each combination runs or refuses by name (a combination with no declared outcome fails).
+
 - **Example 07, `07_vented_box_shells`**: the woofer of 01 in a 7.5 L vented box (port tuned near 62 Hz) whose walls
   are shells — 9 mm MDF, a 6 mm plywood back (`lp.cabinets.Panel`) — in free space (one merged air, an exact-radiation
-  sphere), against the same box with rigid walls: the wall modes (sides 829 Hz, back 948 Hz …), the air each panel
-  moves, and the SPL at 1 m (within 0.6 dB below 200 Hz, 3.7 dB lower at 906 Hz where the walls move more air than
-  the woofer).
+  sphere), against the same box with rigid walls: the wall modes (joined panels: 566, 620, 797 Hz …), the air each
+  panel moves, and the SPL at 1 m (within 0.74 dB below 200 Hz, 1.1 dB lower at 952 Hz where the walls move 9.5 dB
+  more air than the woofer).
 
 - **Modes of every azimuthal order seen in 3D in a plot.** A field plot of a 2D displacement (u, v, a) takes style
   `revolve` [°]: the structure revolved over that angle and deformed with each mode's own order m (u_r, u_z ∝ cos mθ,

@@ -71,7 +71,8 @@ class Modes(Study):
         """
         f_min, f_max : band of the modes [Hz]
         output       : an lp.Output (fields kept, every n-th mode, probes over the modes); 2D models
-        orders       : azimuthal orders m (structure only; None: the axisymmetric modes, m = 0)
+        orders       : azimuthal orders m of the structure in vacuo (None: the axisymmetric modes, m = 0); the
+                       coupled, acoustic and scene modes are axisymmetric or 3D: orders other than [0] are refused
         method       : "multishift" (n_shifts shifts over the band — None: about one per octave —, n_per_shift
                        modes each) or "arpack"
                        (n_modes around f_target)
@@ -97,6 +98,13 @@ class Modes(Study):
             if "f_targets" in options:
                 raise ModelError("Modes.solve: n_shifts or f_targets (the shift frequencies themselves), not both")
             options = {**options, "f_targets": eig.default_shifts(f_min, f_max, int(n_shifts))}
+        if orders is not None and (self.is_scene or self.physics != "structure"):
+            if self.is_scene or [int(m) for m in orders] != [0]:
+                what = "a scene's modes are 3D (its drivers carry their own orders)" if self.is_scene else \
+                    f"the {self.physics} modes are axisymmetric (m = 0) only"
+                raise ModelError(f"Modes.solve: orders={list(orders)} — {what}; azimuthal orders are for the "
+                                 f"structure in vacuo (physics='structure')")
+            orders = None
         if self.is_scene:                       # drivers + cavity modes (scene configuration "cavity")
             if output is not None:
                 raise ModelError("output= is for 2D models (scene results keep modal coordinates only)")
@@ -129,6 +137,15 @@ class Modes(Study):
             blocks = [coupled_modes(parts, f_min, f_max, n_per_shift, boundaries=self.model.boundary_nodes(),
                                     meta=self._meta(), **options)]
         else:
+            if not any(p.role == "air" for p in parts):
+                raise ModelError("Modes(physics='acoustic'): the modes of the air — this model has no air region "
+                                 "(lp.Air)")
+            open_air = sorted({p.name for p in parts if p.role in ("pml", "radiation")})
+            if open_air:                                          # (the air's modes are those of a closed cavity)
+                raise ModelError(f"Modes(physics='acoustic'): the modes of the air closed by rigid walls — this "
+                                 f"model's {', '.join(open_air)} (PML / radiation) would be ignored; remove them for "
+                                 f"the cavity's modes, or use physics='coupled' (structure + air with the exact "
+                                 f"radiation)")
             blocks = [acoustic_modes(parts, n_modes, f_min, f_max, f_target)]
         blocks.sort(key=lambda b: (0, b.meta["order"]) if "order" in b.meta else (1, b.label))
         from loudpy.results.output import apply

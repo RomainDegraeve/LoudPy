@@ -175,3 +175,120 @@ def test_remeshed_voltage_sweep(tmp_path):
     sweep.save(tmp_path / "s.h5")
     back = lp.load(tmp_path / "s.h5")
     assert [r.thiele_small(on=FRONT) for r in back.results] == ts
+
+
+# ── what each study does with each kind of model: generated from the schema, every combination answered ───────────
+# The combinations come from the schema (the physics a Modes study takes) and from the kinds of model below; each
+# must have an expected outcome here — it runs, or it is refused with a message saying why. A new physics or a new
+# kind of model without its line fails test_every_combination_is_answered: nothing is ignored silently.
+ANSWER = {                     # (study, kind of model) → "runs" or a phrase of the refusal
+    ("Modes structure", "structure"): "runs", ("Modes structure", "air + PML"): "runs",
+    ("Modes structure", "air + radiation"): "runs", ("Modes structure", "air only"): "no solid region",
+    ("Modes acoustic", "structure"): "no air region", ("Modes acoustic", "air + PML"): "PML / radiation",
+    ("Modes acoustic", "air + radiation"): "PML / radiation", ("Modes acoustic", "air only"): "runs",
+    ("Modes coupled", "structure"): "radiation boundary", ("Modes coupled", "air + PML"): "radiation boundary",
+    ("Modes coupled", "air + radiation"): "runs", ("Modes coupled", "air only"): "radiation boundary",
+    ("Modes walls", "structure"): "lp.Scene", ("Modes walls", "air + PML"): "lp.Scene",
+    ("Modes walls", "air + radiation"): "lp.Scene", ("Modes walls", "air only"): "lp.Scene",
+    ("FrequencyResponse", "structure"): "runs", ("FrequencyResponse", "air + PML"): "runs",
+    ("FrequencyResponse", "air + radiation"): "runs", ("FrequencyResponse", "air only"): "no solid region",
+}
+KINDS = ("structure", "air + PML", "air + radiation", "air only")
+_IN_BAFFLE = "tests/data/geometries/Loudspeaker/HPNEW-driver.geo"
+_PARTS = [("cone", "Paper"), ("coil", "Copper"), ("surround", "Rubber"), ("spider", "PhenolicCloth"),
+          ("former", "Kapton"), ("glue", "SolidGlue"), ("dustcap", "Polypropylene")]
+
+
+def _studies():
+    physics = next(p for p in lp.schema.block("Modes").params if p.name == "physics").choices
+    return [f"Modes {p}" for p in physics] + ["FrequencyResponse"]
+
+
+def test_every_combination_is_answered():
+    missing = [(s, k) for s in _studies() for k in KINDS if (s, k) not in ANSWER]
+    assert not missing, f"combinations with no expected outcome (add them to ANSWER): {missing}"
+
+
+@pytest.fixture(scope="module")
+def kinds_of_model(tmp_path_factory):
+    folder = tmp_path_factory.mktemp("kinds")
+    structure = api.speaker_model(size=2e-3)
+    pml = api.speaker_model(size=2e-3, acoustic=True)
+    solids = lp.Group(*[n for n, _ in _PARTS])
+    radiation = lp.Model(lp.InBaffle(_IN_BAFFLE, at=0.032, inner_radius=0.05435, radius=0.1)).add(
+        *[lp.Solid(n, m, mesh_size=2e-3) for n, m in _PARTS],
+        lp.Clamped("rims", on=lp.Group("surround_rim", "spider_rim")), lp.Clamped("axis", dofs="r"),
+        lp.Coil("coil_drive"), lp.Air("air", mesh_size=0.015),
+        lp.FluidStructure("wet", on=lp.Interface(solids, lp.Group("air"))), lp.Radiation("dtn"))
+    air = lp.Model(api.SPEAKER_GEO, api.MATERIALS).add(lp.Air("subacou", mesh_size=0.02))
+    out = {}
+    for name, model in zip(KINDS, (structure, pml, radiation, air)):
+        model.mesh(folder / f"{name.replace(' ', '_').replace('+', '')}.msh")
+        out[name] = model
+    return out
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("study", _studies())
+def test_each_study_on_each_kind_of_model(kinds_of_model, study):
+    for kind in KINDS:
+        model, expect = kinds_of_model[kind], ANSWER[(study, kind)]
+        if study == "FrequencyResponse":
+            run = lambda: lp.FrequencyResponse(model, drive=lp.Force(1.0)).solve([300.0])        # noqa: E731
+        else:
+            physics = study.split()[1]
+            kw = dict(n_modes=4, f_target=500.0) if physics == "acoustic" else {}
+            run = lambda: lp.Modes(model, physics=physics).solve(f_max=1200.0, **kw)            # noqa: E731
+        if expect == "runs":
+            res = run()
+            assert len(res) > 0, (study, kind)
+        else:
+            with pytest.raises(lp.errors.LoudpyError, match=expect.replace("(", "\\(")):
+                run()
+
+
+# the scene's air settings × a sealed or a ported cabinet × rigid or elastic walls, checked before meshing
+AIRS = {"none": (), "cavity": ("cavity",), "cavity + exterior": ("cavity", "exterior"), "merged": ("merged",),
+        "cavity + room": ("cavity", "room"), "room": ("room",)}
+SCENE_ANSWER = {               # (air, cabinet, walls) → None (accepted) or a phrase of the refusal
+    **{("none", c, w): "configur" for c in ("sealed", "ported") for w in ("rigid", "elastic")},
+    ("cavity", "sealed", "rigid"): None, ("cavity", "sealed", "elastic"): None,
+    ("cavity", "ported", "rigid"): "opening", ("cavity", "ported", "elastic"): "opening",
+    ("cavity + exterior", "sealed", "rigid"): None, ("cavity + exterior", "sealed", "elastic"): None,
+    ("cavity + exterior", "ported", "rigid"): "opening", ("cavity + exterior", "ported", "elastic"): "opening",
+    ("merged", "sealed", "rigid"): "has none", ("merged", "sealed", "elastic"): "has none",
+    ("merged", "ported", "rigid"): None, ("merged", "ported", "elastic"): None,
+    ("cavity + room", "sealed", "rigid"): None, ("cavity + room", "sealed", "elastic"): "not yet",
+    ("cavity + room", "ported", "rigid"): "opening", ("cavity + room", "ported", "elastic"): "opening",
+    ("room", "sealed", "rigid"): None, ("room", "sealed", "elastic"): "not yet",
+    ("room", "ported", "rigid"): None, ("room", "ported", "elastic"): "not yet",
+}
+
+
+def _driver_stub():
+    """A driver with straight wet profiles only (what a scene's checks need)."""
+    rear = [np.array([[0.050, api.Z_B], [0.010, api.Z_B - 0.02]]), np.array([[0.010, api.Z_B - 0.02],
+                                                                            [0.0, api.Z_B - 0.02]])]
+    front = [np.array([[0.053, api.Z_F], [0.0, api.Z_F - 0.015]])]
+    return lp.Driver(list(range(3)), rear, front, coil_nodes=[0], name="profiles")
+
+
+@pytest.mark.parametrize("air", list(AIRS))
+def test_each_scene_air_with_each_cabinet(air):
+    for cab in ("sealed", "ported"):
+        for walls in ("rigid", "elastic"):
+            assert (air, cab, walls) in SCENE_ANSWER, f"no expected outcome for {(air, cab, walls)}"
+            ports = (lp.cabinets.Port((0.05, 0.05), 0.02, 0.06),) if cab == "ported" else ()
+            box = lp.cabinets.Box(0.26, 0.2, 0.15, wall=0.015, ports=ports)
+            scene = lp.Scene(box, [_driver_stub().place("main", at=(0.15, 0.12))])
+            for step in AIRS[air]:
+                {"cavity": scene.cavity, "exterior": scene.exterior, "merged": scene.merged,
+                 "room": lambda: scene.room(lp.rooms.Box(3.0, 2.5, 4.0, at=(-1.0, -1.5)))}[step]()
+            if walls == "elastic":
+                scene.walls()
+            expect = SCENE_ANSWER[(air, cab, walls)]
+            if expect is None:
+                scene.check()
+            else:
+                with pytest.raises(lp.errors.LoudpyError, match=expect):
+                    scene.check()

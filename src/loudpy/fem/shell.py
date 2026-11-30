@@ -321,6 +321,32 @@ def feature_nodes(nodes, cells, angle=30.0):
     Node rows on the feature lines of a shell surface: its free boundary and the edges where two cells meet
     at more than `angle` degrees (panel edges of a box), as a sorted array.
     """
+    key, cnt, cos_min = _edge_stats(nodes, cells)
+    sel = (cnt == 1) | (cnt > 2) | (cos_min < np.cos(np.radians(angle)))   # free edge, T-junction, fold
+    return np.unique(key[sel].ravel())
+
+
+def free_boundary_nodes(nodes, cells):
+    """Node rows on the free boundary of a shell surface (edges of one cell only: where the surface ends — a hole's
+    rim, the line where it meets something that is not shell), as a sorted array; folds and T-junctions are not."""
+    key, cnt, _ = _edge_stats(nodes, cells)
+    return np.unique(key[cnt == 1].ravel())
+
+
+def corner_nodes(nodes, cells, angle=30.0):
+    """Node rows at the corners of a folded shell surface — where three or more fold lines (edges between cells at
+    more than `angle` degrees) meet: the corners of a box — as a sorted array (none on a smooth surface)."""
+    key, cnt, cos_min = _edge_stats(nodes, cells)
+    fold = key[(cnt == 2) & (cos_min < np.cos(np.radians(angle)))]
+    if not len(fold):
+        return np.zeros(0, np.int64)
+    rows, n = np.unique(fold.ravel(), return_counts=True)
+    return rows[n >= 3]
+
+
+def _edge_stats(nodes, cells):
+    """The edges of a shell surface (sorted node pairs), how many cells share each, and the smallest |cos| of the
+    angle between their cells' normals."""
     edges, normals = [], []
     for c in cell_sets(cells).values():
         k = c.shape[1]
@@ -337,8 +363,7 @@ def feature_nodes(nodes, cells, angle=30.0):
     cosang = np.abs(np.einsum("ij,ij->i", Nr, Nr[first[inv]]))
     cos_min = np.ones(len(key))
     np.minimum.at(cos_min, inv, cosang)
-    sel = (cnt == 1) | (cnt > 2) | (cos_min < np.cos(np.radians(angle)))   # free edge, T-junction, fold
-    return np.unique(key[sel].ravel())
+    return key, cnt, cos_min
 
 
 def symmetric_lu(A):

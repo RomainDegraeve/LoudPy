@@ -143,7 +143,7 @@ def test_step_cabinet_finds_the_inside(tmp_path):
     assert a == b and a != lp.cabinets.Step(cad, openings=bore, translate=(0, 0, 1e-3)).signature()
 
 
-def test_ready_made_scenes_and_parameters():
+def test_ready_made_scenes_and_parameters(tmp_path):
     hp = profile_driver()
     sealed = lp.Scene.sealed_box(lp.cabinets.Box(W, H, D), hp, at=(0.15, 0.12), f_max=2500)
     assert sealed.configuration == "cavity" and sealed._cavity_spec.f_max == 5000.0
@@ -153,6 +153,16 @@ def test_ready_made_scenes_and_parameters():
     vented = lp.Scene.vented_box(lp.cabinets.Box(W, H, D, ports=[lp.cabinets.Port((0.05, 0.05), 0.02, 0.06)]), hp,
                                  at=(0.15, 0.12))
     assert vented.configuration == "merged" and "Box 0.26 × 0.2 × 0.15 m inside" in vented.tree()
+    vented.check()                                                     # (merged: the port is part of the air)
+    ported = lp.cabinets.Box(W, H, D, ports=[lp.cabinets.Port((0.05, 0.05), 0.02, 0.06)])
+    for closed in (lp.Scene(ported, [hp.place("main", at=(0.15, 0.12))]).cavity(),          # its port would be closed
+                   lp.Scene(ported, [hp.place("main", at=(0.15, 0.12))]).cavity().exterior()):
+        with pytest.raises(ModelError, match="1 opening.*merged\\(\\)"):
+            closed.check()
+        with pytest.raises(ModelError, match="1 opening"):
+            closed.mesh(tmp_path / closed.configuration.replace("+", "_"))
+    with pytest.raises(ModelError, match="1 opening"):
+        lp.Scene.sealed_box(ported, hp, at=(0.15, 0.12)).check()
     with pytest.raises(ModelError, match="at=\\(x, y\\)"):
         lp.Scene.sealed_box(lp.cabinets.Box(W, H, D), hp)
     # a parameter in the box: resolved for meshing, part of the mesh signature

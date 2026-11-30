@@ -12,7 +12,7 @@ In a scene
 
     scene = lp.Scene(cabinet, [hp.place("main", at=(x0, y0))])
     scene.cavity(f_max=6000, eta=0.02)
-    scene.walls("MDF", thickness=0.018)            # lp.Rayleigh() damping from the MDF fit, panel edges clamped
+    scene.walls("MDF", thickness=0.018)            # lp.Rayleigh() damping from the MDF fit, panels joined
     scene.mesh("Results/Files")
 
     walls = lp.Modes(scene, physics="walls").solve(f_max=3000)    # in-vacuo panel modes
@@ -20,10 +20,13 @@ In a scene
     res.wall_frequencies, res.wall_field(f=400), res.wall_mode(0)
     res.wall_volume_velocity(), res.driver_volume_velocity()       # into the cavity [m³/s]
 
-``scene.walls(material, thickness, damping=None, fixed="edges", f_max=None)``: the shells cover the faces of the
-cavity mesh that are not driver surfaces (its "walls" group). ``fixed="edges"`` clamps the panel edges (folds
-sharper than ``angle``, 30° by default) and the rims of the driver cut-outs; a function of the node coordinates
-returning a mask clamps other nodes. The walls enter the cavity coupling through their in-vacuo modes up to
+``scene.walls(material, thickness, damping=None, fixed="joined", f_max=None)``: the shells cover the faces of the
+cavity mesh that are not driver surfaces (its "walls" group). ``fixed="joined"`` (the default) keeps the panels joined
+at their folds — one folded shell — held at the cabinet's corners (three folds meeting) and where the walls end (the
+rims of the driver cut-outs, the port tubes, the ground). ``fixed="edges"`` also clamps every fold sharper than
+``angle`` (30° by default): each panel an independent clamped plate, the stiffest model — an upper bound on the wall
+frequencies (a 0.3 × 0.25 × 0.2 m box of 18 mm MDF: first wall mode 1083 Hz clamped, 698 Hz joined). A function of
+the node coordinates returning a mask clamps other nodes. The walls enter the cavity coupling through their in-vacuo modes up to
 ``f_max`` (default: the cavity's), exactly like the driver modes: the coordinates ``q`` of the results hold the
 driver modes first, then the wall modes. ``lp.Modes(scene)`` gives the coupled driver + wall + cavity modes.
 

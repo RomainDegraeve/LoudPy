@@ -138,3 +138,26 @@ def test_paths_problems_readiness_fingerprints_provenance(tmp_path, mesh_dir):
     assert res.provenance == {"study": "fr", "simulation": sdoc.name, "fingerprint": sdoc.fingerprint("study:fr")}
     back = lp.load(res.save(tmp_path / "fr.h5"))
     assert back.provenance["fingerprint"] == sdoc.fingerprint("study:fr")
+
+
+def test_large_files_enter_fingerprints_by_content(tmp_path):
+    """A large file (a modes file) enters a study's fingerprint by its size and its first and last MiB — a copied or
+    moved folder (new dates) keeps its results current; its content changed, the fingerprint changes; the former
+    digest (size and date) is still computed to recognise results written before."""
+    import os
+    import shutil
+    big = tmp_path / "a" / "modes.h5"
+    big.parent.mkdir()
+    big.write_bytes(os.urandom(6_000_000))
+    doc = lp.Document(name="x", folder=tmp_path / "a")
+    node = {"type": "InBaffle", "params": {"driver": str(big)}}       # (a node with a file parameter)
+    before, legacy = doc._content(node), doc._content(node, legacy=True)
+    shutil.copytree(tmp_path / "a", tmp_path / "b")                  # (a copy: new modification dates)
+    os.utime(tmp_path / "b" / "modes.h5", (1.0, 1.0))
+    copy = lp.Document(name="x", folder=tmp_path / "b")
+    moved = {"type": "InBaffle", "params": {"driver": str(tmp_path / "b" / "modes.h5")}}
+    assert copy._content(moved) == before and copy._content(moved, legacy=True) != legacy
+    data = bytearray(big.read_bytes())
+    data[-10] ^= 0xFF                                                  # (its last MiB changed)
+    big.write_bytes(bytes(data))
+    assert doc._content(node) != before

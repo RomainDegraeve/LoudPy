@@ -259,7 +259,9 @@ def _catalog() -> dict[str, Block]:
             _p("truncation", "choice", help="the air's outer bound: exact radiation half circles, or PML edges",
                group="Air", choices=("dtn", "pml")),
             _p("radius", "number", "m", "the half circles' radius (the PML rectangles' width and height)", "Air",
-               min=0)]),
+               min=0),
+            _p("box", "pair", "m", "a closed cylindrical box behind the baffle (radius, depth) instead of the rear "
+               "half-space (empty: open behind)", "Baffle", optional=True)]),
         _make("FreeAir", "model", lp.FreeAir, [
             _p("driver", "file", help="the driver's 2D geometry: the driver alone (its parts)", group="Driver"),
             _p("center", "number", "m", "z of the circle's centre (the rectangle's middle)", "Air"),
@@ -464,8 +466,9 @@ def _catalog() -> dict[str, Block]:
             _p("f_max", "number", "Hz", "highest mode frequency", "Frequencies", min=0, stage="solve"),
             _p("f_min", "number", "Hz", "lowest mode frequency", "Frequencies", min=0, min_inclusive=True,
                stage="solve"),
-            _p("orders", "integers", help="azimuthal orders m (empty: the axisymmetric modes, m = 0)",
-               group="Frequencies", optional=True, stage="solve"),
+            _p("orders", "integers", help="azimuthal orders m of the structure in vacuo (empty: the axisymmetric "
+               "modes, m = 0; the coupled and acoustic modes are axisymmetric)", group="Frequencies", optional=True,
+               stage="solve", when=((("physics", ("structure",)),),)),
             _p("method", "choice", help="multishift: several shift-invert solves over the band · arpack: one solve, "
                "n_modes around f_target (without orders)", group="Solver", choices=("multishift", "arpack"),
                stage="solve", when=((("physics", ("structure",)),),)),
@@ -691,8 +694,9 @@ def _catalog() -> dict[str, Block]:
                "cabinet)", "Material", min=0, optional=True),
             _p("damping", "block", help="empty: Rayleigh fitted to the material", group="Material",
                of="damping", optional=True),
-            _p("fixed", "choice", help="edges: the panel edges and the driver cut-out rims are clamped",
-               group="Supports", choices=("edges",)),
+            _p("fixed", "choice", help="joined: the panels joined at their folds (one folded shell), held where "
+               "the walls end — the driver cut-outs, the port tubes, the ground · edges: every panel clamped along "
+               "its edges (independent plates: the stiffest)", group="Supports", choices=("joined", "edges")),
             _p("f_max", "number", "Hz", "wall modes kept up to (empty: the cavity's)", "Modes", optional=True,
                min=0),
             _p("angle", "number", "°", "a fold sharper than this is a panel edge", "Supports", min=0),

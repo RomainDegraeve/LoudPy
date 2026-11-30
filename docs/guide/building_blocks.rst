@@ -96,6 +96,11 @@ A driver's section in an infinite baffle with its air (module docstring): a geom
      - m
      - ``0.2``
      - the half circles' radius (the PML rectangles' width and height) Range: > 0.
+   * - ``box``
+     - pair
+     - m
+     - ``None``
+     - a closed cylindrical box behind the baffle (radius, depth) instead of the rear half-space (empty: open behind)
 
 ``lp.FreeAir``
 ^^^^^^^^^^^^^^
@@ -995,7 +1000,7 @@ Given by the context: model.
      - integers, in .solve()
      - 
      - ``None``
-     - azimuthal orders m (empty: the axisymmetric modes, m = 0)
+     - azimuthal orders m of the structure in vacuo (empty: the axisymmetric modes, m = 0; the coupled and acoustic modes are axisymmetric)
    * - ``method``
      - choice, in .solve()
      - 
@@ -2266,7 +2271,7 @@ Elastic walls
 ``lp.Scene.walls``
 ^^^^^^^^^^^^^^^^^^
 
-Elastic cabinet walls: shells (MITC3) on the walls of the cavity mesh, coupled to the cavity air through their in-vacuo modes (configuration cavity). material: library name or lp.Material; thickness [m] (or lp.P); damping: lp.Rayleigh() (default), lp.Hysteretic(), lp.Undamped(); fixed: "edges" (the panel edges — folds sharper than `angle` — and the rims of the driver cut-outs are clamped) or a function of the node coordinates (n, 3) returning a mask of clamped nodes; f_max: wall modes kept (default: the cavity's). The shells lie on the inner faces of the walls (no offset), one per panel (a board wet on both faces: one side). With the outside air (cavity() + exterior()) the outer face of each wall moves with its shell (rigid through the thickness) and radiates; else it is in vacuo. With one merged air domain (merged(), an lp.cabinets Box / Step: openings, a labyrinth's boards) every wet face of the walls moves with its shell in that air.
+Elastic cabinet walls: shells (MITC3) on the walls of the cavity mesh, coupled to the cavity air through their in-vacuo modes (configuration cavity). material: library name or lp.Material; thickness [m] (or lp.P); damping: lp.Rayleigh() (default), lp.Hysteretic(), lp.Undamped(); fixed: "joined" (the panels joined at their folds — one folded shell — held where the walls end: the rims of the driver cut-outs, the port tubes, the ground), "edges" (every fold sharper than `angle` clamped too: each panel an independent clamped plate, the stiffest — an upper bound on the wall frequencies) or a function of the node coordinates (n, 3) returning a mask of clamped nodes; f_max: wall modes kept (default: the cavity's). The shells lie on the inner faces of the walls (no offset), one per panel (a board wet on both faces: one side). With the outside air (cavity() + exterior()) the outer face of each wall moves with its shell (rigid through the thickness) and radiates; else it is in vacuo. With one merged air domain (merged(), an lp.cabinets Box / Step: openings, a labyrinth's boards) every wet face of the walls moves with its shell in that air.
 
 Given by the context: scene.
 
@@ -2297,8 +2302,8 @@ Given by the context: scene.
    * - ``fixed``
      - choice
      - 
-     - ``'edges'``
-     - edges: the panel edges and the driver cut-out rims are clamped
+     - ``'joined'``
+     - joined: the panels joined at their folds (one folded shell), held where the walls end — the driver cut-outs, the port tubes, the ground · edges: every panel clamped along its edges (independent plates: the stiffest) Choices: joined, edges.
    * - ``f_max``
      - number
      - Hz
