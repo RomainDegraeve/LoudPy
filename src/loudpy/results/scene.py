@@ -112,6 +112,26 @@ class DriverResponse:
         return driver_surface(self.modes, self.q[i], (0.0, 0.0, 0.0) if local else self.frame, **kwargs)
 
 
+def cavity_mesh(res, cavity=None):
+    """The cavity mesh of results that keep the cavity's modes (a scene's response, its coupled modes): geometry.Mesh,
+    TET10 group "air" — from the results, or from a CavityModes (physics.modal; files written before the cavity
+    cells were stored). One Mesh object per result: plots reuse its grid."""
+    from loudpy.geometry.mesh import Mesh, MeshGroup
+    cache = res.__dict__.setdefault("_cavity_meshes", {})
+    if id(cavity) in cache:
+        return cache[id(cavity)][1]
+    cav = (getattr(res, "attachments", None) or {}).get("cavity")
+    if cavity is not None:
+        nodes, tets = cavity.nodes, cavity.tets
+    elif cav is not None and "tets" in cav:
+        nodes, tets = np.asarray(cav["nodes"]), np.asarray(cav["tets"])
+    else:
+        raise ResultsError("no cavity cells in these results: pass cavity=CavityModes.load(…_modes.h5)")
+    mesh = Mesh(np.arange(len(nodes)), np.asarray(nodes, float), {"air": MeshGroup("air", 3, "tet10", tets)})
+    cache[id(cavity)] = (cavity, mesh)
+    return mesh
+
+
 class SceneResults(FrequencyResults):
     """Frequency response of a 3D scene: driver (and wall) modal amplitudes, cavity modal pressures, the
     exterior field and its DtN expansion (see the module docstring)."""
@@ -520,20 +540,7 @@ class SceneResults(FrequencyResults):
     def cavity_mesh(self, cavity=None):
         """The cavity mesh (geometry.Mesh, TET10 group "air"): from the results, or from a CavityModes
         (physics.modal; for result files written before the cavity cells were stored)."""
-        from loudpy.geometry.mesh import Mesh, MeshGroup
-        cache = self.__dict__.setdefault("_cavity_meshes", {})
-        if id(cavity) in cache:                                  # one Mesh object: plots reuse its grid
-            return cache[id(cavity)][1]
-        cav = self.attachments.get("cavity")
-        if cavity is not None:
-            nodes, tets = cavity.nodes, cavity.tets
-        elif cav is not None and "tets" in cav:
-            nodes, tets = np.asarray(cav["nodes"]), np.asarray(cav["tets"])
-        else:
-            raise ResultsError("no cavity cells in these results: pass cavity=CavityModes.load(…_modes.h5)")
-        mesh = Mesh(np.arange(len(nodes)), np.asarray(nodes, float), {"air": MeshGroup("air", 3, "tet10", tets)})
-        cache[id(cavity)] = (cavity, mesh)
-        return mesh
+        return cavity_mesh(self, cavity)
 
     def cavity_field(self, f: float, cavity=None):
         """Field: the pressure in the cavity (cavity modes) at the frequency nearest f."""

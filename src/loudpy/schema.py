@@ -711,6 +711,14 @@ def _catalog() -> dict[str, Block]:
             _p("thickness", "number", "m", "its thickness (empty: the walls', else measured on the cabinet)",
                optional=True, min=0),
             _p("damping", "block", help="its damping (empty: the walls')", of="damping", optional=True)]),
+        _make("Scene.mesh_size", "scene.air", lp.Scene.mesh_size, [
+            _p("on", "text", help="the part: a driver's name, walls (the cabinet's faces), openings (around the ports "
+               "and slots) or ground"),
+            _p("size", "number", "m", "the air's element size on its faces, in every air mesh (empty: the air's own)",
+               min=0, optional=True),
+            _p("near", "pair", "m", "the size held to the first distance from the faces, growing to the mesh's far "
+               "size at the second (empty: the air's)", optional=True)],
+            context=("scene",)),
         _make("Scene.keep", "scene.air", lp.Scene.keep, [
             _p("meshes", "texts", help="meshes used as they are while their file exists, even out of date: cavity, "
                "walls, air (every band), air <top frequency>, all")],

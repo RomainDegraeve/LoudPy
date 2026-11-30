@@ -5,6 +5,26 @@ versions follow [Semantic Versioning](https://semver.org/) (0.x: the API may sti
 
 ## [Unreleased]
 
+- **Sizes on parts in 3D (phase C2).** `scene.mesh_size(on, size, near=…)`: the air's element size on the faces of
+  one part — a driver (by name), the cabinet's `"walls"`, one panel (`"panel back"`: a Box's side, `"panel 0"`: a STEP
+  wall solid, inner and outer faces), the `"openings"` or the `"ground"` — in every air mesh that has them (cavity,
+  outside or merged air, room); it replaces the air's own size there and a mesh depends on it (built again).
+  `scene.parts()`, `scene.mesh_sizes`; a `Scene.mesh_size` node in documents. Every air mesh is sized by one rule
+  (`geometry.meshing3d.size_field`: a ramp per set of faces, the smallest wins) instead of three copies.
+- **One source for a scene's settings (phase C2).** The settings as given (`cavity()`, `exterior()` / `merged()`,
+  `walls()`, `room()`, `mesh_size()`) are the only state a scene keeps; their values (lp.P resolved) are derived from
+  them and the parameters when read. A copy, `with_parameters()`, `restore()` and a changed parameter follow (a
+  copy used to hold the unresolved settings until meshed; the meshers swapped resolved copies in and out).
+- **3D coupled modes show their pressure.** `lp.Modes(scene)` keeps the cavity's modes with its results: each mode's
+  cavity pressure is `res.field("p", index=k)` (P ψ), drawn by the ready-made "Pressure field" plot (these results
+  had no mode shape plot left in the interface since the plotting rewrite).
+- `Scene.vented_box` refuses a cabinet without openings at once (the scene's check refused it later).
+- **The scene's air as two choices (phase C2).** `scene.set_air(inside, outside, f_max=…)`: inside `"modes"` /
+  `"joined"` / `"none"` × outside `"none"` / `"open"` / `"room"` (`AIR_TABLE`: the six pairs offered and their
+  configuration), with loudpy's presets for f_max, what was set on an air of the same kind kept, the walls kept where
+  they can be, a refused pair leaving the scene as it was; `scene.air_choice`. The interface sets its Air node through
+  it (its own copy of the presets is gone).
+
 - **The motor is the drive's (phase C2).** A coil's motor (its blocked impedance and force factor: Semi, LR2, Leach,
   Wright) is given once, in what drives it: `lp.Voltage(U, motor=…)` (any coil model; or its Semi values Re, Bl, Le,
   n) or a circuit's `Coil(…, model=…)`. The structure's `lp.Coil` boundary says only where the force acts and a scene's

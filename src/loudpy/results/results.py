@@ -649,7 +649,29 @@ class ModeResults(Results):
         return f
 
     def field(self, name: str, index: int | None = None, f: float | None = None) -> Field:
+        if canonical(name) == "p" and self.cavity_modal:
+            return self._cavity_pressure(index, f)
         return super().field(name, index, f)
+
+    @property
+    def cavity_modal(self) -> bool:
+        """Coupled modes of a 3D scene (drivers + cavity modes): each mode's cavity pressure is P ψ, the cavity's
+        modes kept with the results ("p" a field of every mode)."""
+        b = self.blocks[0] if self.blocks else None
+        return (b is not None and "P" in b.extra and "p" not in b.fields
+                and (getattr(self, "attachments", None) or {}).get("cavity") is not None)
+
+    def _cavity_pressure(self, index, f) -> Field:
+        from loudpy.results.scene import cavity_mesh
+        b, i, g = self._locate(index, f)
+        cav = self.attachments["cavity"]
+        P = np.asarray(b.extra["P"][i])
+        psi = np.asarray(cav["psi"], float)
+        n = min(len(P), psi.shape[1])
+        p = psi[:, :n] @ (np.real(P[:n]) if self.real else P[:n])
+        return Field("p", cavity_mesh(self), p, float(b.values[i]), "f",
+                     {k: v[i] for k, v in b.extra.items() if np.ndim(v) == 1},
+                     meta=self._meta(index=g, block=b.label, region="cavity"))
 
     def table(self):
         """pandas DataFrame, one row per mode: set, order m, frequency f [Hz], damping ratio ζ."""

@@ -498,6 +498,9 @@ def coupled_modes(study, f_max=None):
     block = Block({}, f, {}, {"zeta": zeta, "s": s, "q": Xq.T, "P": XP.T}, {"configuration": "cavity"}, "coupled")
     res = ModeResults([block], dict(study="Modes", scene=True), {})
     res.attachments = _attachments(scene, drivers)
+    res.attachments["cavity"] = dict(nodes=cav.nodes, tets=cav.tets, psi=cav.psi.astype(np.float32),   # (each mode's
+                                     kappa2=cav.kappa2, meta=dict(f_max=scene._cavity.f_max,          #  pressure: P ψ)
+                                                                  volume=float(cav.volume)))
     if cpl.walls is not None:
         res.attachments["walls"] = _wall_attachment(cpl.walls, len(drivers))
     return res

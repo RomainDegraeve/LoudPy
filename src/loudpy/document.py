@@ -715,6 +715,10 @@ def _describe_scene(s) -> dict:
                                                if k in {p.name for p in b.params} and
                                                (b.param(k).default is schema.REQUIRED or
                                                 schema.to_value(v) != schema.to_value(b.param(k).default))}})
+    for part, sz in getattr(s, "_sizes_spec", {}).items():         # sizes on parts (Scene.mesh_size)
+        settings.append({"type": "Scene.mesh_size", "params": {"on": part, "size": schema.to_value(sz.size),
+                                                               **({"near": schema.to_value(list(sz.near))}
+                                                                  if sz.near is not None else {})}})
     if getattr(s, "_keep", ()):
         settings.append({"type": "Scene.keep", "params": {"meshes": list(s._keep)}})
     return {"type": "Scene", "params": params, "drivers": drivers, "settings": settings}

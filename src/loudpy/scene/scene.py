@@ -28,6 +28,8 @@ and the meshes (one per frequency band for the FE air, sized per wavelength).
 """
 from __future__ import annotations
 
+from typing import Any
+
 import hashlib
 import inspect
 import json
@@ -107,6 +109,39 @@ def known_openings(cabinet) -> list:
 def _n_voids(cab) -> int:
     """How many inside voids a cabinet has (several: sealed chambers beside the main inside air)."""
     return len(cab.inner) if isinstance(cab.inner, list) else 1
+
+
+AIR_TABLE = {                                            # (inside, outside) → (configuration, what it is)
+    ("modes", "none"): ("cavity", "the inside air as its modes, no outside air (the drivers' fronts in vacuo)"),
+    ("modes", "open"): ("cavity+exterior", "the inside air as its modes, the outside as FE air bounded by the exact "
+                                           "radiation condition (sealed boxes)"),
+    ("none", "open"): ("exterior", "the outside air only (FE + exact radiation), the inside not modelled"),
+    ("joined", "open"): ("merged", "one FE air inside, through the openings and outside (vented boxes)"),
+    ("modes", "room"): ("cavity+room", "the inside air as its modes, a closed room's air as its modes"),
+    ("joined", "room"): ("room", "one air inside, through the openings and in a closed room, as the room's modes"),
+}
+CONFIGURATION_AIRS = {c: pair for pair, (c, _) in AIR_TABLE.items()}
+INSIDE = ("modes", "joined", "none")                     # the inside air: its modes, one air with the outside, none
+OUTSIDE = ("none", "open", "room")                       # the outside air: none, FE + exact radiation, a room's modes
+WALLED = ("cavity", "cavity+exterior", "merged")         # the configurations elastic walls work in
+
+PARTS = ("walls", "openings", "ground")                  # parts an air mesh is sized on, besides each driver
+
+
+@dataclass
+class _Size:
+    """An air element size on a part's faces (Scene.mesh_size): size [m], near (d_near, d_far) [m] or None (the
+    air's own)."""
+    size: float                                          # (or an lp.P)
+    near: tuple | None = None
+
+    def __post_init__(self):
+        if isinstance(self.size, (int, float)) and not self.size > 0:
+            raise ModelError(f"mesh_size: size must be > 0 m, got {self.size!r}")
+        if self.near is not None:
+            self.near = tuple(self.near)
+            if len(self.near) != 2:
+                raise ModelError(f"mesh_size: near=(d_near, d_far) [m], got {self.near!r}")
 
 
 @dataclass
@@ -210,14 +245,12 @@ class Scene:
         names = [d.name for d in self.drivers]
         if len(set(names)) != len(names):
             raise ModelError(f"driver names must be unique: {names}")
-        self._cavity: _Cavity | None = None              # settings as resolved for the last meshing
-        self._open: _OpenAir | None = None
-        self._walls: _Walls | None = None
-        self._walls_spec: _Walls | None = None
-        self._cavity_spec: _Cavity | None = None         # settings as given (may hold lp.P references)
-        self._open_spec: _OpenAir | None = None
-        self._room: _RoomAir | None = None
+        self._cavity_spec: _Cavity | None = None         # the settings as given — their one source (may hold lp.P):
+        self._open_spec: _OpenAir | None = None          # _cavity, _open, _walls, _room are these resolved (the
+        self._walls_spec: _Walls | None = None           # parameters' values), derived when read (_resolved)
         self._room_spec: _RoomAir | None = None
+        self._sizes_spec: dict = {}                       # {part: _Size}: mesh_size(on=…), every air mesh
+        self._overrides: dict = {}                        # (a resolved setting replaced while a mesh is built)
         self.folder: Path | None = None
         self.room_mesh: Path | None = None
         self.cavity_mesh: Path | None = None
@@ -225,6 +258,45 @@ class Scene:
         self.band_meshes: list[dict] = []
         self.hemisphere: dict | None = None
         self._keep: tuple = ()                                            # meshes used as they are (keep())
+
+    # ── the settings: as given (…_spec, the one source) and resolved (lp.P → values), derived and cached ─────────────
+    def _resolved(self, key: str):
+        """One setting with the parameters' values (lp.P resolved): "cavity", "open", "walls", "room" or "sizes" —
+        derived from the setting as given, computed again when it or a parameter changes (never a second copy kept
+        by hand); each on its own (a setting that cannot be resolved does not stop the others being read)."""
+        if key in self._overrides:
+            return self._overrides[key]
+        from loudpy.model.parameters import resolve
+        spec: Any = {"cavity": self._cavity_spec, "open": self._open_spec, "walls": self._walls_spec,
+                     "room": self._room_spec, "sizes": self._sizes_spec}[key]
+        params = tuple(sorted((k, repr(v)) for k, v in dict(self.parameters).items()))
+        cache = self.__dict__.setdefault("_resolved_cache", {})
+        hit = cache.get(key)
+        if hit is None or hit[0] is not spec or hit[1] != params:
+            value = {k: resolve(v, self.parameters) for k, v in spec.items()} if key == "sizes" else \
+                resolve(spec, self.parameters)
+            hit = cache[key] = (spec, params, value)
+        return hit[2]
+
+    @property
+    def _sizes(self) -> dict:
+        return self._resolved("sizes")
+
+    @property
+    def _cavity(self) -> "_Cavity | None":
+        return self._resolved("cavity")
+
+    @property
+    def _open(self) -> "_OpenAir | None":
+        return self._resolved("open")
+
+    @property
+    def _walls(self) -> "_Walls | None":
+        return self._resolved("walls")
+
+    @property
+    def _room(self) -> "_RoomAir | None":
+        return self._resolved("room")
 
     @property
     def rho(self) -> float:
@@ -281,6 +353,9 @@ class Scene:
         on both faces. cabinet: an lp.cabinets.Box with ports / Step with openings, or a builder.
             scene = lp.Scene.vented_box(lp.cabinets.Box(0.2, 0.3, 0.18, wall=0.015, ports=[port]), hp, at=(0.1, 0.19))
         """
+        if not known_openings(cabinet):
+            raise ModelError("Scene.vented_box: this cabinet has no openings (ports, slots) — one air through them "
+                             "needs some; a sealed box is Scene.sealed_box (its inside as modes)")
         scene = cls(cabinet, cls._placed(driver, at, name), air=air)
         scene.merged(ground=ground, bands=cls.bands(f_max), points_per_wavelength=4.0, max_size=0.06,
                      driver_size=0.003, margin=0.05, file=air_file)
@@ -301,12 +376,95 @@ class Scene:
         from loudpy.plot.scene3d import default_cameras
         return default_cameras(self.bounds(), [d.frame.origin for d in self.drivers])
 
+    def parts(self) -> list[str]:
+        """The parts whose faces an air mesh can be sized on (mesh_size): each driver (by name), "walls" (the
+        cabinet's faces), "openings" (the faces around ports and slots, an lp.cabinets cabinet that has some),
+        "ground" (an outside air standing on the ground)."""
+        out = [d.name for d in self.drivers] + ["walls"]
+        if type(self.cabinet).__name__ == "Box":                       # (a STEP cabinet: "panel <solid index>")
+            out += [f"panel {p}" for p in ("front", "back", "left", "right", "top")] + \
+                (["panel bottom"] if self.cabinet.bottom else [])
+        if known_openings(self.cabinet):
+            out.append("openings")
+        if self._open_spec is not None and self._open_spec.shape == "hemisphere":
+            out.append("ground")
+        return out
+
+    def mesh_size(self, on: str, size=None, near=None) -> "Scene":
+        """
+        The air's element size on the faces of one part, in every air mesh that has them (the inside air's modes,
+        the outside or merged air, the room): on = a driver's name, "walls" (the cabinet's faces), a panel of the
+        cabinet ("panel back": a Box's side, "panel 0": a STEP wall solid — its inner and outer faces, as
+        walls(panels=…) names them; with "walls" too, the smaller size wins), "openings" (the faces around ports and slots) or "ground";
+        size [m] held to near[0] from the faces, then growing to that
+        mesh's far size at near[1] (default: that air's near=). It replaces the air's own size there (driver_size,
+        a driver's mesh_size, the cabinet's port_size); size=None: back to them. lp.P values welcome.
+            scene.mesh_size("tweeter", 0.0015)                    # finer on the tweeter, in every air
+            scene.mesh_size("walls", 0.008, near=(0.0, 0.04))
+        """
+        names = [d.name for d in self.drivers]
+        if on not in names and on not in PARTS and not str(on).startswith("panel "):
+            raise ModelError(f"mesh_size: on= a driver ({', '.join(names) or 'none placed'}), one of "
+                             f"{', '.join(PARTS)} or a panel (\"panel back\", \"panel 0\"), got {on!r}")
+        sizes = dict(self._sizes_spec)
+        if size is None:
+            sizes.pop(on, None)
+        else:
+            sizes[on] = _Size(size, near)
+        self._sizes_spec = sizes
+        return self
+
+    @property
+    def mesh_sizes(self) -> dict:
+        """What mesh_size() set on each part, as given — {part: (size, near or None)}."""
+        return {k: (v.size, v.near) for k, v in self._sizes_spec.items()}
+
+    def _panel_surfaces(self, vols) -> dict:
+        """{"panel <key>": [surface tags]}: the faces of the air volumes on the cabinet's panels a size is set on
+        (mesh_size), labelled by the cabinet itself (wall_panels: a Box's sides, a STEP wall solid's index; a Box's
+        outer faces by locate) — sets of surfaces for the size field, not physical groups."""
+        wanted = {p for p in self._sizes if str(p).startswith("panel ")}
+        cab = self._cabinet()
+        if not wanted or not hasattr(cab, "wall_panels"):
+            return {}
+        g = gmsh_module()
+        g.model.occ.synchronize()
+        faces = sorted({abs(t) for _, t in g.model.getBoundary([(3, v) for v in vols], combined=False,
+                                                                 oriented=False)})
+        centers, normals = [], []
+        for t in faces:                                               # each face's centre, its normal into the air
+            c = np.array(g.model.occ.getCenterOfMass(2, t), float)
+            n = np.array(g.model.getNormal(t, g.model.getParametrization(2, t, c.tolist())), float)
+            if not any(g.model.isInside(3, v, (c + 1e-5 * n).tolist()) for v in vols):
+                n = -n
+            centers.append(c)
+            normals.append(n)
+        labels, _ = cab.wall_panels(np.array(centers), np.array(normals))
+        out: dict = {}
+        for t, lab, c in zip(faces, labels, centers):
+            if lab is None and hasattr(cab, "locate"):                # (a Box: its outer faces)
+                hit = cab.locate(c)
+                lab = hit[0] if hit else None
+            if lab is not None and f"panel {lab}" in wanted:
+                out.setdefault(f"panel {lab}", []).append(t)
+        return out
+
+    def _part_ramps(self, ramps: dict, drivers: list[str], near) -> dict:
+        """ramps {surface name: (h, d_near, d_far)} of an air mesh with the sizes set on parts (mesh_size) in place
+        of the air's own: drivers = this mesh's names of the drivers' faces, in order; near: the air's ramp."""
+        out = dict(ramps)
+        names = {d.name: drivers[j] for j, d in enumerate(self.drivers)}
+        for part, s in self._sizes.items():
+            n0, n1 = s.near if s.near is not None else near
+            out[names.get(part, part)] = (float(s.size), float(n0), float(n1))
+        return out
+
     def cavity(self, mesh_size=(0.003, 0.012), f_max=6000.0, eta=0.0, near=(0.005, 0.06), file="cavity.msh",
                cache_modes=True):
         """The cabinet air as rigid-wall cavity modes (configurations A and B)."""
         if self._open is not None and self._open.kind == "merged":
             raise ModelError("a merged air domain already contains the cabinet air")
-        self._cavity = self._cavity_spec = _Cavity(tuple(mesh_size), tuple(near), f_max, eta, file, cache_modes)
+        self._cavity_spec = _Cavity(tuple(mesh_size), tuple(near), f_max, eta, file, cache_modes)
         return self
 
     def walls(self, material="MDF", thickness=0.018, damping=None, fixed="joined", f_max=None, angle=30.0,
@@ -340,7 +498,7 @@ class Scene:
             if not isinstance(pnl, Panel):
                 raise ModelError(f"walls panels: {key!r} → lp.cabinets.Panel(material, thickness, damping), "
                                  f"got {pnl!r}")
-        self._walls = self._walls_spec = _Walls(material, thickness, damping, fixed, f_max, angle,
+        self._walls_spec = _Walls(material, thickness, damping, fixed, f_max, angle,
                                                 dict(panels) if panels else None,
                                                 None if mesh_size is None else tuple(mesh_size))
         return self
@@ -353,7 +511,7 @@ class Scene:
         free space ("sphere"), with the exact DtN on it (truncation "dtn") or the local absorbing condition ("abc":
         cheaper, approximate — give it more margin)."""
         self._no_room("exterior()")
-        self._open = self._open_spec = _OpenAir("exterior", ground, level, margin, [tuple(b) for b in bands],
+        self._open_spec = _OpenAir("exterior", ground, level, margin, [tuple(b) for b in bands],
                                                 points_per_wavelength, max_size, driver_size, tuple(near),
                                                 plug_from, file, shape, truncation, baffle)
         return self
@@ -365,7 +523,7 @@ class Scene:
         if self._cavity is not None:
             raise ModelError("a merged air domain replaces the cavity modes: remove cavity()")
         self._no_room("merged()")
-        self._open = self._open_spec = _OpenAir("merged", ground, level, margin, [tuple(b) for b in bands],
+        self._open_spec = _OpenAir("merged", ground, level, margin, [tuple(b) for b in bands],
                                                 points_per_wavelength, max_size, driver_size, tuple(near),
                                                 plug_from, file, shape, truncation, baffle)
         return self
@@ -381,23 +539,22 @@ class Scene:
         """
         if self._open is not None:
             raise ModelError(f"a room replaces the open air ({self._open.kind}()): one or the other")
-        self._room = self._room_spec = _RoomAir(room, f_max, modes_to, eta, None if mesh_size is None else
+        self._room_spec = _RoomAir(room, f_max, modes_to, eta, None if mesh_size is None else
                                                 tuple(mesh_size), tuple(near), file, cache_modes)
         return self
 
     def walls_f_max(self) -> float | None:
         """The frequency the walls' modes are kept up to [Hz]: walls(f_max=), else the cavity's f_max, else twice
         the top of the air bands (None: no elastic walls)."""
-        from loudpy.model.parameters import resolve
-        w = resolve(self._walls_spec, self.parameters)
+        w = self._walls
         if w is None:
             return None
         if w.f_max:
             return float(w.f_max)
-        cav = resolve(self._cavity_spec, self.parameters)
+        cav = self._cavity
         if cav is not None:
             return float(cav.f_max)
-        opn = resolve(self._open_spec, self.parameters)
+        opn = self._open
         return 2.0 * max(b[1] for b in opn.bands) if opn is not None and opn.bands else None
 
     def modal_bases(self) -> list[dict]:
@@ -407,18 +564,17 @@ class Scene:
         [{"name", "kind", "cut_off", "set_by"}]. A response above a basis's cut-off misses its modes there
         (FrequencyResponse refuses it; below 1.5 × it says so).
         """
-        from loudpy.model.parameters import resolve
         out = []
         for d in self.drivers:
             f = np.asarray(getattr(d.driver.modes, "freq", []), float)
             out.append(dict(name=f"driver {d.name!r}", kind="driver", cut_off=float(f.max()) if f.size else 0.0,
                             set_by="its modes' f_max (lp.Modes(model).solve(f_max=…), Driver.from_modes(f_max=…))"))
-        cav = resolve(self._cavity_spec, self.parameters)
+        cav = self._cavity
         if cav is not None:
             out.append(dict(name="cavity", kind="cavity", cut_off=float(cav.f_max), set_by="cavity(f_max=…)"))
         if self._walls_spec is not None and self.walls_f_max() is not None:
             out.append(dict(name="walls", kind="walls", cut_off=self.walls_f_max(), set_by="walls(f_max=…)"))
-        room = resolve(self._room_spec, self.parameters)
+        room = self._room
         if room is not None:
             out.append(dict(name="room", kind="room", cut_off=float(room.modes_to * room.f_max),
                             set_by="room(modes_to=…, f_max=…)"))
@@ -455,20 +611,19 @@ class Scene:
             before = scene.settings;  …;  scene.restore(before)          # undo
         """
         return {"cavity": self._cavity_spec, "air": self._open_spec, "walls": self._walls_spec, "room": self._room_spec,
-                "keep": self._keep}
+                "sizes": dict(self._sizes_spec), "keep": self._keep}
 
     def restore(self, settings: dict) -> "Scene":
         """Set the air, the walls and the kept meshes from a dict like scene.settings (a key left out: none)."""
         cav, air, walls = settings.get("cavity"), settings.get("air"), settings.get("walls")
         if cav is not None and air is not None and getattr(air, "kind", None) == "merged":
             raise ModelError("a merged air domain replaces the cavity modes: give cavity=None with it")
-        self._cavity = self._cavity_spec = cav
-        self._open = self._open_spec = air
-        self._walls = self._walls_spec = walls
+        self._cavity_spec, self._open_spec, self._walls_spec = cav, air, walls
         room = settings.get("room")
         if room is not None and air is not None:
             raise ModelError("a room replaces the open air: give air=None with it")
-        self._room = self._room_spec = room
+        self._room_spec = room
+        self._sizes_spec = dict(settings.get("sizes") or {})
         self._keep = tuple(settings.get("keep", ()))
         return self
 
@@ -479,13 +634,7 @@ class Scene:
             return None
         if self.hemisphere:
             return dict(self.hemisphere)
-        from loudpy.model.parameters import resolve
-        saved = self._open
-        self._open = resolve(self._open_spec, self.parameters)
-        try:
-            return dict(self._hemisphere())
-        finally:
-            self._open = saved
+        return dict(self._hemisphere())
 
     def _kept(self, what: str) -> bool:
         """keep() names this mesh ("cavity", "walls", or a band "<kind>_<f_hi>")."""
@@ -500,6 +649,66 @@ class Scene:
         _kind, _, f_hi = what.partition("_")
         return bool(f_hi) and ("air" in k or any(n.startswith("air ") and abs(float(n[4:]) - float(f_hi)) < 0.5
                                                  for n in k))
+
+    @property
+    def air_choice(self) -> tuple[str, str]:
+        """The scene's air as its two choices (inside, outside) — AIR_TABLE says what each pair is."""
+        return CONFIGURATION_AIRS[self.configuration]
+
+    def set_air(self, inside: str, outside: str, f_max: float = 3000.0, eta: float = 0.02, room=None,
+                walls="keep") -> "Scene":
+        """
+        The scene's air as two choices (AIR_TABLE: what combines, what each pair is): inside — "modes" (the cabinet's
+        air as its rigid-wall modes, to 2 f_max), "joined" (one FE air with the outside, through the openings) or
+        "none"; outside — "none", "open" (FE air on the ground, or in free space, its exact radiation condition, 1 kHz
+        bands to f_max) or "room" (a closed room's modes up to f_max; room: an lp.rooms room, default the scene's
+        room). loudpy's presets (Scene.sealed_box / vented_box); what was set on an air of the same kind is kept (its
+        mesh sizes, files, bound, points per wavelength). walls: "keep" (the elastic walls stay where they can), None,
+        or walls set before (scene.settings["walls"]). Each setting is then changed by its own call (cavity(), …).
+            scene.set_air("modes", "open", f_max=2000)          # cavity modes + outside air ("cavity+exterior")
+        """
+        import dataclasses
+        if (inside, outside) not in AIR_TABLE:
+            raise ModelError(f"set_air: inside={inside!r} with outside={outside!r} is not offered; the pairs: "
+                             + "; ".join(f"{i} + {o} ({c})" for (i, o), (c, _) in AIR_TABLE.items()))
+        st = self.settings
+        old_cav, old_open, old_room = st["cavity"], st["air"], st["room"]
+        walls = st["walls"] if walls == "keep" else walls
+        config = AIR_TABLE[(inside, outside)][0]
+        cav = opn = new_room = None
+        if inside == "modes":
+            cav = _Cavity(mesh_size=(0.003, 0.012), f_max=2 * f_max, eta=eta)
+            if old_cav is not None:
+                cav = dataclasses.replace(cav, mesh_size=old_cav.mesh_size, near=old_cav.near, file=old_cav.file,
+                                          cache_modes=old_cav.cache_modes)
+        if outside == "open":
+            kind = "merged" if inside == "joined" else "exterior"
+            opn = _OpenAir(kind, bands=self.bands(f_max), points_per_wavelength=4.0 if kind == "merged" else 4.5,
+                           max_size=0.06, driver_size=0.003, margin=0.05,
+                           file="air_{f_hi:.0f}Hz.msh" if kind == "merged" else "exterior_{f_hi:.0f}Hz.msh")
+            if old_open is not None:
+                opn = dataclasses.replace(opn, points_per_wavelength=old_open.points_per_wavelength)
+            if old_open is not None and old_open.kind == kind:
+                opn = dataclasses.replace(opn, ground=old_open.ground, level=old_open.level,
+                                          margin=old_open.margin, max_size=old_open.max_size,
+                                          driver_size=old_open.driver_size, near=old_open.near,
+                                          plug_from=old_open.plug_from, file=old_open.file, shape=old_open.shape,
+                                          truncation=old_open.truncation, baffle=old_open.baffle)
+        if outside == "room":
+            if room is None and old_room is None:
+                raise ModelError("set_air(…, \"room\"): give the room (lp.rooms.Box / Step)")
+            new_room = _RoomAir(room, f_max) if old_room is None else \
+                dataclasses.replace(old_room, f_max=f_max, **({} if room is None else {"room": room}))
+        keep_walls = walls if config in WALLED else None
+        before = self.settings
+        self.restore({"cavity": cav, "air": opn, "walls": keep_walls, "room": new_room, "sizes": st["sizes"],
+                      "keep": st["keep"]})
+        try:
+            self.check()
+        except ModelError:
+            self.restore(before)
+            raise
+        return self
 
     @property
     def configuration(self) -> str:
@@ -525,14 +734,9 @@ class Scene:
         (every band), "air <f_hi>" (one band), as keep() names them — and leave the others alone
         (a mesh-only run: the scene is then not ready to solve).
         """
-        from loudpy.model.parameters import resolve
         self.folder = Path(folder)
         self.folder.mkdir(parents=True, exist_ok=True)
         config = self.configuration
-        self._cavity = resolve(self._cavity_spec, self.parameters)          # lp.P → values
-        self._open = resolve(self._open_spec, self.parameters)
-        self._walls = resolve(self._walls_spec, self.parameters)
-        self._room = resolve(self._room_spec, self.parameters)
         if self._room is not None and self._walls is not None:
             raise ModelError("elastic walls in a room: not yet (their outer faces do not load the room's modes) — "
                              "remove walls() or the room")
@@ -583,43 +787,36 @@ class Scene:
         but keep() names it: used as it is) or "missing". Nothing is meshed here. folder: the one the scene was
         meshed in by default.
         """
-        from loudpy.model.parameters import resolve
         folder = Path(folder) if folder is not None else self.folder
         if folder is None:
             raise StateError("give the folder of the meshes (or mesh the scene first)")
-        saved = (self._cavity, self._open, self._walls, self._room)
-        cav, opn = resolve(self._cavity_spec, self.parameters), resolve(self._open_spec, self.parameters)
-        self._cavity, self._open, self._walls = cav, opn, resolve(self._walls_spec, self.parameters)
-        self._room = resolve(self._room_spec, self.parameters)
-        try:
-            items: list[tuple] = []
-            if cav is not None:
-                items.append(("cavity", "cavity", folder / cav.file, None))
-            if self._walls is not None and opn is not None and opn.kind == "merged":
-                name = "walls_" + Path(opn.file.format(kind="merged", f_hi=opn.bands[0][1])).stem + ".msh"
-                items.append(("walls", "inside air of the walls", folder / name, None))
-            if opn is not None:
-                for f_lo, f_hi in opn.bands:
-                    h = min(opn.max_size, self.c / f_hi / opn.points_per_wavelength)
-                    items.append((f"{opn.kind}_{f_hi:.0f}", f"{opn.kind} {f_lo:g}–{f_hi:g} Hz",
-                                  folder / opn.file.format(kind=opn.kind, f_hi=f_hi), {"h": h}))
-            if self._room is not None:
-                items.append(("room", f"room to {self._room.f_max:g} Hz", folder / self._room.file, None))
-            out = []
-            for what, title, path, extra in items:
-                state = "missing"
-                if path.exists():
-                    sig_path = Path(str(path) + ".json")
-                    try:
-                        same = sig_path.exists() and same_signature(json.loads(sig_path.read_text()),
-                                                                     self._signature(what, extra))
-                    except (OSError, ValueError):
-                        same = False
-                    state = "built" if same else "kept" if self._kept(what) else "out of date"
-                out.append(dict(what=what, title=title, path=path, state=state))
-            return out
-        finally:
-            self._cavity, self._open, self._walls, self._room = saved
+        cav, opn = self._cavity, self._open
+        items: list[tuple] = []
+        if cav is not None:
+            items.append(("cavity", "cavity", folder / cav.file, None))
+        if self._walls is not None and opn is not None and opn.kind == "merged":
+            name = "walls_" + Path(opn.file.format(kind="merged", f_hi=opn.bands[0][1])).stem + ".msh"
+            items.append(("walls", "inside air of the walls", folder / name, None))
+        if opn is not None:
+            for f_lo, f_hi in opn.bands:
+                h = min(opn.max_size, self.c / f_hi / opn.points_per_wavelength)
+                items.append((f"{opn.kind}_{f_hi:.0f}", f"{opn.kind} {f_lo:g}–{f_hi:g} Hz",
+                              folder / opn.file.format(kind=opn.kind, f_hi=f_hi), {"h": h}))
+        if self._room is not None:
+            items.append(("room", f"room to {self._room.f_max:g} Hz", folder / self._room.file, None))
+        out = []
+        for what, title, path, extra in items:
+            state = "missing"
+            if path.exists():
+                sig_path = Path(str(path) + ".json")
+                try:
+                    same = sig_path.exists() and same_signature(json.loads(sig_path.read_text()),
+                                                                 self._signature(what, extra))
+                except (OSError, ValueError):
+                    same = False
+                state = "built" if same else "kept" if self._kept(what) else "out of date"
+            out.append(dict(what=what, title=title, path=path, state=state))
+        return out
 
     # signature: what a mesh depends on
     def _signature(self, what, extra=None):
@@ -648,6 +845,8 @@ class Scene:
             v = self._walls_sizes() if what == "walls" else (self._cavity or _Cavity()) if kind == "cavity" else \
                 self._open
             settings = {kind: {n: getattr(v, n) for n in mesh_keys[kind]}}
+        if self._sizes:                                               # sizes set on parts: in every air mesh
+            settings["sizes"] = {k: [v.size, v.near] for k, v in sorted(self._sizes.items())}
         sig = dict(what=what, cabinet=hashlib.sha256(src.encode()).hexdigest()[:16], drivers=drivers,
                    settings=settings, extra=extra, p2_nodes="curved")           # mid-edge nodes on the surfaces
         if self._cabinet_takes_parameters:
@@ -729,8 +928,11 @@ class Scene:
         r_c = [d.driver.r_rear for d in self.drivers]
         z_b = [d.driver.z_baffle for d in self.drivers]
         cv = self._cavity
+        names = ["interface_driver"] if self._single() else [f"interface_driver_{j}" for j in range(len(self.drivers))]
+        ramps = self._part_ramps({}, names, cv.near)
         mesh_cavity(path, vols[0], self._frames(), r_c[0] if self._single() else r_c,
-                    z_b[0] if self._single() else z_b, cv.mesh_size[0], cv.mesh_size[1], cv.near[0], cv.near[1])
+                    z_b[0] if self._single() else z_b, cv.mesh_size[0], cv.mesh_size[1], cv.near[0], cv.near[1],
+                    refine=ramps, parts=self._panel_surfaces(vols))
         g.clear()
 
     def _walls_sizes(self) -> "_Cavity":
@@ -742,12 +944,11 @@ class Scene:
     def _mesh_walls(self, path):
         """The inside air meshed for the shells of the elastic walls (a merged air domain has no cavity of its own):
         walls(mesh_size=), else the cavity's default sizes."""
-        saved = self._cavity
-        self._cavity, self._walls_pass = self._walls_sizes(), True      # (the inside air: its openings stay open)
+        self._overrides, self._walls_pass = {"cavity": self._walls_sizes()}, True   # (the inside air: open)
         try:
             self._mesh_cavity(path)
         finally:
-            self._cavity, self._walls_pass = saved, False
+            self._overrides, self._walls_pass = {}, False
 
     def _vertices(self, occ, solids):
         g = gmsh_module()
@@ -908,7 +1109,8 @@ class Scene:
         refine = {n: self._driver_ramp(j, near, r.near) for j, n in enumerate(names)}
         if cab.opening_size:
             refine["openings"] = (cab.opening_size, r.near[0], r.near[1])
-        mesh_volume(path, vols, classify, refine, far)                 # (a sealed chamber: a volume of its own)
+        mesh_volume(path, vols, classify, self._part_ramps(refine, names, r.near), far,
+                    parts=self._panel_surfaces(vols))                 # (a sealed chamber: a volume of its own)
         g.clear()
 
     def _mesh_open(self, path, h_far):
@@ -923,8 +1125,13 @@ class Scene:
                 raise MeshError(f"the exterior air is {len(vols)} volumes (expected one)")
             r_f = [d.driver.r_front for d in self.drivers]
             z_f = [d.driver.z_front for d in self.drivers]
+            fronts = ["interface_front"] if self._single() else \
+                [f"interface_front_{j}" for j in range(len(self.drivers))]
+            ramps = self._part_ramps({n: self._driver_ramp(j, o.driver_size, o.near) for j, n in enumerate(fronts)},
+                                     fronts, o.near)
             mesh_exterior(path, vols[0], self.dtn(), self._frames(), r_f[0] if self._single() else r_f,
-                          z_f[0] if self._single() else z_f, o.driver_size, h_far, o.near[0], o.near[1])
+                          z_f[0] if self._single() else z_f, o.driver_size, h_far, o.near[0], o.near[1],
+                          refine=ramps, parts=self._panel_surfaces(vols))
         else:
             boxes = [np.array(occ.getBoundingBox(3, t)).reshape(2, 3) for t in cab.openings]
             boxes = [(b[0] - cab.opening_margin, b[1] + cab.opening_margin) for b in boxes]
@@ -960,7 +1167,8 @@ class Scene:
             refine = {n: self._driver_ramp(j, o.driver_size, o.near) for j, n in enumerate(names)}
             if cab.opening_size:
                 refine["openings"] = (cab.opening_size, o.near[0], o.near[1])
-            mesh_volume(path, vols, classify, refine, h_far)
+            mesh_volume(path, vols, classify, self._part_ramps(refine, names, o.near), h_far,
+                        parts=self._panel_surfaces(vols))
         g.clear()
 
     # ── the model pattern (as lp.Model) ────────────────────────────────────
@@ -974,10 +1182,9 @@ class Scene:
         """A new, unmeshed scene with the same cabinet, drivers, air, parameters and settings."""
         import copy as _copy
         s = Scene(self.cabinet, self.drivers, self.air, self.parameters)
-        s._cavity = s._cavity_spec = _copy.copy(self._cavity_spec)
-        s._open = s._open_spec = _copy.copy(self._open_spec)
-        s._walls = s._walls_spec = _copy.copy(self._walls_spec)
-        s._room = s._room_spec = _copy.copy(self._room_spec)
+        s._cavity_spec, s._open_spec = _copy.copy(self._cavity_spec), _copy.copy(self._open_spec)
+        s._walls_spec, s._room_spec = _copy.copy(self._walls_spec), _copy.copy(self._room_spec)
+        s._sizes_spec = dict(self._sizes_spec)
         return s
 
     def with_parameters(self, **values) -> "Scene":

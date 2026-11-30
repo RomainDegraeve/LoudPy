@@ -159,6 +159,19 @@ Air configurations
      - the cabinet in a closed **room**, its air as modes, its walls absorbing (below)
      - a speaker in a listening room
 
+The same choice as two: the **inside** air (``"modes"``, ``"joined"`` to the outside through the openings, or
+``"none"``) and the **outside** air (``"none"``, ``"open"`` or a ``"room"``). ``scene.set_air(inside, outside,
+f_max=…)`` sets them with loudpy's presets for that top frequency (those of ``Scene.sealed_box`` / ``vented_box``:
+cavity modes to 2 f_max, 1 kHz air bands), keeping what was set on an air of the same kind (its mesh sizes, files,
+bound) and the elastic walls where they can stay; ``scene.air_choice`` gives the pair back and
+``loudpy.scene.scene.AIR_TABLE`` lists the six pairs offered, with the configuration each one is. A pair the cabinet
+cannot take (``"joined"`` air in a sealed box, cavity modes in a ported one) is refused and the scene left as it was.
+
+.. code-block:: python
+
+   scene.set_air("modes", "open", f_max=2000)      # "cavity+exterior": a sealed box radiating
+   scene.set_air("joined", "open", f_max=1000)     # "merged": a vented box, one air inside and out
+
 The exterior and merged air are meshed per frequency **band** (``bands=[(20, 1000), (1000, 2000)]``,
 ``points_per_wavelength``, ``max_size``, ``driver_size``); the ground is a rigid plane
 (``ground="y"``, ``level``) and the DtN hemisphere is sized automatically (``margin``). Their bound:
@@ -190,7 +203,22 @@ Each mesh is rebuilt only when what it depends on changes (the cabinet, the driv
 ``scene.mesh_files(folder)`` tells which are up to date without meshing. A mesh can be used as it is even when out
 of date with ``scene.keep(["cavity"])`` (``"walls"``, ``"air"`` for every band, ``"air 2000"`` for one band,
 ``"all"``), for example a fine cavity mesh kept while the air bands change; ``scene.mesh(folder, only=["air 2000"])``
-builds just the meshes named the same way. With one merged air domain and elastic
+builds just the meshes named the same way.
+
+**Sizes on parts.** ``scene.mesh_size("tweeter", 0.0015)`` sets the air's element size on the faces of one part, in
+every air mesh that has them (the inside air's modes, the outside or merged air, the room): a driver (by its name),
+``"walls"`` (the cabinet's faces), ``"openings"`` (around the ports and slots) or ``"ground"``. The size is held to
+``near[0]`` from the faces and grows to that mesh's far size at ``near[1]`` (``near=(d_near, d_far)``; default: the
+air's own ramp); it replaces the air's own size there (``driver_size``, a driver's ``mesh_size``, the cabinet's
+``port_size``), and ``size=None`` gives it back. ``scene.parts()`` lists the parts of a scene, ``scene.mesh_sizes``
+what is set; every air mesh is sized by the same rule (the smallest of the ramps wins).
+
+.. code-block:: python
+
+   scene.mesh_size("tweeter", 0.0015)                       # its dome's details, in every air
+   scene.mesh_size("walls", 0.008, near=(0.0, 0.04))        # the cabinet's faces a little finer
+
+With one merged air domain and elastic
 walls, ``scene.walls(…, mesh_size=(near, far))`` sets the inside-air mesh the shells lie on. ``scene.settings``
 gives the air, walls and kept meshes as given and ``scene.restore(settings)`` sets them back.
 ``scene.air_hemisphere()`` measures the outside air's hemisphere without meshing.

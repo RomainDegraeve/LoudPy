@@ -110,8 +110,8 @@ def fields(res) -> list[str]:
     out = names(res)
     if "u" in out and _forced(res) and not (kind(res) == "frequency" and getattr(res, "real", False)):
         out += [n for n in ("v", "a") if n not in out]
-    if "p" not in out and _modal_air(res):
-        out.append("p")
+    if "p" not in out and (_modal_air(res) or getattr(res, "cavity_modal", False)):
+        out.append("p")                                              # (a modal air; a scene's coupled modes: P ψ)
     if "p" in out and "u" in out and not is_scene(res):
         out.append(COUPLED)
     return out

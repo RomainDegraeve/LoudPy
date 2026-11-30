@@ -183,7 +183,7 @@ def classify_driver_faces(tags, frames, r_max, z_plane, rtol=1e-4, atol=1e-9, ex
 
 
 def mesh_cavity(msh_path, cavity_volume, center, r_c, z_b, h_near, h_far, d_near=0.005,
-                d_far=0.06):
+                d_far=0.06, refine=None, parts=None):
     """
     Mesh the cavity volume (P2 tetrahedra, straight edges) and write it with the physical groups
     "cavity" (volume), "interface_driver" (wet surface: boundary faces within r ≤ R_c of the
@@ -191,7 +191,9 @@ def mesh_cavity(msh_path, cavity_volume, center, r_c, z_b, h_near, h_far, d_near
 
     Several drivers: center, r_c and z_b are lists (one center or Frame per driver; r_c
     and z_b may be scalars); the wet surfaces are "interface_driver_0", "interface_driver_1", …
-    and the first return value is one list of surface tags per driver.
+    and the first return value is one list of surface tags per driver. refine: {surface name: (h, d_near,
+    d_far)} over the drivers' default ramp (size_field: a driver's own size, the walls'); parts: more named
+    sets of surfaces a ramp may name (a cabinet's panel), not physical groups.
     """
     gmsh = _gmsh()
     occ = gmsh.model.occ
@@ -214,23 +216,50 @@ def mesh_cavity(msh_path, cavity_volume, center, r_c, z_b, h_near, h_far, d_near
     gmsh.model.addPhysicalGroup(2, walls, 3, name="walls")
     driver = drivers[0] if single else drivers
 
-    f = gmsh.model.mesh.field
-    fd = f.add("Distance")
-    f.setNumbers(fd, "SurfacesList", [t for d in drivers for t in d])
-    f.setNumber(fd, "Sampling", 60)
-    ft = f.add("Threshold")
-    f.setNumber(ft, "InField", fd)
-    for key, v in (("SizeMin", h_near), ("SizeMax", h_far), ("DistMin", d_near), ("DistMax", d_far)):
-        f.setNumber(ft, key, v)
-    f.setAsBackgroundMesh(ft)
-    for key, v in (("Mesh.MeshSizeExtendFromBoundary", 0), ("Mesh.MeshSizeFromPoints", 0),
-                 ("Mesh.MeshSizeFromCurvature", 0), ("Mesh.ElementOrder", 2),
-                 ("Mesh.SecondOrderLinear", 0), ("Mesh.Algorithm3D", 10)):
-        gmsh.option.setNumber(key, v)
+    names = ["interface_driver"] if single else [f"interface_driver_{j}" for j in range(len(drivers))]
+    ramps = {nm: (h_near, d_near, d_far) for nm in names}
+    ramps.update(refine or {})
+    size_field(ramps, {**dict(zip(names, drivers)), "walls": walls, **(parts or {})}, h_far, cap=False)
     gmsh.model.mesh.generate(3)
     Path(msh_path).parent.mkdir(parents=True, exist_ok=True)
     gmsh.write(str(msh_path))
     return driver, walls
+
+
+def size_field(ramps: dict, surfaces: dict, h_far: float, cap: bool = True) -> None:
+    """
+    The element sizes of an air mesh (P2 tetrahedra, straight edges), the one rule of every air mesh: from the
+    surfaces of each name a ramp {name: (h, d_near, d_far)} — h held to d_near from them, growing to h_far at d_far —
+    the smallest size wins; names with the same ramp share one distance field. surfaces: {name: [surface tags]}
+    (names without surfaces are skipped). cap: no element larger than h_far.
+    """
+    gmsh = _gmsh()
+    f = gmsh.model.mesh.field
+    by_ramp: dict = {}
+    for name, ramp in ramps.items():
+        tags = list(surfaces.get(name) or [])
+        if tags:
+            by_ramp.setdefault(tuple(float(x) for x in ramp), []).extend(tags)
+    fields = []
+    for (h, d0, d1), tags in by_ramp.items():
+        fd = f.add("Distance")
+        f.setNumbers(fd, "SurfacesList", tags)
+        f.setNumber(fd, "Sampling", 60)
+        ft = f.add("Threshold")
+        f.setNumber(ft, "InField", fd)
+        for k, v in (("SizeMin", h), ("SizeMax", h_far), ("DistMin", d0), ("DistMax", d1)):
+            f.setNumber(ft, k, v)
+        fields.append(ft)
+    if len(fields) == 1:
+        f.setAsBackgroundMesh(fields[0])
+    elif fields:
+        fm = f.add("Min")
+        f.setNumbers(fm, "FieldsList", fields)
+        f.setAsBackgroundMesh(fm)
+    for k, v in (("Mesh.MeshSizeExtendFromBoundary", 0), ("Mesh.MeshSizeFromPoints", 0),
+                 ("Mesh.MeshSizeFromCurvature", 0), ("Mesh.ElementOrder", 2), ("Mesh.SecondOrderLinear", 0),
+                 ("Mesh.Algorithm3D", 10), *((("Mesh.MeshSizeMax", h_far),) if cap or not fields else ())):
+        gmsh.option.setNumber(k, v)
 
 
 def read_p2_mesh(msh_path, surfaces):
@@ -310,13 +339,14 @@ def add_driver_front(segments, center, z_low):
 
 
 def mesh_exterior(msh_path, volume, dtn: HalfSpaceDtN, center, r_f, z_front, h_near, h_far,
-                  d_near=0.004, d_far=0.08):
+                  d_near=0.004, d_far=0.08, refine=None, parts=None):
     """
     Mesh the exterior (P2, straight edges) with the physical surfaces "dtn" (hemisphere),
     "ground", "interface_front" (wet front of the driver) and "walls" (box).
 
     Several drivers: center, r_f and z_front are lists (one center or Frame per driver;
     r_f and z_front may be scalars); the wet fronts are "interface_front_0", "interface_front_1", …
+    refine: {surface name: (h, d_near, d_far)} over the fronts' default ramp (size_field).
     """
     gmsh = _gmsh()
     gmsh.model.occ.synchronize()
@@ -343,30 +373,20 @@ def mesh_exterior(msh_path, volume, dtn: HalfSpaceDtN, center, r_f, z_front, h_n
     gmsh.model.addPhysicalGroup(3, [volume], 1, name="air")
     for k, (name, ts) in enumerate(groups.items(), start=2):
         gmsh.model.addPhysicalGroup(2, ts, k, name=name)
-    f = gmsh.model.mesh.field
-    fd = f.add("Distance")
-    f.setNumbers(fd, "SurfacesList", [t for nm in fronts for t in groups[nm]])
-    f.setNumber(fd, "Sampling", 60)
-    ft = f.add("Threshold")
-    f.setNumber(ft, "InField", fd)
-    for key, v in (("SizeMin", h_near), ("SizeMax", h_far), ("DistMin", d_near), ("DistMax", d_far)):
-        f.setNumber(ft, key, v)
-    f.setAsBackgroundMesh(ft)
-    for key, v in (("Mesh.MeshSizeExtendFromBoundary", 0), ("Mesh.MeshSizeFromPoints", 0),
-                 ("Mesh.MeshSizeFromCurvature", 0), ("Mesh.ElementOrder", 2),
-                 ("Mesh.SecondOrderLinear", 0), ("Mesh.Algorithm3D", 10)):
-        gmsh.option.setNumber(key, v)
+    ramps = {nm: (h_near, d_near, d_far) for nm in fronts}
+    ramps.update(refine or {})
+    size_field(ramps, {**groups, **(parts or {})}, h_far, cap=False)
     gmsh.model.mesh.generate(3)
     Path(msh_path).parent.mkdir(parents=True, exist_ok=True)
     gmsh.write(str(msh_path))
     return {k: len(v) for k, v in groups.items()}
 
 
-def mesh_volume(msh_path, volume, classify, refine, h_far):
+def mesh_volume(msh_path, volume, classify, refine, h_far, parts=None):
     """
     Mesh an air volume (P2, straight edges), or several (a list: one physical volume "air", e.g. a sealed chamber
     beside the rest). classify(surface tag) → physical surface name; refine: {name: (h, d_near, d_far)} size ramps
-    from the surfaces of that name up to h_far. Returns {name: number of surfaces}.
+    from the surfaces of that name up to h_far (size_field). Returns {name: number of surfaces}.
     """
     gmsh = _gmsh()
     gmsh.model.occ.synchronize()
@@ -378,26 +398,7 @@ def mesh_volume(msh_path, volume, classify, refine, h_far):
     gmsh.model.addPhysicalGroup(3, volumes, 1, name="air")
     for k, (name, ts) in enumerate(sorted(groups.items()), start=2):
         gmsh.model.addPhysicalGroup(2, ts, k, name=name)
-    f = gmsh.model.mesh.field
-    fields = []
-    for name, (h, d0, d1) in refine.items():
-        if name not in groups:
-            continue
-        fd = f.add("Distance")
-        f.setNumbers(fd, "SurfacesList", groups[name])
-        f.setNumber(fd, "Sampling", 60)
-        ft = f.add("Threshold")
-        f.setNumber(ft, "InField", fd)
-        for k, v in (("SizeMin", h), ("SizeMax", h_far), ("DistMin", d0), ("DistMax", d1)):
-            f.setNumber(ft, k, v)
-        fields.append(ft)
-    fm = f.add("Min")
-    f.setNumbers(fm, "FieldsList", fields)
-    f.setAsBackgroundMesh(fm)
-    for k, v in (("Mesh.MeshSizeExtendFromBoundary", 0), ("Mesh.MeshSizeFromPoints", 0),
-                 ("Mesh.MeshSizeFromCurvature", 0), ("Mesh.MeshSizeMax", h_far),
-                 ("Mesh.ElementOrder", 2), ("Mesh.SecondOrderLinear", 0), ("Mesh.Algorithm3D", 10)):
-        gmsh.option.setNumber(k, v)
+    size_field(refine, {**groups, **(parts or {})}, h_far)
     gmsh.model.mesh.generate(3)
     Path(msh_path).parent.mkdir(parents=True, exist_ok=True)
     gmsh.write(str(msh_path))

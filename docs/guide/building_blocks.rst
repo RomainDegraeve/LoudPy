@@ -1906,6 +1906,38 @@ Given by the context: scene.
      - ``True``
      - keep the cavity modes next to the mesh
 
+``lp.Scene.mesh_size``
+^^^^^^^^^^^^^^^^^^^^^^
+
+The air's element size on the faces of one part, in every air mesh that has them (the inside air's modes, the outside or merged air, the room): on = a driver's name, "walls" (the cabinet's faces), a panel of the cabinet ("panel back": a Box's side, "panel 0": a STEP wall solid — its inner and outer faces, as walls(panels=…) names them; with "walls" too, the smaller size wins), "openings" (the faces around ports and slots) or "ground"; size [m] held to near[0] from the faces, then growing to that mesh's far size at near[1] (default: that air's near=). It replaces the air's own size there (driver_size, a driver's mesh_size, the cabinet's port_size); size=None: back to them. lp.P values welcome.     scene.mesh_size("tweeter", 0.0015)                    # finer on the tweeter, in every air     scene.mesh_size("walls", 0.008, near=(0.0, 0.04))
+
+Given by the context: scene.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 18 14 8 16 44
+
+   * - parameter
+     - value
+     - unit
+     - default
+     - meaning
+   * - ``on``
+     - text
+     - 
+     - required
+     - the part: a driver's name, walls (the cabinet's faces), openings (around the ports and slots) or ground
+   * - ``size``
+     - number
+     - m
+     - ``None``
+     - the air's element size on its faces, in every air mesh (empty: the air's own) Range: > 0.
+   * - ``near``
+     - pair
+     - m
+     - ``None``
+     - the size held to the first distance from the faces, growing to the mesh's far size at the second (empty: the air's)
+
 ``lp.Scene.keep``
 ^^^^^^^^^^^^^^^^^
 
