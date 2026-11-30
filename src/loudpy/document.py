@@ -78,8 +78,8 @@ class Document:
         if isinstance(target, lp.Scene):
             return cls(name or "scene", scene=_describe_scene(target), studies=studies,
                        folder=Path(folder) if folder else None, circuits=circ)
-        return cls(name or Path(str(target.source.name)).stem, model=_describe_model(target), studies=studies,
-                   folder=Path(folder) if folder else None, circuits=circ)
+        return cls(name or Path(str(target.source.name).removesuffix("()")).stem, model=_describe_model(target),
+                   studies=studies, folder=Path(folder) if folder else None, circuits=circ)
 
     # ── files ──────────────────────────────────────────────────────────────────────────────────────────────────────
     def to_dict(self, folder=None) -> dict:
@@ -525,11 +525,27 @@ def _import(spec: str, folder):
     return getattr(module, fn)
 
 
+def _geometry_node(g):
+    """A geometry as a document holds it: a file's absolute path, an lp.InBaffle's node (its driver's file
+    absolute); None for a Python builder (no document can hold it)."""
+    from loudpy.geometry.air2d import InBaffle
+    if isinstance(g, InBaffle):
+        return {"type": "InBaffle", "params": {"driver": str(Path(g.driver).resolve()), "at": float(g.at),
+                                               "inner_radius": float(g.inner_radius),
+                                               "thickness": float(g.thickness), "truncation": g.truncation,
+                                               "radius": float(g.radius)}}
+    if isinstance(g, (str, Path)):
+        return str(Path(g).resolve())
+    return None
+
+
 def _describe_model(m) -> dict:
     from loudpy.model.script import default_library
-    if m.source.path is None:
-        raise ModelError("the geometry is a Python builder: a document needs a geometry file (.geo, STEP …)")
-    params: dict[str, Any] = {"geometry": str(Path(m.source.path).resolve())}
+    geometry = _geometry_node(m.source.path if m.source.path is not None else m.source.builder)
+    if geometry is None:
+        raise ModelError("the geometry is a Python builder: a document needs a geometry file (.geo, STEP …) or an "
+                         "lp.InBaffle")
+    params: dict[str, Any] = {"geometry": geometry}
     if not default_library(m):
         params["materials"] = str(Path(m.materials.path).resolve())
     b = schema.block("Model")
@@ -545,12 +561,12 @@ def _describe_model(m) -> dict:
 def _driver_params(driver, placed: str = "") -> dict:
     """The Driver.from_modes parameters of a driver (as it is now: its source)."""
     src = driver.source or {}
-    if not src.get("path") or src.get("rear") is None or not isinstance(src.get("geometry"), (str, Path)):
+    geometry = _geometry_node(src.get("geometry"))
+    if not src.get("path") or src.get("rear") is None or geometry is None:
         raise ModelError(f"driver {placed or driver.name!r} was not made by lp.Driver.from_modes with a geometry "
-                         "file: a document cannot hold it")
+                         "file (or an lp.InBaffle): a document cannot hold it")
     dp: dict[str, Any] = {"path": str(Path(src["path"]).resolve()), "orders": [int(o) for o in src["orders"]],
-                          "geometry": str(Path(src["geometry"]).resolve()),
-                          "rear": schema.describe(src["rear"])}
+                          "geometry": geometry, "rear": schema.describe(src["rear"])}
     if src.get("f_max") is not None:
         dp["f_max"] = float(src["f_max"])
     if src.get("front") is not None:
@@ -559,6 +575,8 @@ def _driver_params(driver, placed: str = "") -> dict:
         dp["coil"] = src["coil"]
     if src.get("motor") is not None:                              # given here (else the modes file's)
         dp["motor"] = schema.describe(src["motor"])
+    if src.get("mesh_size") is not None:
+        dp["mesh_size"] = float(src["mesh_size"])
     dp["name"] = driver.name
     return dp
 
@@ -571,8 +589,12 @@ def _same_driver(driver, node: dict) -> bool:
         return False
     want = dict(node.get("params") or {})
     for k in ("path", "geometry"):
-        if k in want:
+        if isinstance(want.get(k), str):
             want[k] = str(Path(want[k]).resolve())
+    if isinstance(want.get("geometry"), dict):                        # an lp.InBaffle: its driver's file
+        g = json.loads(json.dumps(want["geometry"]))
+        g["params"]["driver"] = str(Path(g["params"]["driver"]).resolve())
+        want["geometry"] = g
     return json.dumps(now, sort_keys=True, default=str) == json.dumps(want, sort_keys=True, default=str)
 
 

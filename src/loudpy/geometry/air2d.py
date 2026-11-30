@@ -44,7 +44,7 @@ class InBaffle:
     radius: float = 0.2                 # of the half circles, or the rectangles' width and height [m]
 
     def __post_init__(self):
-        object.__setattr__(self, "driver", Path(self.driver))
+        object.__setattr__(self, "driver", Path(self.driver).resolve())
         if not self.driver.exists():
             raise ModelError(f"lp.InBaffle: {self.driver} not found")
         if self.truncation not in TRUNCATIONS:
@@ -57,7 +57,7 @@ class InBaffle:
 
     @property
     def __name__(self) -> str:                                        # (how lp.Model names its geometry)
-        return f"InBaffle[{Path(self.driver).name}, {self.truncation}]"
+        return f"{Path(self.driver).stem}_in_baffle"
 
     def signature(self) -> str:
         """What a mesh of it depends on: the driver's files, the settings and this drawing code."""

@@ -240,7 +240,8 @@ def _catalog() -> dict[str, Block]:
     blocks = [
         # model
         _make("Model", "model", lp.Model, [
-            _p("geometry", "file", help="the geometry file (.geo, .step, .stp, .iges, .brep)", group="Geometry"),
+            _p("geometry", "file", help="the geometry file (.geo, .step, .stp, .iges, .brep), or an InBaffle (the air "
+               "drawn around a driver's file)", group="Geometry"),
             _p("materials", "file", help="a material library file (JSON); empty: loudpy's library",
                group="Materials", optional=True),
             _p("mesh_order", "choice", help="element order: 2 (P2, curved) or 1", group="Mesh", choices=(1, 2)),
@@ -250,6 +251,15 @@ def _catalog() -> dict[str, Block]:
                group="Parameters", optional=True)],
             signature=lp.Model.__init__,
             code_only={"dim": "dim=3 gives a 3D scene: see Scene", "geometry (builder)": "a Python builder function"}),
+        _make("InBaffle", "model", lp.InBaffle, [
+            _p("driver", "file", help="the driver's 2D geometry: the driver alone (its parts)", group="Driver"),
+            _p("at", "number", "m", "z of the baffle's front face", "Baffle"),
+            _p("inner_radius", "number", "m", "r where the baffle starts (the driver's rim on it)", "Baffle", min=0),
+            _p("thickness", "number", "m", "the baffle's thickness", "Baffle", min=0),
+            _p("truncation", "choice", help="the air's outer bound: exact radiation half circles, or PML edges",
+               group="Air", choices=("dtn", "pml")),
+            _p("radius", "number", "m", "the half circles' radius (the PML rectangles' width and height)", "Air",
+               min=0)]),
         # regions
         _make("Solid", "regions", lp.Solid, [
             NAME, ON, MATERIAL,
@@ -750,7 +760,6 @@ NOT_BLOCKS = {
     "air": "computes an air Material from conditions: described as the Material it returns",
     "Frame": "a driver's placement, made by Driver.place",
     "Driver": "made by Driver.from_modes (and placed by Driver.place)",
-    "InBaffle": "a model's geometry drawn around a driver's file (a geometry builder): code only so far",
     "Cabinet": "what a Python cabinet builder returns: code only (cabinets.Box / Step are the blocks)",
     "Mesh": "the result of meshing",
     "mesh_info": "reads a mesh file (what it is for, its counts)",

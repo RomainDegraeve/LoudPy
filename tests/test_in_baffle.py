@@ -26,7 +26,7 @@ def _drawn(**kw):
     return out, area
 
 
-def test_the_air_around_the_driver():
+def test_the_air_around_the_driver(tmp_path):
     """The driver's parts and groups kept, the front and rear air split by the driver and the baffle (their areas:
     the two halves and the band between the baffle's faces, less the baffle and the parts), the outer edges
     named; a baffle the driver does not meet joins the two airs (said)."""
@@ -50,6 +50,12 @@ def test_the_air_around_the_driver():
     assert "lp.InBaffle/1" in geo.signature() and eval(geo.code(), {"lp": lp}) == geo
     script = lp.Model(geo).add(lp.Solid("cone", "Paper")).to_script()           # a script of a model on it
     assert "lp.InBaffle(" in script and "at=0.032" in script
+    model = lp.Model(geo).add(lp.Solid("cone", "Paper"))                       # and a document: back as it was
+    doc = lp.Document.of(model, folder=tmp_path)
+    assert doc.name == "HPNEW-driver_in_baffle" and doc.to_dict(tmp_path)["model"]["params"]["geometry"]["type"] == \
+        "InBaffle"
+    assert lp.Document.of(doc.build(), folder=tmp_path).to_dict(tmp_path) == doc.to_dict(tmp_path)
+    assert doc.build().source.builder == geo and "lp.InBaffle(" in doc.to_script(tmp_path)
 
 
 def _response(tmp_path, truncation, radius, solid=0.001, freqs=(200.0, 2000.0), **pml):

@@ -28,7 +28,7 @@ An axisymmetric loudspeaker model: a geometry (.geo), regions, boundaries and ma
      - file
      - 
      - required
-     - the geometry file (.geo, .step, .stp, .iges, .brep)
+     - the geometry file (.geo, .step, .stp, .iges, .brep), or an InBaffle (the air drawn around a driver's file)
    * - ``materials``
      - file
      - 
@@ -51,6 +51,51 @@ An axisymmetric loudspeaker model: a geometry (.geo), regions, boundaries and ma
      - named values the items refer to with lp.P('name')
 
 Only in a script: dim: dim=3 gives a 3D scene: see Scene; geometry (builder): a Python builder function.
+
+``lp.InBaffle``
+^^^^^^^^^^^^^^^
+
+A driver's section in an infinite baffle with its air (module docstring): a geometry builder for lp.Model.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 18 14 8 16 44
+
+   * - parameter
+     - value
+     - unit
+     - default
+     - meaning
+   * - ``driver``
+     - file
+     - 
+     - required
+     - the driver's 2D geometry: the driver alone (its parts)
+   * - ``at``
+     - number
+     - m
+     - required
+     - z of the baffle's front face
+   * - ``inner_radius``
+     - number
+     - m
+     - required
+     - r where the baffle starts (the driver's rim on it) Range: > 0.
+   * - ``thickness``
+     - number
+     - m
+     - ``0.001``
+     - the baffle's thickness Range: > 0.
+   * - ``truncation``
+     - choice
+     - 
+     - ``'dtn'``
+     - the air's outer bound: exact radiation half circles, or PML edges Choices: dtn, pml.
+   * - ``radius``
+     - number
+     - m
+     - ``0.2``
+     - the half circles' radius (the PML rectangles' width and height) Range: > 0.
 
 Materials
 ---------
@@ -2887,7 +2932,6 @@ Public names of loudpy that a simulation is not made of:
 - ``air``: computes an air Material from conditions: described as the Material it returns
 - ``Frame``: a driver's placement, made by Driver.place
 - ``Driver``: made by Driver.from_modes (and placed by Driver.place)
-- ``InBaffle``: a model's geometry drawn around a driver's file (a geometry builder): code only so far
 - ``Cabinet``: what a Python cabinet builder returns: code only (cabinets.Box / Step are the blocks)
 - ``Mesh``: the result of meshing
 - ``mesh_info``: reads a mesh file (what it is for, its counts)
