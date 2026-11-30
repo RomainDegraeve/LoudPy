@@ -442,6 +442,32 @@ def field_view(f, show=None, cut=None, cmap=None, vmin=None, vmax=None, colorbar
 
 
 @style.styled
+def revolved_view(resolved, size=(900, 700), colorbar: bool = True, cmap=None) -> View3D:
+    """
+    A resolved 2D axisymmetric displacement (lp.plot.PlotSpec, style revolve [°]) as a View3D: the structure revolved
+    over that angle and deformed with the field's own azimuthal order m (Field.revolve: u_r, u_z ∝ cos mθ,
+    u_θ ∝ sin mθ) — the instant at the phase shown (show "instant"), else the real part at the phase of the peak; the
+    largest displacement over the period is deform_scale (default 0.10) of the size, the same at every phase;
+    coloured by |u| over its largest value.
+    """
+    from loudpy.results.surfaces import revolve
+    u, s = resolved.deform, resolved.style
+    U = np.asarray(u.values)
+    frac = float(s.get("deform_scale") or 0.10)
+    phase = None
+    if s.get("show") == "instant" and np.iscomplexobj(U):
+        phase = float(np.deg2rad(float(resolved.phase)))
+        now = float(np.abs(np.real(U * np.exp(1j * phase))).max())
+        frac *= now / max(float(np.abs(U).max()), 1e-300)
+    surface = revolve(u, int(u.meta.get("order", 0) or 0), sweep=float(np.deg2rad(float(s["revolve"]))),
+                      deformation=frac, phase=phase)
+    v = View3D(size)
+    v.add(surface, scalars="|u|", clim=(0, 1), colorbar=colorbar, label=r"$|u|/|u|_{max}$",
+          cmap=cmap or style.CMAPS["displacement"], smooth_shading=True)
+    v.view("xz", azimuth=35, elevation=25, zoom=1.2)
+    return v
+
+
 def field3d(f, show=None, ax=None, cmap=None, vmin=None, vmax=None, title=None, colorbar=True, camera=None,
             cut=None, size=(900, 700), range_db: float | None = 50.0, in3d: str = "whole", slices=None,
             outline: bool = True, **kwargs):

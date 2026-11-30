@@ -14,7 +14,8 @@ What they cover (plot settings of commercial FE software, ParaView display prope
   lines     line style (solid, dashed, dotted, dash-dot, none: points only), marker, width, colour, palette
   colours   colormap (+ reversed), colour range (vmin / vmax, symmetric about 0, a dB range), colour scale (log),
             discrete bands (levels), isolines (contours), colour bar
-  fields    deformed shape (+ scale), element edges, region outlines
+  fields    deformed shape (+ scale), element edges, region outlines; a 3D field cut, sliced or on its surfaces;
+            a 2D displacement revolved in 3D (revolve [°], with each mode's azimuthal order); modes of one order
   polar     zero direction, clockwise
   table     digits
 """
@@ -111,6 +112,12 @@ STYLE_OPTIONS: tuple[Option, ...] = (
            "the drivers)"),
     Option("slice_y", "number", None, (), ("field",), "a 3D field's slice y = … [m]"),
     Option("slice_z", "number", None, (), ("field",), "a 3D field's slice z = … [m]"),
+    Option("revolve", "number", None, (), ("field",),
+           "a 2D axisymmetric displacement (u, v, a) seen in 3D: the structure revolved over this angle [°] (1 … "
+           "360) and deformed as its azimuthal order m says (u_r, u_z ∝ cos mθ, u_θ ∝ sin mθ); empty: the r–z "
+           "section"),
+    Option("order", "number", None, (), ("field",),
+           "modes of several azimuthal orders: only the modes of order m (empty: every order)"),
     # polar
     Option("zero", "choice", "N", ("N", "E", "S", "W"), ("polar",), "where 0° is drawn"),
     Option("clockwise", "bool", True, (), ("polar",)),

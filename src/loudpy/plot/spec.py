@@ -67,6 +67,35 @@ def _axis(res) -> tuple[str, str, np.ndarray]:
             "s" if k == "time" else "Hz", np.asarray(res.values, float))
 
 
+def mode_orders(res) -> list:
+    """The azimuthal order m of each mode of modes results, in the order of res.values (None where unknown; [] for
+    other results)."""
+    if getattr(res, "kind", "") != "modes":
+        return []
+    out: list = []
+    for b in getattr(res, "blocks", []):
+        m = b.meta.get("order", b.meta.get("azimuthal_order"))
+        out += [None if m is None else int(m)] * len(b.values)
+    return out
+
+
+def orders_of(res) -> list[int]:
+    """The azimuthal orders modes results hold (sorted; [] when none is known)."""
+    return sorted({m for m in mode_orders(res) if m is not None})
+
+
+def of_order(res, order):
+    """The modes of one azimuthal order (style "order"), refused with the orders there are."""
+    have = orders_of(res)
+    if not have:
+        raise ResultsError("order: the modes of one azimuthal order — these results hold no modes of azimuthal orders "
+                           "(lp.Modes(model).solve(…, orders=[0, 1, 2]))")
+    m = int(round(float(order)))
+    if m not in have:
+        raise ResultsError(f"order {m}: these modes are of orders {have}")
+    return res.order(m)
+
+
 def _index(values, at) -> int:
     """The position of `at` among values: {"index": k}, a value (the nearest), None (the first)."""
     if at is None or len(values) == 0:
@@ -89,6 +118,7 @@ class Control:
     values: list
     index: int = 0
     unit: str = ""
+    names: list = dataclasses.field(default_factory=list)    # how each value is said (modes: "170.9 Hz, m = 1")
 
     @property
     def numeric(self) -> bool:
@@ -101,8 +131,11 @@ class Control:
         return self.values[self.index] if self.values else None
 
     def text(self, i: int | None = None) -> str:
-        """A value as shown: "1000 Hz", "run 2", "cone"."""
-        v = self.values[self.index if i is None else i]
+        """A value as shown: "1000 Hz", "run 2", "cone", a mode "170.9 Hz, m = 1"."""
+        k = self.index if i is None else i
+        if self.names:
+            return str(self.names[k])
+        v = self.values[k]
         return (f"{v:.4g} {self.unit}".strip() if isinstance(v, (float, np.floating)) else
                 f"{v} {self.unit}".strip())
 
@@ -358,9 +391,16 @@ class PlotSpec:
         return 0.0
 
     def _field(self, res, controls, style, comp) -> Resolved:
+        several = len(orders_of(res)) > 1                             # modes of several azimuthal orders
+        if style.get("order") is not None:
+            res = of_order(res, style["order"])
         dim, unit, values = _axis(res)
         k = _index(list(values), self.at.get(dim))
-        controls.append(_control(dim, values, k))
+        control = _control(dim, values, k)
+        if dim == "mode" and several:                                 # each mode said with its order
+            control.names = [f"{v:.4g} Hz" + (f", m = {m}" if m is not None else "")
+                             for v, m in zip(values, mode_orders(res))]
+        controls.append(control)
         offered = fields(res)
         name = self.field or ("p" if "p" in offered and getattr(res, "kind", "") != "modes" else offered[0])
         f = field_at(res, name, k)
@@ -379,6 +419,13 @@ class PlotSpec:
                 raise ResultsError(f"deform: a field of the structure (u, v, a, or the structure of p+u) moves with "
                                    f"the displacement; {name!r} does not")
             deform = u if name == "u" else structure if structure is not None else field_at(res, "u", k)
+        if style.get("revolve") is not None:                          # a 2D displacement seen revolved in 3D
+            if u.mesh.dim != 2 or name not in ("u", "v", "a"):
+                raise ResultsError(f"revolve: a 2D axisymmetric displacement (u, v, a) is revolved in 3D; {name!r} "
+                                   f"of a {u.mesh.dim}D result is not")
+            if not 0 < float(style["revolve"]) <= 360:
+                raise ResultsError(f"revolve: the angle drawn, 1 … 360°, got {style['revolve']:g}")
+            deform = u
         cut = None
         if self.where:
             if self.where.get("kind") != "plane" or f.mesh.dim != 3:
@@ -387,7 +434,7 @@ class PlotSpec:
             normal = np.cross(pl.u, pl.v)
             cut = (normal / np.linalg.norm(normal), pl.origin + 0.5 * (pl.u + pl.v))
         what = f"{f.quantity.label} at {values[k]:.4g} {unit}" if dim != "mode" else \
-            f"{f.quantity.label}, mode {k} ({values[k]:.4g} Hz)"
+            f"{f.quantity.label}, mode {k} ({control.names[k] if control.names else f'{values[k]:.4g} Hz'})"
         return Resolved(f, "field", controls, what, style, comp, phase, deform, structure, cut)
 
     # ── stepping and animations ────────────────────────────────────────────
@@ -497,7 +544,9 @@ def options(res, spec: dict | PlotSpec) -> dict:
     """
     For every setting of a spec, the choices that work with the others on these results — read from the data:
         quantity, field (quantity "field"), where (the kinds of place) and places (named parts, kind "on"),
-        transform, component, show, view, axes (the dimensions a view can plot).
+        transform, component, show, view, axes (the dimensions a view can plot); a field: deform (a displacement
+        moves it), revolve (a 2D displacement seen revolved in 3D), orders (modes of several azimuthal orders: the
+        orders style "order" picks from).
     A setting that does not apply has no key. Choices of a setting depend on those before it (in that order), so a
     program fills a form top to bottom with them.
     """
@@ -510,6 +559,13 @@ def options(res, spec: dict | PlotSpec) -> dict:
     q = QUANTITIES[s.quantity]
     if s.quantity == "field":
         out["field"] = fields(run)
+        if len(orders_of(run)) > 1:
+            out["orders"] = orders_of(run)                            # (style "order": the modes of one order)
+            if (s.style or {}).get("order") not in (None, ""):
+                try:
+                    run = of_order(run, s.style["order"])
+                except ResultsError:
+                    pass
         k = _index(list(np.asarray(run.values)), s.at.get(_axis(run)[0]))
         name = s.field if s.field in out["field"] else out["field"][0]
         try:
@@ -523,6 +579,7 @@ def options(res, spec: dict | PlotSpec) -> dict:
         out["show"] = shows_for(f, comp)
         out["view"] = ["field"]
         out["deform"] = name in ("u", "v", "a", COUPLED)
+        out["revolve"] = f.mesh.dim == 2 and name in ("u", "v", "a")  # (style "revolve": seen in 3D)
         if f.mesh.dim == 3:
             out["where"] = ["plane"]                                  # (optional: a cut through the 3D field)
         return out
@@ -548,8 +605,8 @@ def options(res, spec: dict | PlotSpec) -> dict:
 
 def every_spec(res, places_per_kind: int = 1):
     """Every spec these results offer (default places): each quantity at each kind of place, each transform,
-    component, show and view, and each field with each component, show and deform — what a program offers, what
-    the tests resolve and draw. Yields plain dicts."""
+    component, show and view, and each field with each component, show and deform (and revolved in 3D, the modes of
+    one azimuthal order) — what a program offers, what the tests resolve and draw. Yields plain dicts."""
     run = res.results[0] if getattr(res, "is_sweep", False) and len(res) else res
     for qname in quantities(run):
         q = QUANTITIES[qname]
@@ -563,6 +620,10 @@ def every_spec(res, places_per_kind: int = 1):
                         yield spec
                         if o.get("deform") and comp in (None, "magnitude", "vector"):
                             yield {**spec, "style": {"show": sh, "deform": True}}
+                        if o.get("revolve") and comp in (None, "magnitude") and sh in ("auto", "instant"):
+                            yield {**spec, "style": {"show": sh, "revolve": 270.0}}      # (seen in 3D)
+                        for m in o.get("orders", [])[1:2] if comp in (None, "magnitude") and sh == "auto" else ():
+                            yield {**spec, "style": {"show": sh, "order": m}}           # (one order's modes)
                         if "plane" in o.get("where", []):
                             yield {**spec, "where": default_where(run, "plane", "p")}
             continue

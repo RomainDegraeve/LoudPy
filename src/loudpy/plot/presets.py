@@ -5,14 +5,14 @@ change (every setting of a preset is a PlotSpec setting).
 
     presets(res)        {title: spec dict}: SPL on the axis, directivity (polar, map), maps of the SPL and of the
                         pressure at an instant on a plane (a cut through a 3D scene), the pressure field (rolling
-                        phase), pressure and structure, displacement / velocity / acceleration at a point and along
+                        phase), pressure and structure, the structure deformed (and revolved in 3D), displacement / velocity / acceleration at a point and along
                         the radiating surface, the impedance (Bode, Nyquist), impulse responses, spectra of a transient,
                         mode shapes … — those that apply
 """
 from __future__ import annotations
 
 from loudpy.plot.catalog import fields, quantities
-from loudpy.plot.where import default, kinds
+from loudpy.plot.where import default, dim_of, kinds
 
 
 def _candidates(res) -> list[tuple[str, dict]]:
@@ -60,6 +60,8 @@ def _candidates(res) -> list[tuple[str, dict]]:
     if "u" in f:
         title = "Mode shapes" if kind == "modes" else "Structure, deformed"
         out.append((title, {"quantity": "field", "field": "u", "style": {"deform": True}}))
+        if dim_of(res) == 2:                                        # (the structure revolved, each mode its order m)
+            out.append((f"{title} in 3D", {"quantity": "field", "field": "u", "style": {"revolve": 270.0}}))
         out.append((f"{title} with arrows", {"quantity": "field", "field": "u", "component": "vector",
                                              "style": {"deform": True}}))
     if "a" in f:

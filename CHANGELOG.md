@@ -5,6 +5,13 @@ versions follow [Semantic Versioning](https://semver.org/) (0.x: the API may sti
 
 ## [Unreleased]
 
+- **Modes of every azimuthal order seen in 3D in a plot.** A field plot of a 2D displacement (u, v, a) takes style
+  `revolve` [°]: the structure revolved over that angle and deformed with each mode's own order m (u_r, u_z ∝ cos mθ,
+  u_θ ∝ sin mθ; `loudpy.plot.view3d.revolved_view`), at the instant shown or at the phase of the peak; the preset
+  "Mode shapes in 3D" (270°). Style `order` keeps the modes of one azimuthal order, and the mode slider says each
+  mode's order ("170.9 Hz, m = 1"). Before, a plot drew only the r–z section, and the modes of all orders were
+  stepped through together, unlabelled.
+
 - **The examples, redone**: six examples from one woofer to a two-way speaker in a room — `01_driver_modes`,
   `02_driver_transient`, `03_driver_in_baffle` (DtN against PML, 20 Hz – 20 kHz), `04_tweeter` (a new 25 mm dome
   tweeter), `05_two_way_sphere` (a two-way labyrinth speaker from a STEP cabinet, a sealed tweeter chamber, an LR4

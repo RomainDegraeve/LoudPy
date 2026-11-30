@@ -214,6 +214,11 @@ def _field(resolved, ax, s, **kwargs):
     from loudpy import plot
     from loudpy.plot.fields import scalar_values
     f = resolved.data if hasattr(resolved, "data") else resolved
+    if s.get("revolve") is not None and getattr(resolved, "deform", None) is not None and f.mesh.dim == 2:
+        from loudpy.plot.view3d import revolved_view                 # a 2D displacement revolved in 3D
+        cm = None if opts.get(s, "cmap") == "auto" else _cmap(s, "plain")
+        view = revolved_view(resolved, colorbar=bool(opts.get(s, "colorbar")), cmap=cm)
+        return view.show(ax, title=s.get("title") or resolved.title)
     comp = getattr(resolved, "component", None)
     phase = getattr(resolved, "phase", None) if s.get("show") == "instant" else None
     show = opts.get(s, "show")

@@ -221,7 +221,7 @@ def test_presets_resolve_and_draw(kinds, tmp_path):
     import matplotlib.pyplot as plt
     expect = {"voltage": {"SPL on the axis", "Directivity (polar)", "Pressure and structure", "Impedance (Bode)",
                           "Impulse response on the axis", "Pressure field (rolling phase)"},
-              "modes": {"Mode shapes", "Displacement along the radiating surface"},
+              "modes": {"Mode shapes", "Mode shapes in 3D", "Displacement along the radiating surface"},
               "time": {"Spectrum at a point", "Velocity at a point", "Acceleration field with arrows"},
               "sweep": {"Mode shapes"}}
     for name, res in kinds.items():
@@ -231,6 +231,37 @@ def test_presets_resolve_and_draw(kinds, tmp_path):
         for title, spec in p.items():
             PlotSpec.from_dict(spec).resolve(res).plot()
             plt.close("all")
+
+
+def test_modes_of_one_order_revolved_in_3d(kinds, tmp_path):
+    """Modes of several azimuthal orders: the slider says each mode's order, style "order" keeps one order's modes,
+    style "revolve" draws the structure revolved with the mode's own order — an m = 1 mode varies around the axis
+    (cos θ), an m = 0 mode does not; a revolve or an order that does not apply is refused."""
+    from loudpy.plot.view3d import revolved_view
+    m = kinds["modes"]
+    o = options(m, {"quantity": "field", "field": "u"})
+    assert o["orders"] == [0, 1] and o["revolve"] is True
+    every = PlotSpec(quantity="field", field="u").resolve(m).controls[0]
+    assert len(every.values) == len(m) and every.text(0).endswith("m = 0")
+    one = PlotSpec(quantity="field", field="u", style={"order": 1}).resolve(m)
+    assert len(one.controls[0].values) == len(m.order(1)) and all(t.endswith("m = 1") for t in
+                                                                     one.controls[0].to_dict()["texts"])
+    spread = {}
+    for order in (0, 1):
+        out = PlotSpec(quantity="field", field="u", style={"order": order, "revolve": 360.0}).resolve(m)
+        assert out.deform is not None and out.deform.meta["order"] == order
+        surf = revolved_view(out).items[0][0]
+        u = np.asarray(surf.point_data["|u| [m]"]).reshape(-1, 73)          # (rows: boundary nodes; columns: θ)
+        spread[order] = float(np.max(np.std(u, axis=1)) / np.max(u))
+    assert spread[0] < 1e-9 < 0.1 < spread[1], spread
+    path = tmp_path / "revolved.png"
+    out.plot().figure.savefig(path)
+    assert path.stat().st_size > 0
+    for bad in ({"revolve": 400.0}, {"order": 5}):
+        with pytest.raises(lp.errors.ResultsError):
+            PlotSpec(quantity="field", field="u", style=bad).resolve(m)
+    with pytest.raises(lp.errors.ResultsError, match="revolve"):
+        PlotSpec(quantity="field", field="p", style={"revolve": 90.0}).resolve(kinds["voltage"])
 
 
 def test_exports_of_any_data_and_field(kinds, tmp_path):
