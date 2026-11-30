@@ -123,12 +123,14 @@ class InBaffle:
                 box = occ.addRectangle(0.0, z0 if up else z0 - R, 0.0, R, R)
                 return occ.intersect([(2, disk)], [(2, box)])[0]
             front = half(zf, True)
-            rear = half(zr, False) if self.box is None else None
         else:
             front = [(2, occ.addRectangle(0.0, zf, 0.0, R, R))]
-            rear = [(2, occ.addRectangle(0.0, zr - R, 0.0, R, R))] if self.box is None else None
         if self.box is not None:                                      # a closed box behind the baffle
             rear = [(2, occ.addRectangle(0.0, zr - self.box[1], 0.0, self.box[0], self.box[1]))]
+        elif self.truncation == "dtn":
+            rear = half(zr, False)
+        else:
+            rear = [(2, occ.addRectangle(0.0, zr - R, 0.0, R, R))]
         band = [(2, occ.addRectangle(0.0, zr, 0.0, R, t))]
         whole, _ = occ.fuse(front, rear + band)
         baffle = occ.addRectangle(float(self.inner_radius), zr, 0.0, R - float(self.inner_radius), t)
