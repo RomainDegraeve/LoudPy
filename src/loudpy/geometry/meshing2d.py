@@ -179,9 +179,10 @@ class MeshManager:
     def __init__(self, source, domains: List[DomainSizing], plan: List[DomainPlan], mesh_order: int = 2,
                  grading: Optional[float] = DEFAULT_MESH_GRADING, interfaces: Optional[List[str]] = None,
                  deterministic: bool = False, groups: Optional[Dict[str, Any]] = None,
-                 pml: Optional[List[PMLBase]] = None, size_field: Optional[str] = None):
+                 pml: Optional[List[PMLBase]] = None, size_field: Optional[str] = None, warn_thin: bool = True):
         self.source = source          # geometry.sources.GeometrySource
         self.size_field = size_field  # a gmsh size view (.pos, loudpy.fem.adapt), combined (Min) with the sizes
+        self.warn_thin = warn_thin    # say when a solid's size leaves fewer than ELEMENTS_ACROSS across a part
         self.SimObjects = list(domains)
         self.plan = list(plan)
         self.mesh_order = mesh_order
@@ -607,7 +608,7 @@ class MeshManager:
                     out[(obj, s)] = t / ELEMENTS_ACROSS
                 else:
                     out[(obj, s)] = obj.size
-                    if obj.size > t / ELEMENTS_ACROSS * 1.5:
+                    if self.warn_thin and obj.size > t / ELEMENTS_ACROSS * 1.5:
                         log.warning("solid %r: elements of %.3g mm give %.1f across a part %.3g mm thick (%d wanted: "
                                     "mesh_size=None sizes them from the thickness)", obj.name, obj.size * 1e3,
                                     t / obj.size, t * 1e3, ELEMENTS_ACROSS)

@@ -86,6 +86,7 @@ class Model:
         self.parts: list = []                  # physics parts of the meshed model (loudpy.physics.parts)
         self._mesh_path: Path | None = None
         self._selection: dict = {}             # of the last meshing: {item: groups of the geometry}
+        self.display_only = False              # a drawing of the geometry (placeholder()): no warning on its sizes
         self._region_groups: dict = {}         # {region: mesh groups}
         self._item_parts: dict = {}            # {boundary: its parts}
         self._edges: Edges | None = None       # the boundary edges of the mesh (selector evaluation)
@@ -311,7 +312,8 @@ class Model:
         mm = MeshManager(self.source, sizing, plan, mesh_order=self.mesh_order, grading=self.grading,
                          interfaces=kept, deterministic=deterministic,
                          groups={"domains": entries, "boundaries": kept}, pml=pml,
-                         size_field=None if size_field is None else str(size_field))
+                         size_field=None if size_field is None else str(size_field),
+                         warn_thin=not self.display_only)
         return mm, selection, kept
 
     def geometry_size(self) -> float:
@@ -349,6 +351,7 @@ class Model:
             raise ModelError("the material library has no solid material for the placeholder regions")
         h = self.geometry_size() / int(elements)
         twin = self.copy()
+        twin.display_only = True                                     # (a drawing: no warning on its coarse sizes)
         twin.regions, twin.boundaries, twin.mesh_controls = [], [], []
         twin.add(*[Solid(prefix + g, material, on=g if prefix else None, mesh_size=h) for g in domains])
         if curves:
