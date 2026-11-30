@@ -56,6 +56,13 @@ def sample_profile(geo_path, curves, start, n_per_curve=40):
     return out
 
 
+def _collinear(p) -> bool:
+    """Whether the (r, z) points of a profile segment lie on one straight line (the 2D cross product)."""
+    p = np.asarray(p, float)
+    d, q = p[-1] - p[0], p - p[0]
+    return bool(np.allclose(d[0] * q[:, 1] - d[1] * q[:, 0], 0.0, atol=1e-12))
+
+
 def add_driver_cutout(segments, center=(0.0, 0.0), z_top=None):
     """
     In the current gmsh OCC model, the two solids that turn a box into the rear cavity of the
@@ -87,7 +94,7 @@ def add_driver_cutout(segments, center=(0.0, 0.0), z_top=None):
         return occ.addPoint(x0 + float(r), y0, z0 + float(z))
 
     def curve(p, tags):
-        ok = np.allclose(np.cross(p[-1] - p[0], p - p[0]), 0.0, atol=1e-12)
+        ok = _collinear(p)
         return occ.addLine(tags[0], tags[-1]) if ok else occ.addSpline(tags)
 
     # E: start after the leading points on the cylinder r = R_c (they bound C, not E)
@@ -325,7 +332,7 @@ def add_driver_front(segments, center, z_low):
     for s in segments:
         tags = [cur if (cur is not None and k == 0) else P(*q) for k, q in enumerate(s)]
         first = first or tags[0]
-        ok = np.allclose(np.cross(s[-1] - s[0], s - s[0]), 0.0, atol=1e-12)
+        ok = _collinear(s)
         lines.append(occ.addLine(tags[0], tags[-1]) if ok else occ.addSpline(tags))
         cur = tags[-1]
     a, b = P(0.0, z_low), P(r_f, z_low)
