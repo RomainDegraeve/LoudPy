@@ -45,9 +45,11 @@ def _candidates(res) -> list[tuple[str, dict]]:
         out.append(("Pressure on a plane (rolling phase)", {"quantity": "pressure", "where": plane, "view": "map",
                                                            "style": {"show": "instant"}}))
     if "p" in f:
-        out.append(("Pressure field", {"quantity": "field", "field": "p"}))
-        if plane and len(plane["origin"]) == 3:
-            out.append(("Pressure field, cut by a plane", {"quantity": "field", "field": "p", "where": plane}))
+        whole = ("Pressure field", {"quantity": "field", "field": "p"})
+        if plane and len(plane["origin"]) == 3:                    # (3D: the cut through the drivers first — the
+            out += [("Pressure field, cut by a plane", {"quantity": "field", "field": "p", "where": plane}), whole]
+        else:                                                      #  whole air's skin hides the speaker)
+            out.append(whole)
         if kind == "frequency":
             out.append(("Pressure field (rolling phase)", {"quantity": "field", "field": "p",
                                                            "style": {"show": "instant"}}))
