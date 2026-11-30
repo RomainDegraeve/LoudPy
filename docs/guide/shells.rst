@@ -35,8 +35,8 @@ In one merged air domain (``merged()``: openings, a labyrinth — an ``lp.cabine
 are in that air: their shells come from a mesh of the inside air made for them, and every wet face of the walls (the
 inside, the outside, both faces of a labyrinth's boards, around an opening) moves with its shell in the one FE air.
 Each panel carries one shell, on its inner face; a board wet on both faces carries it on one side, the other side
-moving with it (rigid through the thickness). Example: ``examples/18_walls_radiating`` (a STEP of six panels and two
-labyrinth boards, a slot opening). Checked like the cavity + outside air: opposite volumes on the two faces of each
+moving with it (rigid through the thickness) — e.g. a STEP of six panels and two labyrinth boards with a slot
+opening. Checked like the cavity + outside air: opposite volumes on the two faces of each
 wall mode (−0.97 … −1.00), 100 × stiffer walls 100 × closer to rigid ones, the coil power balance to 1e-10. The
 shells lie on the inner faces of the walls (no offset).
 

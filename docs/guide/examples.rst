@@ -1,40 +1,25 @@
 Examples
 ========
 
-``examples/`` holds one folder per example, numbered in reading order, each with the same layout:
-``README.md`` (what it shows, how to run it, the key results), ``run.py`` (builds the model, solves, writes
-``Results/Files/``), ``plot.py`` (reads the results with ``lp.load``, writes ``Results/Figures/`` and the key curves as
-CSV or netCDF) and, where there are 3D views, ``plot_3d.py``. Paths are relative to each script, so they run from
-anywhere; a ``run.py`` is computed once, ``plot.py`` is re-run on the stored results.
+``examples/`` holds six examples in reading order, from one woofer to a two-way speaker in a room. Each folder has a
+``README.md`` (what it shows, how to run it, the key results) and a ``run.py`` (the model or scene, its studies and
+``PLOTS``, the figures and exports it draws from the stored results: ``results/<example>/<study>_<stamp>.h5``,
+``Results/Figures/kept``, ``Results/Files/exports``). Paths are relative to each script, so they run from anywhere;
+meshes are reused on the next run.
 
-The plotting scripts are short: they only use the result objects (``res.spl(at=…)``, ``res.field(…)``, ``.plot()``,
-``.export()``) and ``lp.plot`` — read them as worked examples of :doc:`results`, :doc:`postprocessing` and
-:doc:`plotting`.
+========================= ==========================================================================================
+``01_driver_modes``       the woofer's modes in vacuo, azimuthal orders 0–3 (its parts three elements thick)
+``02_driver_transient``   its transient response to a tone burst, then the ringing (``lp.Transient``, probes)
+``03_driver_in_baffle``   in an infinite baffle, 20 Hz – 20 kHz, 2.83 V: the air drawn by loudpy (``lp.InBaffle``),
+                          exact radiation arcs (DtN) against PML (they agree to 0.24 dB), remeshed per band
+``04_tweeter``            a 25 mm dome tweeter: its modes, its response in a baffle to 20 kHz
+``05_two_way_sphere``     a two-way labyrinth speaker — a STEP cabinet (a folded line, a sealed tweeter chamber: two
+                          inside airs), both drivers mounted flush (``lp.Mount``), an active LR4 crossover
+                          (``lp.Circuit``) — in free space inside an exact-radiation sphere (3D to 2 kHz), and the
+                          full band from the 2D models
+``06_two_way_room``       the same speaker in an L-shaped room under a sloped ceiling (a STEP drawn z up, read with
+                          ``rotate=``), walls absorbing per band, 20 – 400 Hz on the room's modes
+========================= ==========================================================================================
 
-========================================= ======================================================================
-``01_structure_modes``                    modes of the driver in vacuo
-``02_azimuthal_modes``                    non-axisymmetric modes (orders m = 0 … 4), 3D views; the driver modes
-                                          used by examples 10–15
-``03_coupled_modes_radiation``            structure + air modes with the exact radiation condition
-``04_response_structure``                 frequency response of the structure (force on the coil)
-``05_response_coupled``                   structure + air response 20 Hz – 20 kHz, air and PML remeshed per
-                                          wavelength, directivity
-``06_response_voltage``                   the same driven by a voltage: electrical impedance, coil current
-``07_transient``                          nonlinear transient response to a multitone force, spectra; output
-                                          control (``lp.Output``)
-``08_sweep_geometry``                     parametric sweep of the geometry (plate radius × thickness from a ``.geo``
-                                          with ``DefineConstant``), against Kirchhoff; netCDF export
-``09_sweep_materials``                    parametric sweep of materials (surround × spider stiffness): excursion, fs
-``10_box_cavity``                         the driver in a non-axisymmetric 3D box: cavity modes, coupled modes
-``11_box_radiation``                      the box on a rigid ground with exterior radiation (exact half-space DtN)
-``12_box_vented``                         a vented box as one air domain (inside + port + outside)
-``13_box_elastic_walls``                  the box with elastic MDF walls (shells)
-``14_labyrinth``                          a folded transmission line on a rigid ground
-``15_column_multi_driver``                three identical drivers in a column with a folded line
-``validation``                            clamped plate (Kirchhoff), rectangular cavity, radiating hemisphere
-========================================= ======================================================================
-
-The box of examples 10–13 is defined once in ``shared/enclosure.py`` (dimensions, cabinet builders, the driver and
-the configured scenes); the geometry of 14 and 15 lives in their own module (``labyrinth.py``, ``column.py``).
-``examples/README.md`` lists the run times; ``legacy/`` keeps former scripts (solver benchmarks, the low-level
-hybrid model of the vented box).
+``shared/speaker.py`` defines the two drivers, the cabinet and the crossover once; ``geometries/`` holds the CAD
+files and the scripts that draw them. ``examples/README.md`` lists the run times.

@@ -206,10 +206,9 @@ The kept plots of a study in the document:
     "plots": [{"name": "spl_map_cut", "quantity": "spl", "view": "map", "at": {"f": 300.0},
                "where": {"kind": "plane", "origin": [0.1, 0.0, -0.54], "u": [0, 0.46, 0], "v": [0, 0, 0.92]}}]}
 
-Examples: ``18_walls_radiating/18_walls_radiating.loudpy.json`` (SPL on axis, maps on a cut, directivity, the
-pressure field cut by a plane), and the "kept plots" blocks of ``05_response_coupled/plot.py`` (an instant pressure
-map, p+u, the cone tip's u_r and u_z, an impulse response) and ``07_transient/plot.py`` (a spectrum, a velocity, the
-acceleration field with arrows).
+Examples: the ``PLOTS`` of every ``examples/*/run.py`` — SPL on an axis, polar and map directivity, maps on a plane
+through a cabinet and at ear height in a room, instant pressure fields, p+u, mode shapes with arrows, a spectrum of a
+transient, and their exports (CSV, VTU).
 
 How a plot is shown
 -------------------

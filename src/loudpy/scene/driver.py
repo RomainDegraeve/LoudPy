@@ -188,22 +188,28 @@ def _chain(index, tags, start, end, scale, what) -> tuple[list[int], tuple]:
 
 class Driver:
     """An axisymmetric driver described by its modes (lp.Driver.from_modes), placed in 3D scenes with .place()."""
-    def __init__(self, modes, rear, front, coil_nodes, name: str = "driver", source=None, motor=None):
+    def __init__(self, modes, rear, front, coil_nodes, name: str = "driver", source=None, motor=None,
+                 mesh_size: float | None = None):
         """
         modes      : DriverModes (meridian mesh, real mass-normalised modes, both families)
         rear, front: wet profiles (lists of (n, 2) polylines, baffle → axis), front may be None
         coil_nodes : rows of the meridian mesh where the coil force acts
         motor      : its electrical motor (loudpy.circuit: Semi, Leach, LR2, Wright), or None
+        mesh_size  : the largest air element on its faces [m] (a small driver's fine details: a tweeter's roll);
+                     the scene's size near the drivers applies when it is larger (None: the scene's)
         """
+        from loudpy.checks import check
         from loudpy.circuit import motor_from_dict
         self.modes, self.rear, self.front = modes, rear, front
         self.coil_nodes = np.asarray(coil_nodes, dtype=np.int64)
         self.name, self.source = name, source
         self.motor = motor_from_dict(motor)
+        self.mesh_size = check(mesh_size, "mesh_size", f"driver {name!r}: mesh_size")
 
     @classmethod
     def from_modes(cls, path, orders, f_max=None, *, geometry, rear: Profile, front: Profile | None = None,
-                   coil: str | None = None, name: str | None = None, motor=None) -> "Driver":
+                   coil: str | None = None, name: str | None = None, motor=None,
+                   mesh_size: float | None = None) -> "Driver":
         """A driver from an eigen result file of its axisymmetric model: the modes of the azimuthal orders
         `orders` (up to f_max), the coil nodes (the boundary of the model's lp.Coil item, or the boundary named
         `coil`), its motor (the lp.Coil item's motor=, as the file describes it; `motor` overrides it) and the wet
@@ -230,8 +236,8 @@ class Driver:
         return cls(modes, rear.sample(geometry), front.sample(geometry) if front else None, coil_nodes,
                    name or "driver", source=dict(path=str(path), orders=list(orders), f_max=f_max,
                                                  geometry=str(geometry), rear=rear, front=front, coil=coil,
-                                                 motor=motor_from_dict(motor)),
-                   motor=motor if motor is not None else motor_from_dict(own))
+                                                 motor=motor_from_dict(motor), mesh_size=mesh_size),
+                   motor=motor if motor is not None else motor_from_dict(own), mesh_size=mesh_size)
 
     @property
     def rear_cutout(self) -> list[np.ndarray]:

@@ -164,6 +164,21 @@ def test_ready_made_scenes_and_parameters():
     assert "0.26 × 0.2" in scene.tree()
 
 
+def test_a_driver_of_its_own_mesh_size():
+    """lp.Driver(mesh_size=): the air elements on its faces (the scene's when smaller), held over a proportionally
+    thinner layer; it changes the scene's mesh signature."""
+    small, plain = profile_driver(), profile_driver()
+    small.mesh_size = 0.001
+    scene = lp.Scene(lp.cabinets.Box(W, H, D), [plain.place("a", at=(0.07, 0.1)), small.place("b", at=(0.19, 0.1))])
+    assert scene._driver_ramp(0, 0.004, (0.01, 0.15)) == (0.004, 0.01, 0.15)
+    assert scene._driver_ramp(1, 0.004, (0.01, 0.15)) == pytest.approx((0.001, 0.0025, 0.15))
+    assert scene._driver_ramp(1, 0.0005, (0.01, 0.15)) == pytest.approx((0.0005, 0.01, 0.15))
+    other = lp.Scene(lp.cabinets.Box(W, H, D), [plain.place("a", at=(0.07, 0.1)), plain.place("b", at=(0.19, 0.1))])
+    assert scene._signature("cavity") != other._signature("cavity")
+    with pytest.raises(ModelError, match="mesh_size"):
+        lp.Driver(list(range(3)), plain.rear, plain.front, coil_nodes=[0], mesh_size=-1.0)
+
+
 def test_default_cameras():
     cams = lp.plot.default_cameras([[0, 0, -0.2], [0.3, 0.4, 0.03]], drivers=[(0.15, 0.2, 0.0)])
     assert len(cams) == 6 and all(isinstance(c, lp.plot.Camera) for c in cams.values())

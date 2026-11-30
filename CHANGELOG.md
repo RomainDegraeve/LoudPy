@@ -5,6 +5,31 @@ versions follow [Semantic Versioning](https://semver.org/) (0.x: the API may sti
 
 ## [Unreleased]
 
+- **The examples, redone**: six examples from one woofer to a two-way speaker in a room — `01_driver_modes`,
+  `02_driver_transient`, `03_driver_in_baffle` (DtN against PML, 20 Hz – 20 kHz), `04_tweeter` (a new 25 mm dome
+  tweeter), `05_two_way_sphere` (a two-way labyrinth speaker from a STEP cabinet, a sealed tweeter chamber, an LR4
+  crossover, in an exact-radiation sphere) and `06_two_way_room` (the same in an L-shaped room under a sloped ceiling,
+  from a STEP); `examples/geometries/` holds the CAD files and the scripts drawing them (the woofer's file now the
+  driver alone). The former examples 01–19, `validation/`, `legacy/` are removed.
+- **Fix: `lp.Radiation` in a frequency response.** The exact radiation arcs of a 2D model acted only in the coupled
+  modes; a `FrequencyResponse` left them rigid walls (the SPL depended on where the arc was: 98 dB with the arc at
+  0.2 m, 82 dB at 0.4 m, 100 Hz). Each arc now gets its exact DtN at each frequency (`physics.radiation.ArcDtN`:
+  h_n^(2) kernels, orders up to kR + 10, a half circle on a baffle or a whole circle found from its nodes): the arc's
+  radius no longer matters (1e-5 dB) and the SPL equals a converged PML's.
+- `lp.InBaffle(driver, at=, inner_radius=, thickness=, truncation="dtn" | "pml", radius=)`: the air around a driver's
+  2D section drawn by loudpy — an infinite baffle, the front and rear air (split by the driver and the baffle),
+  closed by exact radiation half circles or by the straight edges a PML grows from; a geometry builder for lp.Model.
+- `lp.Solid(mesh_size=None)`: three elements across each part's thickness (2·area / perimeter), so the structure's
+  mesh does not change when only the air follows the wavelength; a warning when a given size leaves fewer.
+- `rotate=(rx, ry, rz)` (degrees about x, then y, then z, after the scale) on `lp.cabinets.Step` and `lp.rooms.Step`:
+  a file drawn with z up stands up with `rotate=(-90, 0, 0)`.
+- Several inside airs in a STEP cabinet: `inner=[point, point, …]` (a sealed chamber beside a line), meshed in one
+  merged or room air. `lp.Driver(mesh_size=)` / `from_modes(mesh_size=)`: a driver's own air element size on its
+  faces (a tweeter's 2 mm roll), the scene's applies when smaller. A driver whose front plane is its frame's z = 0 is
+  plugged correctly in an open air.
+- The transient's Newton test, once the load has vanished (free ringing), is measured against the internal and
+  inertia forces (it compared a 1e-10 residual with a zero load and warned at every step).
+
 - Example 19 (`19_room_listening`): the vented box in a 5 × 2.6 × 4 m room, the walls absorbing per band, the
   response at a seat and a map at ear height, the bare room for comparison (about a minute).
 - Results of a scene in a room as one air (no cavity) offer their pressure, SPL and field (the plots saw none); the

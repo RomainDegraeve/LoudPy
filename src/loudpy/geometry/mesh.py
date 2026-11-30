@@ -236,15 +236,30 @@ def _locate(X, dim, n_nodes, pts, scale, n_candidates=None, tol=1e-9):
     """
     For each point: the index of the cell (rows of X: (n_cells, n_nodes, dim) node coordinates) containing it,
     −1 if none, the basis values there (n_points, n_nodes) and their physical gradients (n_points, n_nodes,
-    dim). Candidates: the cells with the nearest centres; reference coordinates by Newton on the
-    isoparametric map.
+    dim). Candidates: the cells with the nearest centres (a point not found among them — a large cell beside many
+    small ones, in a graded mesh — is tried again with 8 and 64 times as many); reference coordinates by Newton
+    on the isoparametric map.
     """
+    k0 = n_candidates or (16 if dim == 2 else 32)
+    cell, W, G = _locate_among(X, dim, n_nodes, pts, scale, k0, tol)
+    for k in (8 * k0, 64 * k0):
+        miss = np.flatnonzero(cell < 0)
+        if not len(miss) or k0 >= len(X):
+            break
+        c, w, g = _locate_among(X, dim, n_nodes, pts[miss], scale, k, tol)
+        cell[miss], W[miss], G[miss] = c, w, g
+        k0 = k
+    return cell, W, G
+
+
+def _locate_among(X, dim, n_nodes, pts, scale, n_candidates, tol):
+    """_locate with the n_candidates cells of the nearest centres."""
     from scipy.spatial import cKDTree
     from loudpy.fem.reference import element_for_cells
     elem = element_for_cells(dim, n_nodes)
     ref = elem.cell
     nv = len(ref.vertices)
-    kk = min(n_candidates or (16 if dim == 2 else 32), len(X))
+    kk = min(n_candidates, len(X))
     _, cand = cKDTree(X[:, :nv].mean(axis=1)).query(pts, k=kk)
     cand = np.asarray(cand).reshape(len(pts), kk)
     if ref.simplex and nv == dim + 1 and len(pts) > 1:                 # first the straight cells through the corners:

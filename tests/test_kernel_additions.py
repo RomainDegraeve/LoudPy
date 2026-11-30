@@ -15,7 +15,7 @@ import loudpy as lp
 from support import current_api as api
 
 ROOT = Path(__file__).resolve().parents[1]
-PARAM_GEO = ROOT / "examples" / "Geometries" / "Plate" / "clamped_plate_param.geo"
+PARAM_GEO = ROOT / "tests" / "data" / "geometries" / "Plate" / "clamped_plate_param.geo"
 
 
 def test_mesh_without_regions_says_so(tmp_path):

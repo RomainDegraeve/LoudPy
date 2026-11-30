@@ -129,7 +129,7 @@ class _OpenAir:
     kind: str                              # "exterior" or "merged"
     ground: str = "y"
     level: float = 0.0
-    margin: float = 0.05                   # hemisphere radius beyond the structure [m]
+    margin: float = 0.05                   # the bound's radius beyond the structure [m]
     bands: list = field(default_factory=lambda: [(20.0, 1000.0)])
     points_per_wavelength: float = 4.0
     max_size: float = 0.06
@@ -515,7 +515,8 @@ class Scene:
                 self.band_meshes.append(dict(f_lo=f_lo, f_hi=f_hi, path=built, h=h))
         log.info(f"Scene ({config}): {len(self.drivers)} driver(s)"
               + (f", cavity mesh {self.cavity_mesh.name}" if self.cavity_mesh else "")
-              + (f", {len(self.band_meshes)} band mesh(es), hemisphere radius {self.hemisphere['radius']:.3f} m"
+              + (f", {len(self.band_meshes)} band mesh(es), "
+                 f"{'sphere' if self.hemisphere.get('full') else 'hemisphere'} radius {self.hemisphere['radius']:.3f} m"
                  if self.band_meshes else "")
               + (f", room mesh {self.room_mesh.name}" if self.room_mesh else ""))
         return self
@@ -579,7 +580,8 @@ class Scene:
         for d in self.drivers:
             prof = np.concatenate([np.vstack(d.driver.rear), np.vstack(d.driver.front or d.driver.rear)])
             drivers.append([d.name, d.frame.origin.round(12).tolist(), d.frame.rotation.round(12).tolist(),
-                            hashlib.sha256(np.ascontiguousarray(prof).tobytes()).hexdigest()[:16]])
+                            hashlib.sha256(np.ascontiguousarray(prof).tobytes()).hexdigest()[:16]]
+                           + ([d.driver.mesh_size] if getattr(d.driver, "mesh_size", None) is not None else []))
         mesh_keys = {"cavity": ("mesh_size", "near"),                 # only what changes the meshes
                      "open": ("kind", "ground", "level", "margin", "points_per_wavelength", "max_size",
                               "driver_size", "near", "plug_from", "shape", "baffle")}
@@ -753,7 +755,8 @@ class Scene:
     def _plugged(self, occ, cab, plug_from: float = 0.0):
         """The cabinet's outer solid with the drivers' fronts: what the outside air surrounds."""
         from loudpy.geometry.meshing3d import add_driver_front
-        plugs = [add_driver_front(d.driver.front, d.frame, plug_from) for d in self.drivers]
+        plugs = [add_driver_front(d.driver.front, d.frame, min(plug_from, d.driver.z_baffle))   # (a driver whose
+                 for d in self.drivers]                                                           # front is z = 0)
         box, _ = occ.cut([(3, cab.outer)], [(3, p[1]) for p in plugs])
         solid, _ = occ.fuse(box, [(3, p[0]) for p in plugs])
         return solid
@@ -761,6 +764,17 @@ class Scene:
     def _exterior_air(self, occ, cab):
         air, _ = occ.cut(self._hemi(occ), self._plugged(occ, cab, self._open.plug_from))
         return air
+
+    def _driver_size(self, j: int, size: float) -> float:
+        """The air element size on driver j's faces: the scene's, or the driver's own mesh_size when smaller."""
+        own = getattr(self.drivers[j].driver, "mesh_size", None)
+        return float(size) if own is None else min(float(size), float(own))
+
+    def _driver_ramp(self, j: int, size: float, near) -> tuple:
+        """(size, d_near, d_far) of the mesh ramp from driver j's faces: the size held to d_near, then growing to the
+        far size at d_far; a driver with a finer size of its own holds it over a proportionally thinner layer."""
+        h = self._driver_size(j, size)
+        return h, float(near[0]) * h / float(size), float(near[1])
 
     def _driver_face_classifier(self):
         """face tag → its driver's wet surface name ("interface_driver[_j]") or None (the drivers' front and rear
@@ -818,7 +832,7 @@ class Scene:
                 return "openings"
             return "walls"
         near, far = r.sizes(self.c)
-        refine = {n: (near, r.near[0], r.near[1]) for n in names}
+        refine = {n: self._driver_ramp(j, near, r.near) for j, n in enumerate(names)}
         if cab.opening_size:
             refine["openings"] = (cab.opening_size, r.near[0], r.near[1])
         mesh_volume(path, vols, classify, refine, far)                 # (a sealed chamber: a volume of its own)
@@ -870,7 +884,7 @@ class Scene:
                 if cab.opening_size and any(np.all(lo_hi[0] >= lo) and np.all(lo_hi[1] <= hi) for lo, hi in boxes):
                     return "openings"
                 return "walls"
-            refine = {n: (o.driver_size, o.near[0], o.near[1]) for n in names}
+            refine = {n: self._driver_ramp(j, o.driver_size, o.near) for j, n in enumerate(names)}
             if cab.opening_size:
                 refine["openings"] = (cab.opening_size, o.near[0], o.near[1])
             mesh_volume(path, vols, classify, refine, h_far)

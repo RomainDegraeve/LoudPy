@@ -33,7 +33,7 @@ pick groups by name:
 
    lp.set_verbosity("info")                        # progress messages (loudpy is silent by default)
 
-   model = lp.Model("examples/Geometries/Loudspeaker/HPNEW-Sketch.geo")
+   model = lp.Model("examples/geometries/hpnew/HPNEW-driver.geo")   # the driver alone: its parts
    model.add(
        lp.Solid("cone", "Paper", mesh_size=0.0005),
        lp.Solid("coil", "Copper"),
@@ -57,8 +57,8 @@ pick groups by name:
    lp.plot.modes(modes, n=12)                     # a grid of the first twelve
 
 The same pattern holds for every study: build the model, ``solve``, ``save``; then ``lp.load``
-and plot in a separate script. The examples follow it with a ``Running_*.py`` (computation, writes
-``Results/Files``) and a ``Loading_*.py`` / ``Plot_*.py`` (figures in ``Results/Figures``).
+and plot in a separate script. The examples follow it: each ``run.py`` solves, stores its results and draws the
+figures of its ``PLOTS`` from the stored file (:doc:`guide/examples`).
 
 Where to go next
 ----------------

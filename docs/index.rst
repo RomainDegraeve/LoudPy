@@ -10,16 +10,17 @@ and 3D enclosures with one or several drivers.
    import numpy as np
    import loudpy as lp
 
-   model = lp.Model("examples/Geometries/Loudspeaker/HPNEW-Sketch.geo")
+   driver = "examples/geometries/hpnew/HPNEW-driver.geo"              # the driver alone (its parts)
+   model = lp.Model(lp.InBaffle(driver, at=0.032, inner_radius=0.05435))   # + baffle and air, drawn by loudpy
    model.add(lp.Solid("cone", "Paper"), lp.Solid("coil", "Copper"), lp.Solid("surround", "Rubber"),
              lp.Solid("spider", "PhenolicCloth"), lp.Solid("former", "Kapton"), lp.Solid("glue", "SolidGlue"),
-             lp.Solid("dustcap", "Polypropylene"), lp.Air("air"), lp.PML("PML", thickness=0.1, tuned_to=1000.0),
+             lp.Solid("dustcap", "Polypropylene"), lp.Air("air"), lp.Radiation("dtn"),    # exact radiation arcs
              lp.Clamped("rims", on=lp.Group("surround_rim", "spider_rim")), lp.Clamped("axis", dofs="r"), lp.Coil("coil_drive"),
              lp.FluidStructure("wet_front"), lp.FluidStructure("wet_rear"))
    model.mesh("mesh.msh")
 
    res = lp.FrequencyResponse(model, drive=lp.Force(1.0)).solve(np.geomspace(20, 20000, 200))
-   spl = res.spl(at=lp.Arc(0.5, range(0, 91, 5)))   # SPL over frequency × angle, with its units
+   spl = res.spl(at=lp.Arc(0.15, range(0, 91, 5)))  # SPL over frequency × angle, with its units
    spl.plot()                                       # scientific figure, labels from the quantity
    spl.export("spl.csv")                            # for Excel, MATLAB, Origin … (or .mat, .npz)
    res.field("p", f=1000).plot()                    # the pressure on the r–z section

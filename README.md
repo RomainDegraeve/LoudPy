@@ -46,7 +46,7 @@ For development installation, see the [Developer Setup](#developer-setup) sectio
 import numpy as np
 import loudpy as lp
 
-model = lp.Model("examples/Geometries/Loudspeaker/HPNEW-Sketch.geo")
+model = lp.Model("examples/geometries/hpnew/HPNEW-driver.geo")     # the driver alone: its parts
 model.add(lp.Solid("cone", "Paper"), lp.Solid("coil", "Copper"), lp.Solid("surround", "Rubber"),
           lp.Solid("spider", "PhenolicCloth"), lp.Solid("former", "Kapton"), lp.Solid("glue", "SolidGlue"),
           lp.Solid("dustcap", "Polypropylene"),
@@ -75,22 +75,17 @@ ParaView.
 
 ## Examples
 
-`examples/` holds one folder per example, numbered in reading order, each with a `README.md`, a `run.py`
-(computes, writes `Results/Files/`) and a `plot.py` (figures in `Results/Figures/`); see `examples/README.md`.
+`examples/` holds six examples in reading order, each with a `README.md` and a `run.py` (solves, stores its results,
+draws its figures and exports); see `examples/README.md`.
 
 | Example | Description |
 |---|---|
-| `01_structure_modes` | Modes of the driver in vacuo |
-| `02_azimuthal_modes` | Non-axisymmetric modes (orders m = 0…4), 3D views |
-| `03_coupled_modes_radiation` | Structure + air modes with an exact radiation condition |
-| `04_response_structure` | Frequency response of the structure |
-| `05_response_coupled` | Structure + air response 20 Hz – 20 kHz, air remeshed per wavelength |
-| `06_response_voltage` | The same driven by a voltage: impedance, coil current |
-| `07_transient` | Nonlinear time response to a multitone force |
-| `08_sweep_geometry` | Parametric sweep of the geometry (plate radius × thickness) |
-| `09_sweep_materials` | Parametric sweep of materials (suspension stiffness) |
-| `10_box_cavity` … `13_box_elastic_walls` | The driver in a 3D box: cavity modes, radiation on a rigid ground, vented box, elastic walls |
-| `14_labyrinth`, `15_column_multi_driver` | Folded transmission lines, one and three drivers |
+| `01_driver_modes` | The woofer's modes in vacuo, azimuthal orders 0–3 |
+| `02_driver_transient` | Its transient response to a tone burst |
+| `03_driver_in_baffle` | In an infinite baffle, 20 Hz – 20 kHz: the air drawn by loudpy, exact radiation (DtN) against PML |
+| `04_tweeter` | A 25 mm dome tweeter: modes, response in a baffle |
+| `05_two_way_sphere` | A two-way labyrinth speaker (STEP cabinet, sealed tweeter chamber, LR4 crossover) in free space |
+| `06_two_way_room` | The same speaker in an L-shaped room under a sloped ceiling (STEP), the room's modes |
 
 ## Documentation
 
