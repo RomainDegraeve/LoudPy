@@ -224,6 +224,11 @@ def settings(study) -> dict:
             continue
         if k == "drive" and v is not None:
             d = _item(v) if dataclasses.is_dataclass(v) else {"type": type(v).__name__}
+            if "motor" in d:                                    # (a Voltage's motor: as plain data, or none)
+                from loudpy.circuit import motor_to_dict
+                d.pop("motor")
+                if getattr(v, "motor", None) is not None:
+                    d["motor"] = motor_to_dict(v.motor)
             amp = np.asarray(getattr(v, "amplitude", 0.0))
             if amp.size > 64:                                   # a signal: kept as an array of the file
                 d["amplitude"] = "arrays/drive_amplitude"
