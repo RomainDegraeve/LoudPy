@@ -429,7 +429,7 @@ Selects curves; physics: structure; role: holds the structure (where it is clamp
 
 Where the drive's force acts (lp.Force, lp.Voltage or an lp.Circuit), along `direction`: "z" (axial, default) or "r". The coil's motor (its blocked impedance and force factor) is the drive's: lp.Voltage(U, motor=…) or the circuit's Coil(…, model=…) — defined there only.
 
-Selects curves; physics: structure; role: where the drive acts; key parameter: ``direction``. Fits between two solid parts, possible; a free edge of the structure, possible.
+Selects curves; physics: coupling; role: where the drive acts; key parameter: ``direction``. Fits between two solid parts, possible; a free edge of the structure, possible.
 
 .. list-table::
    :header-rows: 1
@@ -3036,6 +3036,7 @@ Public names of loudpy that a simulation is not made of:
 - ``Document``: a whole simulation (model or scene, and studies) as nodes of these blocks
 - ``docpath``: module: paths into a document's data
 - ``readiness``: what a simulation still needs (a checklist)
+- ``how_solved``: how a study is solved, in words (read from the study, nothing computed)
 - ``suggest``: what each geometry group could be (the item types that fit it)
 - ``export``: writes results, data, views and figures to files by suffix
 - ``result_path``: where a result goes

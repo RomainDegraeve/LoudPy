@@ -136,6 +136,7 @@ Every building block with its parameters, for programs (the interface's forms): 
    Document
    Workspace
    readiness
+   how_solved
    suggest
    export
    result_path

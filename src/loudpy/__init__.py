@@ -38,6 +38,7 @@ from .document import Document
 from .readiness import readiness, suggest
 from .results.exporters import export
 from .results.files import result_path
+from .study.describe import how_solved
 from .workspace import Workspace
 from ._log import set_verbosity
 
@@ -72,5 +73,5 @@ __all__ = [
     # messages and errors, lazily imported plotting
     "set_verbosity", "errors", "progress", "schema", "signals", "plot",
     # a whole simulation as plain data, what it still needs
-    "Document", "docpath", "readiness", "suggest", "Workspace", "export", "result_path",
+    "Document", "docpath", "readiness", "suggest", "Workspace", "export", "result_path", "how_solved",
 ]

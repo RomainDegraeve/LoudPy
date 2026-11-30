@@ -795,6 +795,7 @@ NOT_BLOCKS = {
     "errors": "module", "progress": "module", "plot": "module", "schema": "module: this description",
     "Document": "a whole simulation (model or scene, and studies) as nodes of these blocks",
     "docpath": "module: paths into a document's data", "readiness": "what a simulation still needs (a checklist)",
+    "how_solved": "how a study is solved, in words (read from the study, nothing computed)",
     "suggest": "what each geometry group could be (the item types that fit it)",
     "export": "writes results, data, views and figures to files by suffix", "result_path": "where a result goes",
     "Workspace": "a simulation's folder and document, edited by commands",

@@ -214,7 +214,8 @@ def default(res, kind: str, field: str | None = None) -> dict:
         room = is_scene(res) and "room" in res.attachments and res.scene.get("drivers")
         if kind == "arc":
             h = res.scene.get("hemisphere") if is_scene(res) else None
-            R = 1.5 * float(h["radius"]) if h else 0.4 * size
+            R = 1.5 * float(h["radius"]) if h else \
+                0.4 * float(np.min(hi - lo)) if is_scene(res) else 0.4 * size    # (no outside air: in the cavity)
             if room:                                                  # around the driver, through the listener
                 o = np.asarray(res.scene["drivers"][0]["origin"], float)
                 R, c = float(np.linalg.norm(c - o)), o

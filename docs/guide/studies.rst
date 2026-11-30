@@ -10,6 +10,15 @@ share the same three steps:
    res = study.solve(...)                  # Results (FrequencyResults, ModeResults, TimeResults)
    study.save("Results/Files/name.h5", note="anything")   # loudpy result format 3 (+ metadata)
 
+``lp.how_solved(study, f_max=…)`` says how a study will be solved before it runs — the unknowns and their elements,
+each modal basis and whether it reaches the top frequency, the air meshes per band and their bound, how the drive
+reaches the coil, the solver — read from the study and its model or scene (nothing is meshed or solved):
+
+.. code-block:: python
+
+   for row in lp.how_solved(lp.FrequencyResponse(scene, drive=lp.Force(1.0)), f_max=1000.0):
+       print(f"{row['name']:>12}  {row['value']}")
+
 Modes
 -----
 

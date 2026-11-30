@@ -5,6 +5,15 @@ versions follow [Semantic Versioning](https://semver.org/) (0.x: the API may sti
 
 ## [Unreleased]
 
+- **How a study is solved, in words (phase C3).** `lp.how_solved(study, f_max=…)`: rows saying the unknowns and
+  their elements, each modal basis and whether it reaches the top frequency, the air meshes per band and their bound,
+  the sizes on parts, how the drive reaches the coil and the solver — read from the study and its model or scene,
+  nothing meshed or solved (the interface's "How it is solved" node).
+- `lp.Coil` belongs to the couplings (the Lorentz force between a circuit and the structure: `facts.physics =
+  "coupling"`), with the fluid–structure items; the interface lists it under Multiphysics.
+- A scene without outside air (cavity modes only) offers its default arc inside the cavity (it lay outside, where
+  there is no air: all NaN).
+
 - **Sizes on parts in 3D (phase C2).** `scene.mesh_size(on, size, near=…)`: the air's element size on the faces of
   one part — a driver (by name), the cabinet's `"walls"`, one panel (`"panel back"`: a Box's side, `"panel 0"`: a STEP
   wall solid, inner and outer faces), the `"openings"` or the `"ground"` — in every air mesh that has them (cavity,

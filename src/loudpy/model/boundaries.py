@@ -63,7 +63,7 @@ class Coil(Boundary):
     circuit's Coil(…, model=…) — defined there only."""
     direction: str = "z"
     motor: Any = field(default=None, repr=False)        # (moved to the drive: refused, saying where)
-    facts = Facts(selects="curves", physics="structure", role="drive", key="direction", fits=(
+    facts = Facts(selects="curves", physics="coupling", role="drive", key="direction", fits=(  # circuit ↔ structure
         Fit("solid|solid", "where the drive acts (the coil's edge)", usual=False),
         Fit("solid|-", "where the drive acts (the coil's edge)", usual=False)))
 
