@@ -41,20 +41,45 @@ class Step:
                 "path": self.path, "items": list(self.items)}
 
 
-def _electrical(studies, circuits) -> bool:
-    """Whether something drives the coils electrically: a circuit, or a study driven by a voltage on the motors or by
-    a circuit."""
-    if circuits:
-        return True
+def _drives(studies) -> list[tuple[str, dict]]:
+    """The studies' drive nodes: [(study name, drive node)] (a sweep's study's too)."""
+    out = []
     for s in studies or []:
         for holder in (s, s.get("study") or {}):
             node = (holder.get("params") or {}).get("drive") if isinstance(holder, dict) else None
-            if isinstance(node, dict) and node.get("type") in ("Circuit", "CircuitRef"):
-                return True
-            if isinstance(node, dict) and node.get("type") == "Voltage" and \
-                    (node.get("params") or {}).get("Re") is None:
-                return True
-    return False
+            if isinstance(node, dict):
+                out.append((str(s.get("name")), node))
+    return out
+
+
+def _electrical(studies, circuits) -> bool:
+    """Whether something drives the coils electrically: a circuit, or a study driven by a voltage or a circuit."""
+    return bool(circuits) or any(n.get("type") in ("Voltage", "Circuit", "CircuitRef") for _, n in _drives(studies))
+
+
+def _motorless(studies, circuits) -> list[str]:
+    """What drives a coil electrically without its motor: a study's Voltage with neither motor nor Re and Bl, a
+    circuit's coil without its model (a coil's motor is defined there, once)."""
+    out = []
+    for name, node in _drives(studies):
+        p = node.get("params") or {}
+        if node.get("type") == "Voltage" and p.get("motor") is None and p.get("Re") is None:
+            out.append(f"study {name}'s voltage")
+    for cname, c in (circuits or {}).items():
+        for part in (c.get("params") or {}).get("parts", []) if isinstance(c, dict) else []:
+            if isinstance(part, dict) and part.get("type") == "circuit.Coil" and \
+                    (part.get("params") or {}).get("model") is None:
+                out.append(f"circuit {cname}: coil {(part.get('params') or {}).get('name')}")
+    return out
+
+
+def _motor_step(studies, circuits) -> Step:
+    bare = _motorless(studies, circuits)
+    electrical = _electrical(studies, circuits)
+    return Step("motor", "Motors", "todo" if bare else ("done" if electrical else "optional"),
+                f"no motor: {', '.join(bare)} — the coil's motor is the drive's (a Voltage's motor=, a circuit coil's "
+                "model=)" if bare else ("every coil driven with its motor" if electrical else
+                                        "a voltage or a circuit gives each coil its motor"), "studies", bare)
 
 
 def _forced(studies) -> bool:
@@ -132,12 +157,8 @@ def of_model(model, studies=None, circuits=None) -> list[Step]:
     out.append(Step("coil", "Coil", "done" if coil is not None else ("todo" if forced else "optional"),
                     coil.name if coil is not None else f"where the drive acts: {names(of_role('drive'))} (needed by "
                     "a forced response)", "model/items"))
-    if coil is not None and hasattr(coil, "motor"):
-        electrical = _electrical(studies, circuits)
-        has = coil.motor is not None
-        out.append(Step("motor", "Motor", "done" if has else ("todo" if electrical else "optional"),
-                        type(coil.motor).__name__ if has else "its blocked coil and Bl (the coil's motor=…): what a "
-                        "voltage or a circuit drives", f"model/items/{coil.name}/params/motor"))
+    if coil is not None:
+        out.append(_motor_step(studies, circuits))
     if {"solid", "air"} <= media:
         out.append(_coupling(model, role("coupling"), selection, names(of_role("coupling"))))
     if "air" in media:
@@ -377,10 +398,7 @@ def of_scene(scene, studies=None, circuits=None) -> list[Step]:
         out.append(Step("air", "Air", "done", str(config), "scene/settings"))
     except Exception as e:                                           # noqa: BLE001
         out.append(Step("air", "Air", "todo", str(e), "scene/settings"))
-    electrical = _electrical(studies, circuits)
-    bare = [d.name for d in scene.drivers if getattr(d, "motor", None) is None]
-    out.append(Step("motor", "Motors", "todo" if bare and electrical else ("optional" if bare else "done"),
-                    f"no motor: {', '.join(bare)}" if bare else "every driver has its motor", "scene/drivers", bare))
+    out.append(_motor_step(studies, circuits))
     walls = getattr(scene, "_walls", None)
     out.append(Step("walls", "Walls", "done" if walls is not None else "optional",
                     f"elastic: {walls.material}" + (f", {len(walls.panels)} panel(s) of their own" if walls.panels

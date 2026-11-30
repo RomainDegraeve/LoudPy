@@ -63,6 +63,7 @@ class Document:
     folder: Path | None = None
     circuits: dict = field(default_factory=dict)                       # name → Circuit node
     plots: list = field(default_factory=list)                          # lp.plot.PlotSpec dicts
+    notes: list = field(default_factory=list, compare=False, repr=False)   # what reading it changed (from_dict)
 
     # ── from objects ───────────────────────────────────────────────────────────────────────────────────────────────
     @classmethod
@@ -123,9 +124,10 @@ class Document:
             raise ModelError(f"not a loudpy document (format {data.get('format')!r}, expected {FORMAT!r})")
         if ("model" in data) == ("scene" in data):
             raise ModelError("a document holds a model or a scene (one of them)")
+        data, notes = _motors_to_the_drives(copy.deepcopy(data))
         return cls(data.get("name", "simulation"), data.get("model"), data.get("scene"), list(data.get("studies", [])),
                    Path(folder) if folder is not None else None, dict(data.get("circuits") or {}),
-                   list(data.get("plots") or []))
+                   list(data.get("plots") or []), notes)
 
     def copy(self) -> "Document":
         """A deep copy (the nodes are not shared)."""
@@ -493,6 +495,59 @@ def _absolute(p: str, folder) -> Path:
     return q if q.is_absolute() or folder is None else (Path(folder) / q).resolve()
 
 
+def _motors_to_the_drives(data: dict) -> tuple[dict, list[str]]:
+    """A document written when a coil's motor lived on the coil item (2D) or on the driver (3D): each such motor
+    moved to what drives that coil — a Voltage without its motor, a circuit's coil without its model — and dropped
+    from where it was; notes say what moved (2026-11-30: the motor is defined once, in the drive)."""
+    notes: list[str] = []
+    motors: dict = {}                                                  # {driver name or None: motor node}
+    for it in ((data.get("model") or {}).get("items") or []):
+        if isinstance(it, dict) and it.get("type") == "Coil" and (it.get("params") or {}).get("motor") is not None:
+            motors[None] = it["params"].pop("motor")
+            notes.append(f"the motor of coil {it['params'].get('name')!r} moved to its drive")
+    for d in ((data.get("scene") or {}).get("drivers") or []):
+        dp = ((d.get("driver") or {}).get("params") or {}) if isinstance(d, dict) else {}
+        if dp.get("motor") is not None:
+            name = dp.get("name") or ((d.get("place") or {}).get("params") or {}).get("name")
+            motors[name] = dp.pop("motor")
+            notes.append(f"the motor of driver {name!r} moved to its drive")
+    if not motors:
+        return data, notes
+
+    def coils(circuit: dict, where: str):
+        for part in (circuit.get("params") or {}).get("parts", []):
+            if not isinstance(part, dict):
+                continue
+            p = part.setdefault("params", {})
+            if part.get("type") == "circuit.Coil" and p.get("model") is None:
+                m = motors.get(p.get("driver"))
+                if m is not None:
+                    p["model"] = copy.deepcopy(m)
+                    notes.append(f"{where}: coil {p.get('name')!r} takes the motor")
+
+    for name, c in (data.get("circuits") or {}).items():
+        if isinstance(c, dict):
+            coils(c, f"circuit {name!r}")
+    one = next(iter(motors.values())) if len({json.dumps(m, sort_keys=True) for m in motors.values()}) == 1 else None
+    for s in data.get("studies") or []:
+        for holder in (s, s.get("study") or {}):
+            drive = (holder.get("params") or {}).get("drive") if isinstance(holder, dict) else None
+            if not isinstance(drive, dict):
+                continue
+            if drive.get("type") == "Circuit":
+                coils(drive, f"study {s.get('name')!r}")
+            elif drive.get("type") == "Voltage":
+                vp = drive.setdefault("params", {})
+                if vp.get("motor") is None and vp.get("Re") is None:
+                    if one is not None:
+                        vp["motor"] = copy.deepcopy(one)
+                        notes.append(f"study {s.get('name')!r}: its voltage takes the motor")
+                    else:
+                        notes.append(f"study {s.get('name')!r}: its voltage drives drivers of different motors — "
+                                     f"give it a circuit with one coil per driver (each its model)")
+    return data, notes
+
+
 def map_files(node, fn):
     """A copy of a node (or a part of a document) with fn applied to every file path in it."""
     if isinstance(node, list):
@@ -584,8 +639,6 @@ def _driver_params(driver, placed: str = "") -> dict:
         dp["front"] = schema.describe(src["front"])
     if src.get("coil"):
         dp["coil"] = src["coil"]
-    if src.get("motor") is not None:                              # given here (else the modes file's)
-        dp["motor"] = schema.describe(src["motor"])
     if src.get("mesh_size") is not None:
         dp["mesh_size"] = float(src["mesh_size"])
     dp["name"] = driver.name

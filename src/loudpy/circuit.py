@@ -375,10 +375,9 @@ class Filter:
 
 @dataclass
 class Coil:
-    """A driver's coil between nodes a and b, and its driver (a scene's driver by name; None: the coil of a 2D model).
-    Its motor — the blocked impedance and force factor (Semi, Leach, LR2, Wright) — is the driver's (its lp.Coil
-    item's motor=, or Driver.from_modes(motor=)), defined once there; `model` serves only a driver that has none
-    (one differing from the driver's motor is refused when the circuit meets it: Circuit.with_motors)."""
+    """A driver's coil between nodes a and b — its motor (`model`: the blocked impedance and the force factor Bl —
+    Semi, Leach, LR2, Wright), defined here and only here — and the driver it moves (a scene's driver by name; None:
+    the coil of a 2D model, its lp.Coil boundary)."""
     name: str
     a: str
     b: str
@@ -412,8 +411,8 @@ class Circuit:
             if any(q.name == p.name for q in self.parts):
                 raise ModelError(f"a part is already named {p.name!r}")
             if isinstance(p, Coil) and p.model is not None and not isinstance(p.model, COIL_MODELS):
-                raise ModelError(f"coil {p.name}: its model is one of {[t.__name__ for t in COIL_MODELS]} (or none: "
-                                 "its driver's motor)")
+                raise ModelError(f"coil {p.name}: its model (its motor) is one of "
+                                 f"{[t.__name__ for t in COIL_MODELS]}, got {p.model!r}")
             self.parts.append(p)
         return self
 
@@ -496,8 +495,8 @@ class Circuit:
                              "(circuit.with_parameters(model.parameters); a study does)")
         bare = [c.name for c in self.coils if c.model is None]
         if bare:
-            raise ModelError(f"coil(s) {bare}: no motor — give the driver one (its lp.Coil item: motor=…, or "
-                             "Driver.from_modes(motor=…)) or the coil a model=")
+            raise ModelError(f"coil(s) {bare}: no motor — give each its model= (loudpy.circuit.Semi(Re=…, Bl=…, Le=…), "
+                             "LR2, Leach, Wright): a driver's motor is defined in the circuit that drives it")
         uses: dict = {}
         for p in self.parts:
             for n in _nodes(p):
@@ -585,28 +584,6 @@ class Circuit:
             if isinstance(p, Filter):
                 p = dataclasses.replace(p, H=p.H.with_parameters(params))
             parts.append(resolve(p, params))
-        return Circuit(*parts)
-
-    def with_motors(self, motors: dict | None) -> "Circuit":
-        """This circuit with each coil given its driver's motor (motors: {driver name, or None for a 2D model's coil:
-        a coil model}). A driver's motor is defined once, with the driver: a coil's own model is used only when its
-        driver has none, and one that differs from the driver's is refused (edit the driver's motor instead)."""
-        import dataclasses
-        if not motors:
-            return self
-        parts = []
-        for p in self.parts:
-            m = motors.get(p.driver) if isinstance(p, Coil) else None
-            if m is not None:
-                if p.model is not None and _numeric(m) and _numeric(p.model) and \
-                        motor_to_dict(p.model) != motor_to_dict(m):        # (a parameter: the same motor resolved)
-                    who = f"driver {p.driver}" if p.driver else "the coil item"
-                    raise ModelError(f"coil {p.name}: its values differ from {who}'s motor — a driver's motor is "
-                                     f"defined once, with the driver: change it there (its coil item's motor=), not "
-                                     f"in the circuit")
-                if p.model is None or _numeric(m):                    # (a run's resolved motor kept: the
-                    p = dataclasses.replace(p, model=m)                # driver's still holds its parameters)
-            parts.append(p)
         return Circuit(*parts)
 
     # ── modified nodal analysis ─────────────────────────────────────────────────────────────────────────────────
@@ -885,8 +862,7 @@ def to_spice(circuit: "Circuit", title: str = "loudpy circuit") -> str:
             elif isinstance(p, Coil):
                 m = p.model
                 if m is None:
-                    raise ModelError(f"coil {p.name}: its motor is its driver's — give it first "
-                                     "(circuit.with_motors({driver: motor}))")
+                    raise ModelError(f"coil {p.name}: no motor — give it its model= (Semi, LR2, Leach, Wright)")
                 Le = getattr(m, "Le", 0.0) if getattr(m, "n", 1.0) == 1.0 else 0.0
                 if Le:
                     lines += [f"R{p.name}_Re {p.a} {p.name}_n {m.Re:.12g}", f"L{p.name}_Le {p.name}_n {p.b} {Le:.12g}"]

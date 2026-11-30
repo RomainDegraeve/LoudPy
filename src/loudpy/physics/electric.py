@@ -12,8 +12,9 @@ and the coil forces w_k = Bl_k i_k weight the unit responses: the driven respons
 coupled solution exactly, and the circuit (filters, crossover, coil values) can change after the study:
 Results.redrive.
 
-    circuit = as_circuit(drive, coils, motors)   an lp.Voltage (or {driver: Voltage}) as a circuit, its coils
-                                                 given their drivers' motors (motors_of(model or scene)); a Force: None
+    circuit = as_circuit(drive, coils)        an lp.Circuit, or an lp.Voltage (or {driver: Voltage}) as a circuit of an
+                                              amplifier and the coil with its motor (the Voltage's); a Force: None
+    motors_of(circuit)                        {driver: its coil's motor}: what results keep (redrive reuses them)
     W, E = solve(circuit, freqs, Y, coils)    coil forces (n_f, K) and the circuit's unknowns (n_f, size)
     W = force_weights(drive, coils, n_f)      a Force: its amplitudes on the coils
     coil_scalars(circuit, E, freqs)           a 2D model's coil: I_coil, U, Ze, Bl (Re, Le, n of a Semi coil)
@@ -27,16 +28,16 @@ import numpy as np
 from loudpy.errors import ModelError
 
 
-def as_circuit(drive, coils: list, motors: dict | None = None, params=None):
+def as_circuit(drive, coils: list, params=None, motors: dict | None = None):
     """The circuit of an electrical drive: an lp.Circuit itself; an lp.Voltage (every coil) or {driver: lp.Voltage}
-    as one amplifier and one coil per driver; None for a Force (or {driver: Force}). Its coils without a model get
-    their driver's motor (motors: {driver name, or None for a 2D model's coil: a coil model}), its parameters (lp.P)
-    their values (params: the model's or the scene's)."""
+    as one amplifier and one coil per driver, the coil's motor the Voltage's; None for a Force (or {driver: Force}).
+    Its parameters (lp.P) take their values (params: the model's or the scene's). motors: results' motors
+    ({driver name, or None for a 2D model's coil: a coil model}) for a Voltage given without one — Results.redrive:
+    the same coils under another voltage; a study gives none (a Voltage without a motor is refused)."""
     from loudpy.circuit import Circuit, Coil, Source
     from loudpy.model.drives import Force, Voltage
     if isinstance(drive, Circuit):
-        out = drive.with_motors(motors)
-        return out.with_parameters(params) if params is not None else out
+        return drive.with_parameters(params) if params is not None else drive
     per = drive if isinstance(drive, dict) else {c: drive for c in coils}
     values = list(per.values())
     if all(isinstance(v, Force) for v in values):
@@ -48,24 +49,23 @@ def as_circuit(drive, coils: list, motors: dict | None = None, params=None):
         raise ModelError(f"drive: no driver {unknown} (drivers: {coils})")
     missing = [c for c in coils if c not in per]
     if missing:
-        raise ModelError(f"a Voltage drive names every driver (each has its own coil: Re, Bl, Le): {coils}")
+        raise ModelError(f"a Voltage drive names every driver (each has its own coil and motor): {coils}")
     parts = []
     for c in coils:
         v = per[c]
+        model = v.model if v.model is not None else (motors or {}).get(c)
+        if model is None:
+            raise ModelError(f"lp.Voltage{'' if c is None else f' on {c!r}'}: no motor — lp.Voltage(U, motor="
+                             f"lp.circuit.Semi(Re=…, Bl=…, Le=…)) (or LR2, Leach, Wright), or Re=, Bl=, Le=")
         node, tag = (f"in_{c}", f"_{c}") if c is not None else ("in", "")
-        parts += [Source(f"amp{tag}", node, U=complex(v.amplitude)), Coil(f"coil{tag}", node, "0", v.motor, driver=c)]
-    out = Circuit(*parts).with_motors(motors)
+        parts += [Source(f"amp{tag}", node, U=complex(v.amplitude)), Coil(f"coil{tag}", node, "0", model, driver=c)]
+    out = Circuit(*parts)
     return out.with_parameters(params) if params is not None else out
 
 
-def motors_of(target) -> dict:
-    """The motors of a 2D model ({None: its lp.Coil item's motor}) or of a scene ({driver name: its motor})."""
-    from loudpy.model.boundaries import Coil
-    drivers = getattr(target, "drivers", None)
-    if drivers is not None and not hasattr(target, "boundaries"):
-        return {d.name: d.motor for d in drivers}
-    coil = next((b for b in getattr(target, "boundaries", []) if isinstance(b, Coil)), None)
-    return {None: coil.motor if coil is not None else None}
+def motors_of(circuit) -> dict:
+    """The motors of a circuit's coils: {driver name, or None for a 2D model's coil: its model} ({} without one)."""
+    return {} if circuit is None else {c.driver: c.model for c in circuit.coils}
 
 
 def motors_to_meta(motors: dict) -> dict:

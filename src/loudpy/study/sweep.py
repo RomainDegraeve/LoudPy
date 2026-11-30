@@ -43,8 +43,7 @@ __all__ = ["Sweep", "SweepResults"]
 
 
 def mechanical_parameters(target) -> set[str]:
-    """The parameters a model or scene feeds to its structure and air: those of its items (a coil's motor left out:
-    electrical), of its geometry (a .geo's DefineConstant, all of them for a builder taking the parameters), of a
+    """The parameters a model or scene feeds to its structure and air: those of its items, of its geometry (a .geo's DefineConstant, all of them for a builder taking the parameters), of a
     scene's cabinet (all of them for a cabinet written as a builder) and air settings."""
     import dataclasses
     from loudpy.model.parameters import names_in
@@ -52,7 +51,7 @@ def mechanical_parameters(target) -> set[str]:
     if hasattr(target, "regions"):                                    # a 2D model
         for it in [*target.regions, *target.boundaries, *target.mesh_controls]:
             fields = [f.name for f in dataclasses.fields(it)] if dataclasses.is_dataclass(it) else []
-            out |= names_in([getattr(it, f) for f in fields if f != "motor"])
+            out |= names_in([getattr(it, f) for f in fields])
         src = target.source
         out |= set(src.geo_constants)
         if src.takes_parameters:
@@ -134,18 +133,17 @@ class Sweep:
         return folder / f"{stem}_{self._tag(run)}.msh"
 
     def electrical_only(self) -> tuple[bool, str]:
-        """Whether the swept parameters reach only the electrical side of a frequency response (its circuit's values,
-        the drivers' motors) — then the runs are redrives of one solve — and why not."""
+        """Whether the swept parameters reach only the electrical side of a frequency response (its drive: the
+        circuit's values, the coils' motors) — then the runs are redrives of one solve — and why not."""
         from loudpy.circuit import Circuit
         from loudpy.model.parameters import names_in
-        from loudpy.physics.electric import motors_of
         study, swept = self.study, set(self.names)
         if type(study).__name__ != "FrequencyResponse":
             return False, f"a {type(study).__name__} is solved again for every run"
         target = study.model
-        electric = set(study.drive.parameters) if isinstance(study.drive, Circuit) else set()
-        for m in motors_of(target).values():
-            electric |= names_in(m)
+        drive = study.drive
+        electric = set(drive.parameters) if isinstance(drive, Circuit) else \
+            set(names_in(list(drive.values()) if isinstance(drive, dict) else [drive]))
         outside = sorted(swept - electric)
         if outside:
             return False, f"{outside}: not values of the circuit or of a motor"
@@ -191,7 +189,7 @@ class Sweep:
         """The first run solved, the others that result driven by the circuit with their values (no new solve)."""
         import logging
         from loudpy import progress
-        from loudpy.physics.electric import as_circuit, motors_of
+        from loudpy.physics.electric import as_circuit
         from loudpy.results.description import ModelDescription
         log = logging.getLogger("loudpy")
         target = self.study.model
@@ -206,7 +204,7 @@ class Sweep:
         for k, run in enumerate(self.runs[1:], 2):
             progress.step("sweep run", k, len(self.runs))
             params = target.parameters.with_(**run)
-            res = first.redrive(as_circuit(self.study.drive, coils, motors_of(target), params))
+            res = first.redrive(as_circuit(self.study.drive, coils, params))
             if first.model is not None:                                # (its description: this run's values)
                 res.model = ModelDescription({**first.model.data, "parameters": dict(params)}, first.model.files)
             results.append(res)

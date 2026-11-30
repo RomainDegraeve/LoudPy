@@ -10,7 +10,7 @@ woofer's modes).
             its shell (rigid through the thickness), inside and out
   air       ONE domain (scene.merged, shape="sphere"): the inside, the port, the free air around, closed by a sphere
             with the exact radiation condition (DtN); P2, 20 Hz – 1 kHz in one mesh
-  drive     2.83 V on the woofer's motor (lp.Voltage)
+  drive     2.83 V on the woofer's coil (lp.Voltage with its motor)
   studies   the walls' in-vacuo modes; the response with elastic walls; the response with rigid walls
 
     python3 examples/07_vented_box_shells/run.py            the two sweeps
@@ -29,7 +29,7 @@ import loudpy as lp
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "shared"))
-from speaker import woofer  # noqa: E402
+from speaker import WOOFER_MOTOR, woofer  # noqa: E402
 
 lp.set_verbosity("info")
 lp.plot.style.use()
@@ -40,7 +40,7 @@ WOOFER_AT = (0.0, 0.045)                             # on the front panel, from 
 OUTER_H = WALL + H + WALL                            # the box stands on y = 0 (its bottom wall 9 mm too)
 BANDS = [(20.0, 1000.0)]                             # one air mesh [Hz]
 FREQS = np.unique(np.round(np.geomspace(20.0, 1000.0, 80)))                 # [Hz]
-DRIVE = lp.Voltage(2.83)                             # the woofer's motor (01): Re, Bl, Le
+DRIVE = lp.Voltage(2.83, motor=WOOFER_MOTOR)         # 2.83 V on the woofer's coil (its motor: Re, Bl, Le, n)
 WALLS = dict(material="MDF", thickness=WALL, panels={"back": lp.cabinets.Panel("Plywood", 0.006)}, f_max=2000.0)
 
 

@@ -58,22 +58,23 @@ class Clamped(Boundary):
 
 @dataclass
 class Coil(Boundary):
-    """Where the drive acts (lp.Force, lp.Voltage or an lp.Circuit), along `direction`: "z" (axial, default) or
-    "r"; `motor` the driver's electrical motor — its blocked coil and force factor (loudpy.circuit: Semi, Leach, LR2,
-    Wright) — that a voltage or a circuit drives (kept in the result files: a scene's driver takes it from its
-    modes file)."""
+    """Where the drive's force acts (lp.Force, lp.Voltage or an lp.Circuit), along `direction`: "z" (axial, default)
+    or "r". The coil's motor (its blocked impedance and force factor) is the drive's: lp.Voltage(U, motor=…) or the
+    circuit's Coil(…, model=…) — defined there only."""
     direction: str = "z"
-    motor: Any = None
+    motor: Any = field(default=None, repr=False)        # (moved to the drive: refused, saying where)
     facts = Facts(selects="curves", physics="structure", role="drive", key="direction", fits=(
         Fit("solid|solid", "where the drive acts (the coil's edge)", usual=False),
         Fit("solid|-", "where the drive acts (the coil's edge)", usual=False)))
 
     def __post_init__(self):
         _check_components(f"Coil({self.name!r}).direction", self.direction)
-        from loudpy.circuit import COIL_MODELS
-        if self.motor is not None and not isinstance(self.motor, COIL_MODELS):
-            raise ModelError(f"Coil({self.name!r}).motor: one of {[t.__name__ for t in COIL_MODELS]} "
-                             f"(loudpy.circuit), got {self.motor!r}")
+        if self.motor is not None:
+            raise ModelError(MOTOR_MOVED.format(where=f"lp.Coil({self.name!r})"))
+
+
+MOTOR_MOVED = ("{where}: motor= moved — a coil's motor is defined where it is driven, once: lp.Voltage(U, motor=…) "
+               "(or Re=, Bl=, Le=), or the circuit's Coil(…, model=…); the coil boundary says where the force acts")
 
 
 @dataclass

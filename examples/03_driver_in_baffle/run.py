@@ -29,7 +29,7 @@ import loudpy as lp
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "shared"))
-from speaker import FREQS_2D, WOOFER_BAFFLE, woofer_in_baffle, woofer_model  # noqa: E402
+from speaker import FREQS_2D, WOOFER_BAFFLE, WOOFER_MOTOR, woofer_in_baffle, woofer_model  # noqa: E402
 
 lp.set_verbosity("info")
 lp.plot.style.use()
@@ -103,7 +103,7 @@ def compare(results):
 if __name__ == "__main__":
     stored = {}
     for t, m in MODELS.items():
-        study = lp.FrequencyResponse(m, drive=lp.Voltage(VOLTS))
+        study = lp.FrequencyResponse(m, drive=lp.Voltage(VOLTS, motor=WOOFER_MOTOR))
         study.solve(FREQS, remesh=remesh(t))
         stored[t] = lp.load(study.save(HERE, name=t))
         lp.plot.save_plots(stored[t], [p for p in PLOTS if p["result"] == t], HERE / "Results" / "Figures" / "kept",

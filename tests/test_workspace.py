@@ -13,11 +13,11 @@ from support import current_api as api
 def _workspace(tmp_path, mesh_dir):
     from loudpy.circuit import Coil, Semi, Source
     model = api.speaker_problem(mesh_dir, acoustic=True)
-    next(b for b in model.boundaries if isinstance(b, lp.Coil)).motor = Semi(Re=6.0, Bl=5.0, Le=3e-4)
     studies = [{"name": "fr", "type": "FrequencyResponse", "params": {
         "drive": {"type": "CircuitRef", "params": {"name": "amp"}}, "freqs": [200.0, 600.0]}}]
     ws = lp.Workspace.of(model, tmp_path / "sim", studies=studies, name="spk",
-                         circuits={"amp": lp.Circuit(Source("amp", "in", U=2.0), Coil("vc", "in", "0"))})
+                         circuits={"amp": lp.Circuit(Source("amp", "in", U=2.0),
+                                                     Coil("vc", "in", "0", Semi(Re=6.0, Bl=5.0, Le=3e-4)))})
     return ws, model
 
 

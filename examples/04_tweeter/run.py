@@ -25,7 +25,7 @@ import loudpy as lp
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "shared"))
-from speaker import FREQS_2D, tweeter_in_baffle, tweeter_model  # noqa: E402
+from speaker import FREQS_2D, TWEETER_MOTOR, tweeter_in_baffle, tweeter_model  # noqa: E402
 
 lp.set_verbosity("info")
 ORDERS = [0, 1, 2, 3]
@@ -73,7 +73,7 @@ if __name__ == "__main__":
     lp.plot.save_plots(lp.load(path), PLOTS[:2], HERE / "Results" / "Figures" / "kept",
                        exports=HERE / "Results" / "Files" / "exports")
 
-    study = lp.FrequencyResponse(baffle_model, drive=lp.Voltage(VOLTS))
+    study = lp.FrequencyResponse(baffle_model, drive=lp.Voltage(VOLTS, motor=TWEETER_MOTOR))
     res = study.solve(FREQS, remesh=remesh)
     path = study.save(HERE, name="baffle")
     stored = lp.load(path)

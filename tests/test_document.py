@@ -126,8 +126,11 @@ def test_paths_problems_readiness_fingerprints_provenance(tmp_path, mesh_dir):
         circuits={"amp": lp.Circuit(Source("amp", "in"), Coil("vc", "in", "0"))})
     steps = {s.key: s for s in sdoc.readiness(speaker)}
     assert steps["coil"].state == "done" and steps["motor"].state == "todo"
-    assert steps["motor"].path.endswith("/params/motor")
-    next(b for b in speaker.boundaries if isinstance(b, lp.Coil)).motor = Semi(Re=6.0, Bl=5.0)
+    assert steps["motor"].items == ["circuit amp: coil vc"]                     # the motor is the circuit coil's
+    with pytest.raises(lp.errors.ModelError, match="moved"):                    # (no longer on the coil item)
+        lp.Coil("coil_drive", motor=Semi(Re=6.0, Bl=5.0))
+    sdoc = lp.Document.of(speaker, sdoc.studies, circuits={"amp": lp.Circuit(Source("amp", "in"),
+                                                                              Coil("vc", "in", "0", Semi(6.0, 5.0)))})
     assert {s.key: s for s in sdoc.readiness(speaker)}["motor"].state == "done"
     assert {s.key: s for s in sdoc.readiness(speaker)}["circuits"].state == "done"   # the circuit it names: there
     wrong = {s.key: s for s in lp.readiness(speaker, sdoc.studies, {})}["circuits"]
@@ -161,3 +164,23 @@ def test_large_files_enter_fingerprints_by_content(tmp_path):
     data[-10] ^= 0xFF                                                  # (its last MiB changed)
     big.write_bytes(bytes(data))
     assert doc._content(node) != before
+
+
+def test_an_older_document_moves_its_motors_to_the_drives():
+    """A document written when a coil's motor lived on the coil item: reading it moves the motor to the voltage and
+    the circuit coils that drive that coil, drops it from the item, and says so (Document.notes)."""
+    motor = {"type": "circuit.Semi", "params": {"Re": 6.0, "Bl": 5.0, "Le": 3e-4}}
+    data = {"format": "loudpy.document/1", "name": "old",
+            "model": {"type": "Model", "params": {"geometry": "speaker.geo"}, "items": [
+                {"type": "Coil", "params": {"name": "coil_drive", "motor": motor}}]},
+            "circuits": {"amp": {"type": "Circuit", "params": {"parts": [
+                {"type": "circuit.Source", "params": {"name": "amp", "a": "in", "U": 2.83}},
+                {"type": "circuit.Coil", "params": {"name": "vc", "a": "in", "b": "0"}}]}}},
+            "studies": [{"name": "fr", "type": "FrequencyResponse", "params": {
+                "drive": {"type": "Voltage", "params": {"amplitude": 2.83}}, "freqs": [200.0]}}]}
+    doc = lp.Document.from_dict(data)
+    assert "motor" not in doc.model["items"][0]["params"]
+    assert doc.studies[0]["params"]["drive"]["params"]["motor"] == motor
+    assert doc.circuits["amp"]["params"]["parts"][1]["params"]["model"] == motor
+    assert len(doc.notes) == 3 and all("motor" in n for n in doc.notes)
+    assert "notes" not in doc.to_dict() and data["model"]["items"][0]["params"]["motor"] == motor   # (data untouched)

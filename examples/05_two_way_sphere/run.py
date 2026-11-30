@@ -7,7 +7,7 @@ condition (DtN). Needs examples 01, 03 and 04 (the drivers' modes, their baffled
             box, the woofer's line folded twice to a slot in the back panel near the floor (about 0.75 m), the
             tweeter's 0.3 L sealed chamber; lp.cabinets.Step finds the two inside airs (inner= a point in each) and
             the mouth (openings=); both drivers mounted flush on the front panel (lp.Mount opens it)
-  drivers   modal: the woofer's modes of orders 0–3 (01), the tweeter's (04), their motors
+  drivers   modal: the woofer's modes of orders 0–3 (01), the tweeter's (04); their motors in the crossover's coils
   air       ONE domain (scene.merged, shape="sphere"): the line, its mouth and the free air around, the sealed
             chamber a closed volume of its own; P2 elements, 4 per wavelength at each band's top, 4 mm on the
             drivers; the sphere's exact DtN

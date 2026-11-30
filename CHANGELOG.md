@@ -5,6 +5,15 @@ versions follow [Semantic Versioning](https://semver.org/) (0.x: the API may sti
 
 ## [Unreleased]
 
+- **The motor is the drive's (phase C2).** A coil's motor (its blocked impedance and force factor: Semi, LR2, Leach,
+  Wright) is given once, in what drives it: `lp.Voltage(U, motor=…)` (any coil model; or its Semi values Re, Bl, Le,
+  n) or a circuit's `Coil(…, model=…)`. The structure's `lp.Coil` boundary says only where the force acts and a scene's
+  driver has no motor: `lp.Coil(motor=)`, `lp.Driver(motor=)`, `Driver.from_modes(motor=)` refuse, saying where it
+  goes; `Circuit.with_motors` and the driver's motor read from a modes file are gone. A study refuses a voltage or a
+  circuit coil without its motor; results keep the motors they were driven with (`redrive` by an amplitude only).
+  Documents written before move the motor of a coil item or a driver to the voltages and circuit coils that drive it
+  (`Document.notes`). The examples give their motors to their drives (`speaker.WOOFER_MOTOR`, `TWEETER_MOTOR`).
+
 - **No silent answers (phase C1).** Combinations that used to compute something else without a word now refuse, or
   say what they compute:
   - `lp.Modes(model, physics="coupled" | "acoustic").solve(orders=…)`: orders other than [0] refused (they gave the

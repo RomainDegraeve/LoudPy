@@ -427,7 +427,7 @@ Selects curves; physics: structure; role: holds the structure (where it is clamp
 ``lp.Coil``
 ^^^^^^^^^^^
 
-Where the drive acts (lp.Force, lp.Voltage or an lp.Circuit), along `direction`: "z" (axial, default) or "r"; `motor` the driver's electrical motor — its blocked coil and force factor (loudpy.circuit: Semi, Leach, LR2, Wright) — that a voltage or a circuit drives (kept in the result files: a scene's driver takes it from its modes file).
+Where the drive's force acts (lp.Force, lp.Voltage or an lp.Circuit), along `direction`: "z" (axial, default) or "r". The coil's motor (its blocked impedance and force factor) is the drive's: lp.Voltage(U, motor=…) or the circuit's Coil(…, model=…) — defined there only.
 
 Selects curves; physics: structure; role: where the drive acts; key parameter: ``direction``. Fits between two solid parts, possible; a free edge of the structure, possible.
 
@@ -454,12 +454,9 @@ Selects curves; physics: structure; role: where the drive acts; key parameter: `
      - choice
      - 
      - ``'z'``
-     - the coil's force direction Choices: z, r.
-   * - ``motor``
-     - block (circuit.coils)
-     - 
-     - ``None``
-     - the driver's motor: its blocked coil and force factor Bl (a voltage or a circuit drives it; a scene's driver takes it from the modes file)
+     - the coil's force direction (its motor is the drive's: a Voltage's motor, a circuit coil's model) Choices: z, r.
+
+Only in a script: motor: moved to the drive: lp.Voltage(U, motor=…), the circuit's Coil(…, model=…).
 
 ``lp.FluidStructure``
 ^^^^^^^^^^^^^^^^^^^^^
@@ -632,7 +629,7 @@ Force on the coil: a complex amplitude [N] (harmonic), or a time signal sampled 
 ``lp.Voltage``
 ^^^^^^^^^^^^^^
 
-Voltage drive of an electro-mechanical coil: amplitude [V] on the driver's motor (its lp.Coil item's motor=, or Driver.from_modes(motor=)); or on the coil given here: resistance Re [Ω] and force factor Bl [T·m] (both, or neither), inductance Le [H] (semi-inductance exponent n) — only for a driver without a motor (values differing from the driver's motor are refused: it is defined once, with the driver).
+Voltage drive of an electro-mechanical coil — an amplifier straight on the coil (a circuit of a source and a coil): amplitude [V] and the coil's motor, here and only here: motor= a coil model (loudpy.circuit.Semi, LR2, Leach, Wright), or its Semi values Re [Ω], Bl [T·m] (both), Le [H] and the semi-inductance exponent n. Without a motor it serves only Results.redrive (the motors the results were computed with); a study refuses it.
 
 .. list-table::
    :header-rows: 1
@@ -648,16 +645,21 @@ Voltage drive of an electro-mechanical coil: amplitude [V] on the driver's motor
      - V
      - required
      - voltage amplitude on the coil
+   * - ``motor``
+     - block (circuit.coils)
+     - 
+     - ``None``
+     - the coil's motor: its blocked impedance and force factor Bl (Semi, LR2, Leach, Wright) — or its Semi values below
    * - ``Re``
      - number
      - Ω
      - ``None``
-     - coil resistance (empty: the driver's motor) Range: > 0.
+     - coil resistance (a Semi coil; empty: the motor above) Range: > 0.
    * - ``Bl``
      - number
      - T·m
      - ``None``
-     - force factor (empty: the driver's motor)
+     - force factor (a Semi coil; empty: the motor above)
    * - ``Le``
      - number
      - H
@@ -1687,7 +1689,7 @@ Drivers
 ``lp.Driver.from_modes``
 ^^^^^^^^^^^^^^^^^^^^^^^^
 
-A driver from an eigen result file of its axisymmetric model: the modes of the azimuthal orders `orders` (up to f_max), the coil nodes (the boundary of the model's lp.Coil item, or the boundary named `coil`), its motor (the lp.Coil item's motor=, as the file describes it; `motor` overrides it) and the wet profiles `rear` / `front` selected on its 2D geometry (a path, a builder or its lp.Model).
+A driver from an eigen result file of its axisymmetric model: the modes of the azimuthal orders `orders` (up to f_max), the coil nodes (the boundary of the model's lp.Coil item, or the boundary named `coil`) and the wet profiles `rear` / `front` selected on its 2D geometry (a path, a builder or its lp.Model). Its motor is the drive's (lp.Voltage(U, motor=…), the circuit's Coil(…, model=…, driver=name)).
 
 .. list-table::
    :header-rows: 1
@@ -1733,11 +1735,6 @@ A driver from an eigen result file of its axisymmetric model: the modes of the a
      - 
      - ``None``
      - the coil boundary's name (empty: the model's lp.Coil item)
-   * - ``motor``
-     - block (circuit.coils)
-     - 
-     - ``None``
-     - its motor (empty: the one its modes file describes, its lp.Coil item's)
    * - ``name``
      - text
      - 
@@ -1749,7 +1746,7 @@ A driver from an eigen result file of its axisymmetric model: the modes of the a
      - ``None``
      - air element size on its faces (empty: the scene's; a tweeter's fine roll) Range: > 0.
 
-Only in a script: geometry (builder or model): a builder function or its lp.Model.
+Only in a script: geometry (builder or model): a builder function or its lp.Model; motor: moved to the drive: lp.Voltage(U, motor=…), the circuit's Coil(…, model=…, driver=).
 
 Driver placement
 ----------------
@@ -2546,7 +2543,7 @@ An inductance L [H] between nodes a and b (its current a → b an unknown).
 ``lp.circuit.Coil``
 ^^^^^^^^^^^^^^^^^^^
 
-A driver's coil between nodes a and b, and its driver (a scene's driver by name; None: the coil of a 2D model). Its motor — the blocked impedance and force factor (Semi, Leach, LR2, Wright) — is the driver's (its lp.Coil item's motor=, or Driver.from_modes(motor=)), defined once there; `model` serves only a driver that has none (one differing from the driver's motor is refused when the circuit meets it: Circuit.with_motors).
+A driver's coil between nodes a and b — its motor (`model`: the blocked impedance and the force factor Bl — Semi, Leach, LR2, Wright), defined here and only here — and the driver it moves (a scene's driver by name; None: the coil of a 2D model, its lp.Coil boundary).
 
 .. list-table::
    :header-rows: 1
@@ -2581,7 +2578,7 @@ A driver's coil between nodes a and b, and its driver (a scene's driver by name;
      - block (circuit.coils)
      - 
      - ``None``
-     - its motor here (empty: the driver's motor)
+     - its motor: the blocked impedance and force factor Bl (Semi, LR2, Leach, Wright) — defined here, once
 
 Filter stages
 -------------

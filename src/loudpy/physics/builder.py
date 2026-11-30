@@ -420,16 +420,18 @@ def _coil(b, s, parts, drive, form, extra):
         b.add_load(Load("e", drive.rhs()))
         return
     if isinstance(drive, Voltage):
-        if drive.Re is None:
-            raise ModelError("this coupled form needs the coil in the Voltage (Re, Bl): the studies take the "
-                             "driver's motor (loudpy.physics.electric)")
-        n = 1.0 if drive.n is None else float(drive.n)
+        from loudpy.circuit import Semi
+        m = drive.model
+        if not isinstance(m, Semi):
+            raise ModelError("this coupled form takes a Semi coil in the Voltage (Re, Bl, Le, n): other coil models "
+                             "are solved by the studies (loudpy.physics.electric)")
+        n = 1.0 if m.n is None else float(m.n)
         f = s.F.reshape(-1, 1)                                   # coil force pattern, sums to 1
-        b.add_field(Field("I", 1, info=dict(Re=float(drive.Re), Le=float(drive.Le), n=n, Bl=float(drive.Bl))))
-        b.add(Term("u", "I", sp.csr_matrix(-drive.Bl * f)),
-              Term("I", "u", sp.csr_matrix(drive.Bl * f.T), power=1),
-              Term("I", "I", sp.csr_matrix(np.array([[drive.Re]]))),
-              Term("I", "I", sp.csr_matrix(np.array([[drive.Le]])), func=lambda z, n=n: z ** n))
+        b.add_field(Field("I", 1, info=dict(Re=float(m.Re), Le=float(m.Le), n=n, Bl=float(m.Bl))))
+        b.add(Term("u", "I", sp.csr_matrix(-m.Bl * f)),
+              Term("I", "u", sp.csr_matrix(m.Bl * f.T), power=1),
+              Term("I", "I", sp.csr_matrix(np.array([[m.Re]]))),
+              Term("I", "I", sp.csr_matrix(np.array([[m.Le]])), func=lambda z, n=n: z ** n))
         b.add_load(Load("I", np.array([drive.amplitude], dtype=complex)))
     elif isinstance(drive, Force):
         b.add_load(Load("u", s.F * drive.amplitude))

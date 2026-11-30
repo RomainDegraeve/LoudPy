@@ -193,17 +193,18 @@ class Driver:
         """
         modes      : DriverModes (meridian mesh, real mass-normalised modes, both families)
         rear, front: wet profiles (lists of (n, 2) polylines, baffle → axis), front may be None
-        coil_nodes : rows of the meridian mesh where the coil force acts
-        motor      : its electrical motor (loudpy.circuit: Semi, Leach, LR2, Wright), or None
+        coil_nodes : rows of the meridian mesh where the coil force acts (its motor is the drive's: lp.Voltage(U,
+                     motor=…) or the circuit's Coil(…, model=…, driver=its name))
         mesh_size  : the largest air element on its faces [m] (a small driver's fine details: a tweeter's roll);
                      the scene's size near the drivers applies when it is larger (None: the scene's)
         """
         from loudpy.checks import check
-        from loudpy.circuit import motor_from_dict
+        from loudpy.model.boundaries import MOTOR_MOVED
+        if motor is not None:
+            raise ModelError(MOTOR_MOVED.format(where=f"lp.Driver({name!r})"))
         self.modes, self.rear, self.front = modes, rear, front
         self.coil_nodes = np.asarray(coil_nodes, dtype=np.int64)
         self.name, self.source = name, source
-        self.motor = motor_from_dict(motor)
         self.mesh_size = check(mesh_size, "mesh_size", f"driver {name!r}: mesh_size")
 
     @classmethod
@@ -212,10 +213,12 @@ class Driver:
                    mesh_size: float | None = None) -> "Driver":
         """A driver from an eigen result file of its axisymmetric model: the modes of the azimuthal orders
         `orders` (up to f_max), the coil nodes (the boundary of the model's lp.Coil item, or the boundary named
-        `coil`), its motor (the lp.Coil item's motor=, as the file describes it; `motor` overrides it) and the wet
-        profiles `rear` / `front` selected on its 2D geometry (a path, a builder or its lp.Model)."""
-        from loudpy.circuit import motor_from_dict
+        `coil`) and the wet profiles `rear` / `front` selected on its 2D geometry (a path, a builder or its lp.Model).
+        Its motor is the drive's (lp.Voltage(U, motor=…), the circuit's Coil(…, model=…, driver=name))."""
+        from loudpy.model.boundaries import MOTOR_MOVED
         from loudpy.physics.modal import DriverModes
+        if motor is not None:
+            raise ModelError(MOTOR_MOVED.format(where="lp.Driver.from_modes"))
         from loudpy.results import load
         modes = DriverModes.from_eigen_h5(path, list(orders), f_max=f_max)
         res = load(path)
@@ -232,13 +235,11 @@ class Driver:
         coil_nodes = np.array([i for i, t in enumerate(modes.node_tags) if int(t) in tagset], dtype=np.int64)
         if not len(coil_nodes):
             raise ModelError(f"no node of the boundary {coil!r} on the modal mesh of {path}")
-        own = next((b.get("motor") for b in coil_items if b.get("name") == coil), None)
         return cls(modes, rear.sample(geometry), front.sample(geometry) if front else None, coil_nodes,
                    name or "driver", source=dict(path=str(path), orders=list(orders), f_max=f_max,
                                                  geometry=geometry if hasattr(geometry, "signature") else str(geometry),
-                                                 rear=rear, front=front, coil=coil,
-                                                 motor=motor_from_dict(motor), mesh_size=mesh_size),
-                   motor=motor if motor is not None else motor_from_dict(own), mesh_size=mesh_size)
+                                                 rear=rear, front=front, coil=coil, mesh_size=mesh_size),
+                   mesh_size=mesh_size)
 
     @property
     def rear_cutout(self) -> list[np.ndarray]:
@@ -280,8 +281,7 @@ class Driver:
         return PlacedDriver(name, self, frame)
 
     def __repr__(self):
-        return (f"Driver({self.name!r}, {len(self.modes)} modes, coil {len(self.coil_nodes)} nodes"
-                f"{', motor ' + type(self.motor).__name__ if self.motor is not None else ''})")
+        return f"Driver({self.name!r}, {len(self.modes)} modes, coil {len(self.coil_nodes)} nodes)"
 
 
 @dataclass
@@ -292,11 +292,6 @@ class PlacedDriver:
     driver: Driver
     frame: Frame
     mount: object = None
-
-    @property
-    def motor(self):
-        """Its electrical motor (the driver's), or None."""
-        return self.driver.motor
 
     def outline_points(self, n_theta: int = 16) -> np.ndarray:
         """Points of the revolved front (or rear) profile in global coordinates (hemisphere sizing)."""

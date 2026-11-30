@@ -30,14 +30,16 @@ bound to the scene's driver by name).
 **Coil models** (the blocked coil and its force factor ``Bl``): ``Semi`` (Re + sⁿLe), ``Leach`` (Re + K sⁿ),
 ``LR2`` (Re + sLe + R2 ∥ sL2), ``Wright`` (Re + Krm ωᴱʳᵐ + j Kxm ωᴱˣᵐ).
 
-**The motor belongs to the driver.** A driver's coil model is its *motor*, given once on its 2D model's coil item —
-``lp.Coil("coil_drive", motor=Semi(Re=5.6, Bl=6.1, Le=3e-4))`` — and kept in its result files: a scene's driver
-made by ``lp.Driver.from_modes`` reads it from its modes file (``motor=`` there overrides it). A circuit's ``Coil``
-then only names its driver — ``Coil("main", "c", "0", driver="main")`` — and ``lp.Voltage(2.83)`` needs only its
-amplitude. The motor is defined once: a coil model given in the circuit (``model=``) or values in the voltage
-(``Re``, ``Bl``, ``Le``, ``n``) serve only a driver that has no motor, and values that differ from the driver's are
-refused — change the driver's motor instead (the interface shows it read-only in a circuit, with a button to where it
-is defined). Results keep the motors (``res.motors``), so ``res.redrive`` drives them too.
+**The motor belongs to the circuit.** A coil's model is its *motor* — its blocked impedance and its force factor —
+and it is given once, in what drives the coil: a circuit's coil part takes it as ``model=`` —
+``Coil("main", "c", "0", Semi(Re=5.6, Bl=6.1, Le=3e-4), driver="main")`` — and a voltage straight on the coil takes it
+as ``motor=`` (any coil model) or as its Semi values: ``lp.Voltage(2.83, motor=LR2(Re=5.6, Bl=6.1, Le=2e-4, L2=3e-4,
+R2=4.0))``, ``lp.Voltage(2.83, Re=5.6, Bl=6.1, Le=3e-4)``. The structure's ``lp.Coil`` boundary only says where the
+force acts, and a scene's driver has no motor of its own: both refuse ``motor=``, saying where it goes. A study refuses
+a voltage or a circuit coil without its motor. Results keep the motors they were driven with (``res.motors``), so
+``res.redrive(lp.Voltage(5.0))`` drives the same coils with another amplitude. A document written when the motor lived
+on the coil item or the driver is moved on reading: the motor goes to the voltages and circuit coils that drive it
+(``Document.notes`` says what moved).
 
 **How it is solved.** The structure and the air are linear: each driven coil is solved once for a unit force on it
 (its *unit response*: the modal amplitudes, the pressures, the field), with the drivers' modes, the air and the
@@ -97,7 +99,7 @@ A circuit given inside a study (an ``lp.Circuit`` node as its drive) is read as 
 Q, a coil model's value — can be a parameter of the model or scene (``lp.P("fc_xo")``, ``2 * lp.P("r")``): a filter
 stage made with one waits for its value, and the study gives the values of the model it solves (``circuit.parameters``
 lists them; ``circuit.with_parameters(values)`` gives them by hand). A parametric sweep over them is an ordinary
-``lp.Sweep(study, "fc_xo", [300.0, 400.0, 500.0])`` — and since they reach only the circuit (or a motor), it runs by
+``lp.Sweep(study, "fc_xo", [300.0, 400.0, 500.0])`` — and since they reach only the circuit (or a motor in it), it runs by
 redrive: the structure and the air are solved once, every other run is that result driven by the circuit with its
 values (``Sweep(…, redrive=True)`` asks for it and says why when a swept parameter also reaches the geometry, an item
 or the cabinet; ``redrive=False`` solves every run).

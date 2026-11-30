@@ -4,7 +4,8 @@ speaker.py — the two drivers and the two-way speaker of the examples, defined 
     woofer_model(geometry)     the HPNEW woofer's axisymmetric model (its parts, clamps, coil); with an lp.InBaffle
     tweeter_model(geometry)    geometry also the air and its truncation (the 25 mm dome tweeter the same way)
     woofer_in_baffle(...)      lp.InBaffle of each driver (the air drawn by loudpy)
-    woofer() / tweeter()       the 3D drivers (lp.Driver: their modes from examples 01 and 04, wet profiles, motor)
+    woofer() / tweeter()       the 3D drivers (lp.Driver: their modes from examples 01 and 04, wet profiles)
+    WOOFER_MOTOR, TWEETER_MOTOR   their motors: what drives them takes them (lp.Voltage(…, motor=), the crossover)
     cabinet()                  the labyrinth cabinet (geometries/cabinets/two_way_labyrinth.step), drivers mounted
     crossover(...)             the active crossover: Linkwitz–Riley 4th order at FC, the tweeter padded
 
@@ -65,7 +66,7 @@ def woofer_model(geometry=WOOFER_GEO, air_size=0.01, pml=None):
     """The woofer's axisymmetric model on `geometry` (the driver alone, or an lp.InBaffle: then its air too)."""
     model = lp.Model(geometry)
     solids = lp.Group(*[n for n, _ in WOOFER_PARTS])
-    model.add(*_items(WOOFER_PARTS), lp.Coil("coil_drive", motor=WOOFER_MOTOR),
+    model.add(*_items(WOOFER_PARTS), lp.Coil("coil_drive"),
               *_air_items(geometry, solids, air_size, pml))
     return model
 
@@ -74,7 +75,7 @@ def tweeter_model(geometry=TWEETER_GEO, air_size=0.005, pml=None):
     """The tweeter's axisymmetric model (as woofer_model)."""
     model = lp.Model(geometry)
     solids = lp.Group(*[n for n, _ in TWEETER_PARTS])
-    model.add(*_items(TWEETER_PARTS), lp.Coil("coil_drive", motor=TWEETER_MOTOR),
+    model.add(*_items(TWEETER_PARTS), lp.Coil("coil_drive"),
               *_air_items(geometry, solids, air_size, pml))
     return model
 
@@ -100,10 +101,10 @@ def newest(example: str, study: str) -> Path:
 
 def woofer(f_max=6000.0):
     """The 3D woofer: its modes of azimuthal orders 0–3 (example 01), its wet profiles (rear: from the baffle to the
-    cone's foot, closed there by the motor; front: the radiating face) and its motor."""
+    cone's foot, closed there by the motor; front: the radiating face). Its motor is the drive's: WOOFER_MOTOR."""
     solids = lp.Group(*[n for n, _ in WOOFER_PARTS])
     return lp.Driver.from_modes(newest("01_driver_modes", "modes"), [0, 1, 2, 3], f_max=f_max,
-                                geometry=woofer_in_baffle(), name="woofer", motor=WOOFER_MOTOR,
+                                geometry=woofer_in_baffle(), name="woofer",
                                 rear=lp.Profile(lp.BoundaryOf("air_rear"), start=(0.05435, 0.031),
                                                 end=(0.00633, 0.0052)),
                                 front=lp.Profile(lp.Interface(solids, "air_front"), start=(0.05735, 0.032)))
@@ -111,10 +112,11 @@ def woofer(f_max=6000.0):
 
 def tweeter(f_max=25000.0):
     """The 3D tweeter: its modes of orders 0–3 (example 04), its wet profiles (rear: from the baffle to the foot of
-    the coil former, closed there by the motor), its motor; 1.2 mm air elements on its faces (its 2 mm roll)."""
+    the coil former, closed there by the motor); 1.2 mm air elements on its faces (its 2 mm roll). Its motor is the
+    drive's: TWEETER_MOTOR."""
     solids = lp.Group(*[n for n, _ in TWEETER_PARTS])
     return lp.Driver.from_modes(newest("04_tweeter", "modes"), [0, 1, 2, 3], f_max=f_max,
-                                geometry=tweeter_in_baffle(), name="tweeter", motor=TWEETER_MOTOR, mesh_size=0.0012,
+                                geometry=tweeter_in_baffle(), name="tweeter", mesh_size=0.0012,
                                 rear=lp.Profile(lp.BoundaryOf("air_rear"), start=(0.016625, -0.001),
                                                 end=(0.01275, -0.0045)),
                                 front=lp.Profile(lp.Interface(solids, "air_front"), start=(0.018225, 0.0)))
@@ -141,10 +143,10 @@ def placed(w=None, t=None):
 
 def crossover(volts=2.83, fc=FC, pad=TWEETER_PAD):
     """The active two-way crossover: one amplifier (volts), Linkwitz–Riley 4th order at fc (woofer low-passed,
-    tweeter high-passed and padded by pad dB)."""
+    tweeter high-passed and padded by pad dB), each driver's coil with its motor."""
     C = lp.circuit
     return lp.Circuit(C.Source("amp", "in", U=volts),
                       C.Filter("low", "in", "w", [C.linkwitz_riley(4, fc, "low")]),
                       C.Filter("high", "in", "t", [C.linkwitz_riley(4, fc, "high"), C.gain(pad)]),
-                      C.Coil("coil_woofer", "w", "0", driver="woofer"),
-                      C.Coil("coil_tweeter", "t", "0", driver="tweeter"))
+                      C.Coil("coil_woofer", "w", "0", WOOFER_MOTOR, driver="woofer"),
+                      C.Coil("coil_tweeter", "t", "0", TWEETER_MOTOR, driver="tweeter"))

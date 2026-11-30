@@ -119,43 +119,40 @@ def test_redrive_2d(mesh_dir, tmp_path):
                                  Filter("F2", "a", "c", butterworth(2, 900.0, "high")), coil))
 
 
-def test_motor_on_the_coil(mesh_dir, tmp_path):
-    """The motor sits on the model's lp.Coil item (motor=): a Voltage with its amplitude only and a circuit's coil
-    without a model drive it, as the same values given in the drive do; values given in the drive override it; the
-    result keeps it (redrive, saved and read back) and so does the model's description; no motor: refused."""
-    from loudpy.circuit import Coil, Inductor, Semi, Source
+def test_the_motor_is_the_drives(mesh_dir, tmp_path):
+    """A coil's motor is defined once, in what drives it: lp.Voltage(U, motor=…) and its Semi values (Re, Bl, Le, n)
+    drive the same; a circuit's coil takes it as model=; a drive without one is refused; the result keeps the motor
+    it was driven with (a redrive by a Voltage with its amplitude only, saved and read back); the coil boundary and
+    a Voltage given it twice refuse, saying where it goes."""
+    from loudpy.circuit import LR2, Coil, Inductor, Semi, Source
     v = VOLTAGE
     motor = Semi(Re=v["Re"], Bl=v["Bl"], Le=v["Le"], n=v["n"])
     model = api.speaker_problem(mesh_dir, acoustic=True)
-    coil_item = next(b for b in model.boundaries if isinstance(b, lp.Coil))
     freqs = [150.0, 700.0]
     with pytest.raises(lp.errors.ModelError, match="no motor"):
         lp.FrequencyResponse(model, drive=lp.Voltage(v["u"])).solve(freqs)
     given = lp.FrequencyResponse(model, drive=lp.Voltage(v["u"], Re=v["Re"], Bl=v["Bl"], Le=v["Le"], n=v["n"])
                                  ).solve(freqs)
-    coil_item.motor = motor
-    own = lp.FrequencyResponse(model, drive=lp.Voltage(v["u"])).solve(freqs)
+    own = lp.FrequencyResponse(model, drive=lp.Voltage(v["u"], motor=motor)).solve(freqs)
     np.testing.assert_allclose(own.impedance().values, given.impedance().values, rtol=1e-12)
-    net = lp.Circuit(Source("amp", "a", U=v["u"]), Inductor("L", "a", "c", 5e-4), Coil("vc", "c", "0"))
-    res = lp.FrequencyResponse(model, drive=net).solve(freqs)
-    explicit = lp.FrequencyResponse(model, drive=lp.Circuit(Source("amp", "a", U=v["u"]), Inductor("L", "a", "c", 5e-4),
-                                                            Coil("vc", "c", "0", motor))).solve(freqs)
-    np.testing.assert_allclose(res.impedance().values, explicit.impedance().values, rtol=1e-12)
-    with pytest.raises(lp.errors.ModelError, match="defined once"):                     # (one motor: the item's)
-        lp.FrequencyResponse(model, drive=lp.Voltage(v["u"], Re=2 * v["Re"], Bl=v["Bl"])).solve(freqs)
-    with pytest.raises(lp.errors.ModelError, match="defined once"):
-        lp.FrequencyResponse(model, drive=lp.Circuit(Source("amp", "a", U=v["u"]), Coil(
-            "vc", "a", "0", Semi(Re=2 * v["Re"], Bl=v["Bl"])))).solve(freqs)
-    described = next(b for b in res.model["boundaries"] if b["type"] == "Coil")             # (a scene's driver
-    assert res.motors == {None: motor} and described["motor"] == {"type": "Semi", "Re": v["Re"], "Bl": v["Bl"],
-                                                                  "Le": v["Le"], "n": v["n"]}  # reads it there)
-    back = lp.load(res.save(tmp_path / "motor.h5"))
+    plain = lp.FrequencyResponse(model, drive=lp.Voltage(v["u"], Re=v["Re"], Bl=v["Bl"], Le=v["Le"])).solve(freqs)
+    lr2 = lp.FrequencyResponse(model, drive=lp.Voltage(v["u"], motor=LR2(Re=v["Re"], Bl=v["Bl"], Le=v["Le"]))
+                               ).solve(freqs)                            # (LR2 without its eddy branch: Re + s Le)
+    np.testing.assert_allclose(lr2.impedance().values, plain.impedance().values, rtol=1e-12)
+    res = lp.FrequencyResponse(model, drive=lp.Circuit(Source("amp", "a", U=v["u"]), Inductor("L", "a", "c", 5e-4),
+                                                       Coil("vc", "c", "0", motor))).solve(freqs)
+    with pytest.raises(lp.errors.ModelError, match="no motor"):
+        lp.FrequencyResponse(model, drive=lp.Circuit(Source("amp", "a", U=v["u"]), Coil("vc", "a", "0"))).solve(freqs)
+    assert res.motors == {None: motor} and own.motors == {None: motor}
+    back = lp.load(own.save(tmp_path / "motor.h5"))
     assert back.motors == {None: motor}
     np.testing.assert_allclose(back.redrive(lp.Voltage(v["u"])).impedance().values, own.impedance().values, rtol=1e-9)
     with pytest.raises(lp.errors.ModelError, match="Re and Bl together"):
         lp.Voltage(2.83, Re=8.0)
-    with pytest.raises(lp.errors.ModelError, match="motor"):
-        lp.Coil("x", motor=6.0)
+    with pytest.raises(lp.errors.ModelError, match="once"):
+        lp.Voltage(2.83, Re=8.0, Bl=7.0, motor=motor)
+    with pytest.raises(lp.errors.ModelError, match="moved"):
+        lp.Coil("x", motor=motor)
 
 
 def test_named_circuits_and_parameters(mesh_dir, tmp_path):
@@ -166,12 +163,11 @@ def test_named_circuits_and_parameters(mesh_dir, tmp_path):
     v = VOLTAGE
     model = api.speaker_problem(mesh_dir, acoustic=True)
     model.parameters = lp.Parameters(fc=400.0, r=1.0)
-    next(b for b in model.boundaries if isinstance(b, lp.Coil)).motor = Semi(Re=v["Re"], Bl=v["Bl"], Le=v["Le"],
-                                                                                n=v["n"])
+    motor = Semi(Re=v["Re"], Bl=v["Bl"], Le=v["Le"], n=v["n"])
 
     def xo(fc, r):
         return lp.Circuit(Source("amp", "a", U=v["u"]), Filter("lo", "a", "f", [linkwitz_riley(4, fc, "low")]),
-                          Resistor("R", "f", "c", r), Coil("vc", "c", "0"))
+                          Resistor("R", "f", "c", r), Coil("vc", "c", "0", motor))
     freqs = [150.0, 700.0]
     direct = lp.FrequencyResponse(model, drive=xo(400.0, 1.0)).solve(freqs)
     res = lp.FrequencyResponse(model, drive=xo(lp.P("fc"), 2 * lp.P("r") - 1.0)).solve(freqs)
@@ -212,26 +208,24 @@ def test_named_circuits_and_parameters(mesh_dir, tmp_path):
 
 
 def test_sweep_by_redrive_and_its_limits(mesh_dir):
-    """A sweep of a motor's value runs by redrive (the coil item's motor= with a parameter); a parameter reaching the
+    """A sweep of a motor's value runs by redrive (the Voltage's motor with a parameter); a parameter reaching the
     structure, or a study other than a frequency response, is solved again — redrive=True says why."""
     from loudpy.circuit import Semi
     v = VOLTAGE
     model = api.speaker_problem(mesh_dir, acoustic=True)
     model.parameters = lp.Parameters(bl=v["Bl"], eta=0.01)
-    coil = next(b for b in model.boundaries if isinstance(b, lp.Coil))
-    coil.motor = Semi(Re=v["Re"], Bl=lp.P("bl"), Le=v["Le"], n=v["n"])
+    drive = lp.Voltage(v["u"], motor=Semi(Re=v["Re"], Bl=lp.P("bl"), Le=v["Le"], n=v["n"]))
     freqs = [150.0, 700.0]
-    sweep = lp.Sweep(lp.FrequencyResponse(model, drive=lp.Voltage(v["u"])), "bl", [5.0, 9.0])
+    sweep = lp.Sweep(lp.FrequencyResponse(model, drive=drive), "bl", [5.0, 9.0])
     assert sweep.electrical_only()[0]
     runs = sweep.solve(freqs).results
-    coil.motor = Semi(Re=v["Re"], Bl=9.0, Le=v["Le"], n=v["n"])                    # the run's motor, on the item
-    direct = lp.FrequencyResponse(model, drive=lp.Voltage(v["u"]))
+    direct = lp.FrequencyResponse(model, drive=lp.Voltage(v["u"], motor=Semi(Re=v["Re"], Bl=9.0, Le=v["Le"],
+                                                                             n=v["n"])))      # the run's motor
     np.testing.assert_allclose(runs[1].impedance().values, direct.solve(freqs).impedance().values, rtol=1e-9)
-    coil.motor = Semi(Re=v["Re"], Bl=lp.P("bl"), Le=v["Le"], n=v["n"])
-    ok, why = lp.Sweep(lp.FrequencyResponse(model, drive=lp.Voltage(v["u"])), "eta", [0.01, 0.02]).electrical_only()
+    ok, why = lp.Sweep(lp.FrequencyResponse(model, drive=drive), "eta", [0.01, 0.02]).electrical_only()
     assert not ok and "not values of the circuit" in why
     model.regions[0].mesh_size = lp.P("bl") * 1e-4                                  # (the structure now uses it too)
     with pytest.raises(lp.errors.ModelError, match="also reach the structure"):
-        lp.Sweep(lp.FrequencyResponse(model, drive=lp.Voltage(v["u"])), "bl", [5.0, 9.0], redrive=True).solve(freqs)
+        lp.Sweep(lp.FrequencyResponse(model, drive=drive), "bl", [5.0, 9.0], redrive=True).solve(freqs)
     with pytest.raises(lp.errors.ModelError, match="Modes is solved again"):
         lp.Sweep(lp.Modes(model), "bl", [5.0, 9.0], redrive=True).solve(f_max=500.0)

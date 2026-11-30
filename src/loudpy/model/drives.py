@@ -12,6 +12,7 @@ Force signal; a Scene: Force or {driver name: Force}).
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
 
@@ -38,28 +39,40 @@ class Force:
 
 @dataclass(frozen=True)
 class Voltage:
-    """Voltage drive of an electro-mechanical coil: amplitude [V] on the driver's motor (its lp.Coil item's motor=,
-    or Driver.from_modes(motor=)); or on the coil given here: resistance Re [Ω] and force factor Bl [T·m] (both, or
-    neither), inductance Le [H] (semi-inductance exponent n) — only for a driver without a motor (values
-    differing from the driver's motor are refused: it is defined once, with the driver)."""
+    """Voltage drive of an electro-mechanical coil — an amplifier straight on the coil (a circuit of a source and a
+    coil): amplitude [V] and the coil's motor, here and only here: motor= a coil model (loudpy.circuit.Semi, LR2,
+    Leach, Wright), or its Semi values Re [Ω], Bl [T·m] (both), Le [H] and the semi-inductance exponent n. Without a
+    motor it serves only Results.redrive (the motors the results were computed with); a study refuses it.
+
+        lp.Voltage(2.83, motor=lp.circuit.LR2(Re=6.1, Bl=7.0, Le=2e-4, L2=3e-4, R2=4.0))
+        lp.Voltage(2.83, Re=6.1, Bl=7.0, Le=4e-4)                 # a Semi coil"""
     amplitude: complex                          # [V]
     Re: float | None = None                     # coil resistance [Ω]
     Bl: float | None = None                     # force factor [T·m]
     Le: float = 0.0                             # coil inductance [H]
     n: float = 1.0                              # inductance exponent: Ze = Re + (jω)^n Le
+    motor: Any = None                           # a coil model (loudpy.circuit): instead of Re, Bl, Le, n
 
     def __post_init__(self):
         from loudpy.checks import check
+        from loudpy.circuit import COIL_MODELS
         if (self.Re is None) != (self.Bl is None):
-            raise ModelError("Voltage: give Re and Bl together (the coil here), or neither (the driver's motor)")
+            raise ModelError("Voltage: give Re and Bl together (a Semi coil), or motor= (any coil model)")
+        if self.motor is not None and self.Re is not None:
+            raise ModelError("Voltage: the coil's motor once — motor= or Re, Bl (Le, n), not both")
+        if self.motor is not None and not isinstance(self.motor, COIL_MODELS):
+            raise ModelError(f"Voltage.motor: one of {[t.__name__ for t in COIL_MODELS]} (loudpy.circuit), got "
+                             f"{self.motor!r}")
         check(self.Re, "resistance", "Voltage.Re")
         check(self.Bl, "force_factor", "Voltage.Bl")
         check(self.Le, "inductance", "Voltage.Le")
         check(self.n, "inductance_exponent", "Voltage.n")
 
     @property
-    def motor(self):
-        """The coil given here (loudpy.circuit.Semi), or None: the driver's motor."""
+    def model(self):
+        """The coil's motor: motor=, or the Semi coil of Re, Bl, Le, n; None when none is given."""
+        if self.motor is not None:
+            return self.motor
         if self.Re is None:
             return None
         from loudpy.circuit import Semi
@@ -67,10 +80,10 @@ class Voltage:
                     n=1.0 if self.n is None else float(self.n))
 
     def impedance(self, omega: float) -> complex:
-        """Blocked electrical impedance Ze(ω) of the coil given here."""
-        if self.Re is None:
-            raise ModelError("Voltage: no coil given here (Re, Bl): its impedance is the driver's motor's")
-        return self.Re + (1j * omega) ** self.n * self.Le
+        """Blocked electrical impedance Ze(ω) of its coil."""
+        if self.model is None:
+            raise ModelError("Voltage: no motor given (motor=, or Re and Bl)")
+        return complex(self.model.impedance(1j * omega))
 
 
 Drive = Force | Voltage
