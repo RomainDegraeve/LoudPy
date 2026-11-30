@@ -48,6 +48,8 @@ def test_the_air_around_the_driver():
         lp.InBaffle(DRIVER, at=AT, inner_radius=0.3, radius=0.2)
     geo = lp.InBaffle(DRIVER, at=AT, inner_radius=INNER)
     assert "lp.InBaffle/1" in geo.signature() and eval(geo.code(), {"lp": lp}) == geo
+    script = lp.Model(geo).add(lp.Solid("cone", "Paper")).to_script()           # a script of a model on it
+    assert "lp.InBaffle(" in script and "at=0.032" in script
 
 
 def _response(tmp_path, truncation, radius, solid=0.001, freqs=(200.0, 2000.0), **pml):

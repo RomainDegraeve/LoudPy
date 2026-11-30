@@ -57,7 +57,7 @@ class InBaffle:
 
     @property
     def __name__(self) -> str:                                        # (how lp.Model names its geometry)
-        return f"InBaffle[{self.driver.name}, {self.truncation}]"
+        return f"InBaffle[{Path(self.driver).name}, {self.truncation}]"
 
     def signature(self) -> str:
         """What a mesh of it depends on: the driver's files, the settings and this drawing code."""
@@ -75,7 +75,7 @@ class InBaffle:
     def describe(self) -> str:
         """In words (a model's tree)."""
         bound = "half circles (exact radiation)" if self.truncation == "dtn" else "rectangles (PML edges)"
-        return (f"{self.driver.name} in an infinite baffle (front face z = {self.at:g} m, from r = "
+        return (f"{Path(self.driver).name} in an infinite baffle (front face z = {self.at:g} m, from r = "
                 f"{self.inner_radius:g} m, {self.thickness * 1e3:g} mm thick), air to {self.radius:g} m: {bound}")
 
     # ── the builder ──────────────────────────────────────────────────────────

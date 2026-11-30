@@ -622,7 +622,9 @@ def _catalog() -> dict[str, Block]:
                optional=True),
             _p("motor", "block", help="its motor (empty: the one its modes file describes, its lp.Coil item's)",
                group="Coil", of="circuit.coils", optional=True),
-            _p("name", "text", help="the driver's name (empty: the file's)", group="Identity", optional=True)],
+            _p("name", "text", help="the driver's name (empty: the file's)", group="Identity", optional=True),
+            _p("mesh_size", "number", "m", "air element size on its faces (empty: the scene's; a tweeter's fine roll)",
+               "Mesh", optional=True, min=0)],
             code_only={"geometry (builder or model)": "a builder function or its lp.Model"}),
         _make("Driver.place", "scene.placement", lp.Driver.place, [
             NAME,
@@ -748,6 +750,7 @@ NOT_BLOCKS = {
     "air": "computes an air Material from conditions: described as the Material it returns",
     "Frame": "a driver's placement, made by Driver.place",
     "Driver": "made by Driver.from_modes (and placed by Driver.place)",
+    "InBaffle": "a model's geometry drawn around a driver's file (a geometry builder): code only so far",
     "Cabinet": "what a Python cabinet builder returns: code only (cabinets.Box / Step are the blocks)",
     "Mesh": "the result of meshing",
     "mesh_info": "reads a mesh file (what it is for, its counts)",

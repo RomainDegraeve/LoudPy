@@ -1,56 +1,46 @@
 # loudpy examples
 
-One folder per example, numbered in reading order. Every folder has the same layout:
+Six examples, in reading order: one woofer from its modes to a two-way speaker in a room.
+
+| # | Example | What it shows | Time |
+|---|---|---|---|
+| 01 | `01_driver_modes` | the woofer's modes in vacuo, azimuthal orders 0–3 (the woofer of 05, 06) | ~3 min |
+| 02 | `02_driver_transient` | its transient response to a tone burst, then the ringing | ~4.5 min |
+| 03 | `03_driver_in_baffle` | in an infinite baffle, 20 Hz – 20 kHz: the air drawn by loudpy (`lp.InBaffle`), exact radiation (DtN) against PML | ~6 min |
+| 04 | `04_tweeter` | the 25 mm dome tweeter: its modes, its response in a baffle to 20 kHz (the tweeter of 05, 06) | ~2 min |
+| 05 | `05_two_way_sphere` | the two-way labyrinth speaker (STEP cabinet, woofer on a folded line, tweeter on a sealed chamber, LR4 crossover at 2 kHz) in free space, inside an exact-radiation sphere: 3D to 2 kHz, the full band from 03 + 04 | ~7 min |
+| 06 | `06_two_way_room` | the same speaker in a small L-shaped room under a sloped ceiling (STEP, read with `rotate=`), 20 – 400 Hz, the room's modes | ~4 min |
+
+Run them in that order (05 and 06 need the modes of 01 and 04, 05 also the responses of 03 and 04):
+
+```bash
+python3 examples/01_driver_modes/run.py
+```
+
+Every example folder has the same layout:
 
 ```
 NN_name/
-  README.md        what it shows, how to run it, the key results
-  run.py           builds the model, solves, saves its results the loudpy way: results/<example>/<study>_<stamp>.h5
-                   (study.save(HERE, name=…), stamped with what made them); meshes and caches in Results/Files/
-  plot.py          reads the newest result (shared/names.stored(); else the file an earlier run wrote in
-                   Results/Files/), writes Results/Figures/ (PDF) and the key curves (CSV, netCDF) in Results/Files/
-  plot_3d.py       3D views (pyvista), where there are some
+  README.md     what it shows, how to run it, the key results
+  run.py        the model or scene, its studies, PLOTS (the figures and exports it makes)
+  results/      the results, results/<example>/<study>_<stamp>.h5 (loudpy's format; lp.load)
+  meshes/       its meshes, reused on the next run
+  Results/Figures/kept    the figures; Results/Files/exports: the exported data (CSV, VTU …)
 ```
 
-Run the scripts from anywhere (paths are relative to each script), e.g.
+`shared/speaker.py` defines the two drivers (their 2D models, their 3D modal drivers, their motors), the cabinet and
+the crossover once; `geometries/` holds the CAD files and the scripts that draw them (see its README).
 
-```bash
-python3 examples/01_structure_modes/run.py
-python3 examples/01_structure_modes/plot.py
-```
+What the examples rely on:
 
-A `run.py` is computed once (meshes are built on the first run and reused); `plot.py` can be re-run as often as
-needed on the stored results.
+- the parts of both drivers are meshed with three elements across their thickness (`lp.Solid(mesh_size=None)`), so
+  the structure's mesh never changes: only the air follows the wavelength (`lp.PerWavelength`, `bands=`);
+- the 2D air is drawn by loudpy around a driver-only geometry (`lp.InBaffle`: baffle, front and rear air, exact
+  radiation arcs or PML edges);
+- the 3D speaker is a STEP file of solids (`lp.cabinets.Step`): the line's mouth named by a point inside it, two
+  inside airs (the line, the sealed tweeter chamber) named by a point in each, the drivers mounted flush on the front
+  panel (`lp.Mount`); the room is a STEP solid drawn z up (`lp.rooms.Step(…, rotate=(-90, 0, 0))`).
 
-| # | Example | What it shows | run.py | re-run 2026-11-25 (run + plots) |
-|---|---|---|---|---|
-| 01 | `01_structure_modes` | modes of the driver in vacuo | < 1 min | yes, 10 s + 62 s |
-| 02 | `02_azimuthal_modes` | non-axisymmetric modes (orders m = 0…4), 3D views — **needed by 10–15** (driver modes) | ~1 min | yes, 53 s + 13 min |
-| 03 | `03_coupled_modes_radiation` | structure + air modes with an exact radiation condition | ~7 min | yes, 6.2 min + 47 s |
-| 04 | `04_response_structure` | frequency response of the structure, 1 N on the coil | ~1 min | yes, 57 s + 4 s |
-| 05 | `05_response_coupled` | structure + air response 20 Hz – 20 kHz, air remeshed per wavelength, directivity | ~2 min | yes, 2.0 min + 13 s |
-| 06 | `06_response_voltage` | the same driven by a voltage: impedance, coil current | ~2 min | yes, 2.9 min + 15 s |
-| 07 | `07_transient` | nonlinear time response to a multitone force; output control (`lp.Output`) | ~40 min | no (~40 min): built and checked |
-| 08 | `08_sweep_geometry` | parametric sweep of the **geometry** (plate radius × thickness, `.geo` parameters) | ~5 s | yes, 4 s + 1 s |
-| 09 | `09_sweep_materials` | parametric sweep of **materials** (surround × spider stiffness of the driver) | ~1 min | yes, 47 s + 3 s |
-| 10 | `10_box_cavity` | the driver in a 3D box: cavity modes, coupled modes | ~5 min | no (long 3D): built, scene checked, plots compiled; its stored results still plot |
-| 11 | `11_box_radiation` | the box on a rigid ground radiating (exact half-space radiation) | ~14 min | no (long 3D): built, scene checked, plots compiled; its stored results still plot |
-| 12 | `12_box_vented` | a vented (bass-reflex) box as one air domain | ~40 min | no (long 3D): built, scene checked, plots compiled; its stored results still plot |
-| 13 | `13_box_elastic_walls` | the box with elastic MDF walls (shells) | ~8 min | no (long 3D): built, scene checked, plots compiled; its stored results still plot |
-| 14 | `14_labyrinth` | a folded transmission line on a rigid ground | ~12 min | no (long 3D): built, scene checked, plots compiled; its stored results still plot |
-| 15 | `15_column_multi_driver` | three drivers in a column with a folded line (multi-driver scene) | ~30 min | no (long 3D): built, scene checked, plots compiled; its stored results still plot |
-| 17 | `17_ui_response_voltage` | 06 as an **interface** simulation folder: open it in `loudpy.ui`, or run its script | ~3 min | not re-run (an interface folder; its script saves the same way) |
-| 18 | `18_walls_radiating` | elastic walls (a STEP of panels and labyrinth boards, thicknesses measured) in one air domain with an opening, radiating | not run yet (~1 h) | no (long 3D): built, scene checked, plots compiled |
-| 19 | `19_room_listening` | the vented box in a **room** (its modes, walls absorbing per band), the response at a seat and a map at ear height | ~1 min | yes, 57 s (run + plots) |
-
-Other folders:
-
-- `validation/` — checks against analytical solutions (clamped plate, rectangular cavity, radiating hemisphere);
-- `shared/` — the box of examples 10–13 (`enclosure.py`) and its meshes;
-- `Geometries/` — the driver (`HPNEW-Sketch.geo` + `.brep`, the STEP sketch, the FreeCAD source `HPNEW.FCStd`) and
-  the plates (`clamped_plate.geo`, `clamped_plate_param.geo` with its dimensions as parameters);
-- `legacy/` — former scripts kept for reference (solver benchmarks, a mesh generator, the low-level hybrid model of the
-  vented box, a STEP preparation script).
-
-Times are on an Apple M2 (8 GB). The work order of 2026-11-25 re-ran the examples under ~10 min (the 3D ones,
-10–15 and 18, and the transient 07 are the long ones: rewritten, built and checked, not re-run).
+Times are on an Apple M2 (8 GB). 3D sweeps stop at 2 kHz in free space and 400 Hz in the room: a 3D air mesh grows as
+f³ and its direct factorisation is what fills the memory (05: 98 000 nodes at 2 kHz, 2.6 GB); the 2D models go to
+20 kHz in seconds per frequency.

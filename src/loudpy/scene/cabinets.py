@@ -474,7 +474,7 @@ class Step:
 
     def __post_init__(self):
         object.__setattr__(self, "path", Path(self.path))
-        object.__setattr__(self, "rotate", _angles(self.rotate, "lp.cabinets.Step"))
+        object.__setattr__(self, "rotate", rotation_angles(self.rotate, "lp.cabinets.Step"))
         object.__setattr__(self, "openings", tuple(o if isinstance(o, Port) else tuple(float(c) for c in o)
                                                    for o in self.openings))
         if self.inner is not None:
@@ -907,7 +907,7 @@ def import_shapes(occ, path, scale: float = 1.0, translate=(0.0, 0.0, 0.0),
         occ.dilate(dims, 0.0, 0.0, 0.0, k, k, k)
     if float(scale) != 1.0:
         occ.dilate(dims, 0.0, 0.0, 0.0, float(scale), float(scale), float(scale))
-    for axis, deg in zip(np.eye(3), _angles(rotate, path.name)):
+    for axis, deg in zip(np.eye(3), rotation_angles(rotate, path.name)):
         if deg:
             occ.rotate(dims, 0.0, 0.0, 0.0, *axis, np.radians(deg))
     if any(translate):
@@ -916,7 +916,7 @@ def import_shapes(occ, path, scale: float = 1.0, translate=(0.0, 0.0, 0.0),
     return dim, tags
 
 
-def _angles(rotate, who: str) -> tuple:
+def rotation_angles(rotate, who: str) -> tuple:
     """rotate= as three angles in degrees (about x, y, z), ModelError otherwise."""
     try:
         out = tuple(float(a) for a in (rotate or (0.0, 0.0, 0.0)))

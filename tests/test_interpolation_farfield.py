@@ -162,3 +162,17 @@ def test_plain_arrays(mesh_dir):
     assert set(a) >= {"frequency", "u", "u_mesh"} and a["u"].shape == (2,) + res.blocks[0].fields["u"].shape[1:]
     np.testing.assert_array_equal(a["frequency"], [100.0, 200.0])
     assert a["u_mesh"]["coords"].shape[1] == 2
+
+
+def test_a_point_in_a_large_cell_beside_small_ones():
+    """Point location in a graded mesh: a point in a large cell whose centre is farther than those of many small
+    cells (not among the nearest candidates) is found in it (every cell whose bounding sphere holds the point is
+    tried); a point outside every cell stays unfound."""
+    from loudpy.geometry.mesh import _locate
+    big = np.array([[[0.0, 0.0], [10.0, 0.0], [0.0, 10.0]]])
+    o = np.array([3.6, 2.6])                                           # 40 small cells near the point, not holding it
+    small = np.array([[o + [0.01 * k, 0.0], o + [0.01 * k + 0.005, 0.0], o + [0.01 * k, 0.005]] for k in range(40)])
+    X = np.vstack([small, big])
+    cell, W, _ = _locate(X, 2, 3, np.array([[3.0, 3.0], [20.0, 20.0]]), 10.0)
+    assert cell[0] == len(small) and cell[1] == -1
+    np.testing.assert_allclose(W[0] @ X[cell[0]], [3.0, 3.0], atol=1e-12)

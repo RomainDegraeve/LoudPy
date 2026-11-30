@@ -62,16 +62,16 @@ def test_checks():
 
 
 def test_registry_covers_the_roles():
-    """Every contribution belongs to a declared role; the forms are checked; the DtN radiation exists in
-    the symmetric form only."""
+    """Every contribution belongs to a declared role; the forms are checked; the DtN radiation exists in the
+    frequency form (one exact block per arc: none without arcs) and the symmetric form."""
     from loudpy.physics.builder import CONTRIBUTIONS, contribute
     from loudpy.physics.registry import ROLES
     assert set(CONTRIBUTIONS) <= set(ROLES)
     b = SystemBuilder()
     with pytest.raises(ValueError, match="form"):
         contribute(b, None, [], None, ["solid"], form="time")
-    with pytest.raises(ModelError, match="symmetric form"):
-        contribute(b, None, [], None, ["radiation"], form="frequency")
+    contribute(b, None, [], None, ["radiation"], form="frequency")       # no radiation arc: no term
+    assert not b.terms
 
 
 def _blocks_problem(rank_core):

@@ -1658,6 +1658,11 @@ A driver from an eigen result file of its axisymmetric model: the modes of the a
      - 
      - ``None``
      - the driver's name (empty: the file's)
+   * - ``mesh_size``
+     - number
+     - m
+     - ``None``
+     - air element size on its faces (empty: the scene's; a tweeter's fine roll) Range: > 0.
 
 Only in a script: geometry (builder or model): a builder function or its lp.Model.
 
@@ -2882,6 +2887,7 @@ Public names of loudpy that a simulation is not made of:
 - ``air``: computes an air Material from conditions: described as the Material it returns
 - ``Frame``: a driver's placement, made by Driver.place
 - ``Driver``: made by Driver.from_modes (and placed by Driver.place)
+- ``InBaffle``: a model's geometry drawn around a driver's file (a geometry builder): code only so far
 - ``Cabinet``: what a Python cabinet builder returns: code only (cabinets.Box / Step are the blocks)
 - ``Mesh``: the result of meshing
 - ``mesh_info``: reads a mesh file (what it is for, its counts)

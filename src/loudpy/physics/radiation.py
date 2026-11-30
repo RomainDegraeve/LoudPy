@@ -147,6 +147,7 @@ class ArcDtN:
             B, _ = dtn_boundary_vectors(*self._args, self.ctr, list(range(n_max + 1)))
             self.bnd = np.flatnonzero(np.any(B != 0, axis=0))
             self._B, self._n = B[:, self.bnd], n_max
+        assert self._B is not None
         return self._B[:n_max + 1]
 
     def matrix(self, s):

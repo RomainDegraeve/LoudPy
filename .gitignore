@@ -224,13 +224,8 @@ __marimo__/
 *.msh
 *.msh.json
 
-# Generated results of the new examples (rebuilt by their run.py / plot.py)
+# Generated arrays (exports, caches)
 *.npz
-examples/legacy/Benchmarks/Results/
-examples/legacy/vented_hybrid/Results/
-examples/legacy/box_results_before_M/
-examples/02_azimuthal_modes/Results/
-examples/1[0-5]_*/Results/
 
 # Claude Code local session data
 **/.claude/

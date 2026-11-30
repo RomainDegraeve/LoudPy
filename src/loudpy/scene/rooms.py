@@ -251,9 +251,9 @@ class Step:
     rotate: tuple = (0.0, 0.0, 0.0)
 
     def __post_init__(self):
-        from loudpy.scene.cabinets import _angles
+        from loudpy.scene.cabinets import rotation_angles
         object.__setattr__(self, "translate", tuple(self.translate))
-        object.__setattr__(self, "rotate", _angles(self.rotate, "lp.rooms.Step"))
+        object.__setattr__(self, "rotate", rotation_angles(self.rotate, "lp.rooms.Step"))
         object.__setattr__(self, "walls", {(int(k) if str(k).isdigit() else k): v
                                            for k, v in dict(self.walls or {}).items()})
         for k, v in self.walls.items():

@@ -84,14 +84,18 @@ def model_script(model, folder=None, title: str | None = None, flat=None) -> str
     """The code of a 2D model (module docstring); folder: where the script will be (paths relative to it); flat: files
     stored next to the script (a result file's embedded files)."""
     m = model
-    if m.source.path is None:
+    drawn = m.source.builder if m.source.path is None and hasattr(m.source.builder, "code") else None   # lp.InBaffle
+    if m.source.path is None and drawn is None:
         raise ModelError("the geometry is a Python builder: it cannot be written out — keep your script, or save the "
                          "geometry as a .geo / STEP file")
     lines = ['"""', f"{title or m.source.name} — written by loudpy (Model.to_script).", '"""',
              "from pathlib import Path", "", "import loudpy as lp",
              f"from loudpy import ({', '.join(NAMES)})  # noqa: F401", "",
              "HERE = Path(__file__).resolve().parent", ""]
-    args = [_path(m.source.path, folder, flat)]
+    if drawn is not None:                                              # its driver's file relative to the script
+        args = [drawn.code().replace(repr(str(drawn.driver)), _path(drawn.driver, folder, flat), 1)]
+    else:
+        args = [_path(m.source.path, folder, flat)]
     if not _default_library(m):
         args.append(f"materials={_path(m.materials.path, folder, flat)}")
     if len(m.parameters):
