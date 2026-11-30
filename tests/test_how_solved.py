@@ -18,6 +18,11 @@ def test_a_2d_model():
     assert "Lanczos" in modes["study"] and "Fourier order" in modes["study"]
     fr = _rows(lp.FrequencyResponse(model, drive=lp.Voltage(2.83, Re=6.0, Bl=5.0)))
     assert "sparse direct LU" in fr["study"] and "Semi" in fr["drive"] and "Bl·I" in fr["drive"]
+    assert "2.83 V" in fr["drive"]
+    air = api.speaker_model(size=3e-3, rear=True)
+    air.add(lp.Air("air"))
+    rows = _rows(lp.FrequencyResponse(air), remesh=lp.PerWavelength(bands=[20.0, 1000.0, 5000.0]))
+    assert rows["air meshes"].startswith("one per frequency band (3 bands from 20, 1000, 5000 Hz)")
 
 
 def test_a_3d_scene():

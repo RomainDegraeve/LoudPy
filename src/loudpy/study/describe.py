@@ -14,9 +14,9 @@ from __future__ import annotations
 from loudpy.errors import ModelError
 
 
-def how_solved(study, f_max: float | None = None) -> list[dict]:
+def how_solved(study, f_max: float | None = None, remesh=None) -> list[dict]:
     """The rows of how `study` (lp.Modes, lp.FrequencyResponse, lp.Transient; on a 2D model or a 3D scene) is solved
-    (module docstring)."""
+    (module docstring); remesh: the lp.PerWavelength rule its solve() is given (a 2D model's air meshed per band)."""
     rows: list[dict] = []
 
     def add(name: str, value: str) -> None:
@@ -26,7 +26,7 @@ def how_solved(study, f_max: float | None = None) -> list[dict]:
     if getattr(study, "is_scene", False):
         _scene(study, kind, f_max, add)
     else:
-        _model(study, kind, add)
+        _model(study, kind, add, remesh)
     return rows
 
 
@@ -35,7 +35,7 @@ def _names(items) -> str:
     return ", ".join(getattr(it, "name", "?") for it in items) or "none"
 
 
-def _model(study, kind: str, add) -> None:
+def _model(study, kind: str, add, remesh=None) -> None:
     import loudpy as lp
     m = study.model
     order = getattr(m, "mesh_order", 2)
@@ -54,6 +54,13 @@ def _model(study, kind: str, add) -> None:
         add("air", f"pressure p, P{order} triangles — {_names(airs)}")
     if pmls:
         add("air's bound", f"perfectly matched layers {_names(pmls)} (complex stretching of r, z)")
+    if airs and remesh is not None:
+        bands = list(getattr(remesh, "bands", []) or [])
+        how = f"{len(bands)} bands from {', '.join(f'{b:g}' for b in bands[:4])}{' …' if len(bands) > 4 else ''} Hz" \
+            if bands else f"a new mesh every {remesh.every} frequencies" if getattr(remesh, "every", None) else "bands"
+        add("air meshes", f"one per frequency band ({how}): {remesh.air_elements:g} elements per wavelength at each "
+                          f"band's top" + (f", the PML {remesh.pml_thickness:g} λ thick" if pmls else "")
+                          + "; the structure's mesh kept")
     if rad:
         add("air's bound", f"exact radiation condition (Dirichlet-to-Neumann) on {_names(rad)}: a rational "
                            "approximation in s = jω, its auxiliary unknowns added to the system")
@@ -92,7 +99,7 @@ def _drive_path(drive) -> str:
                 "coupled answer exactly; Results.redrive changes it afterwards")
     if isinstance(drive, Voltage):
         motor = type(drive.model).__name__ if drive.model is not None else "no motor"
-        return (f"a voltage {abs(complex(drive.amplitude)):g} V on the coil, its motor {motor}: the unit response "
+        return (f"a voltage {abs(complex(drive.amplitude)):.3g} V on the coil, its motor {motor}: the unit response "
                 f"to a force, then the coil current from (Z_e + Bl²·Y) I = U, the force Bl·I")
     if isinstance(drive, Force):
         return "a force on the coil: its amplitude times the unit response"
