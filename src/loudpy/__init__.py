@@ -30,6 +30,7 @@ from .results import (load, load_data, spl, compare, read_reference, Output, Res
 from .study import (Modes, FrequencyResponse, PerWavelength, Transient, Sweep, SweepResults, Adaptive,
                     Convergence, convergence)
 from .scene import Driver, Profile, Mount, Scene, Cabinet, cabinets, rooms, Absorption
+from .geometry.air2d import InBaffle
 
 from . import circuit, docpath, errors, progress, schema, signals
 from .circuit import Circuit
@@ -62,7 +63,7 @@ __all__ = [
     "Modes", "FrequencyResponse", "PerWavelength", "Transient", "Sweep", "SweepResults", "Adaptive", "Convergence",
     "convergence",
     # 3D scenes
-    "Driver", "Profile", "Mount", "Scene", "Cabinet", "cabinets", "rooms", "Absorption",
+    "Driver", "Profile", "Mount", "Scene", "Cabinet", "cabinets", "rooms", "Absorption", "InBaffle",
     # the electrical side: amplifier, filters, coils
     "Circuit", "circuit",
     # results and evaluation

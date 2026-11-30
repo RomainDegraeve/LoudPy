@@ -117,6 +117,57 @@ def dtn_boundary_vectors(edges: np.ndarray, node_tags: np.ndarray,
     return B, R
 
 
+class ArcDtN:
+    """
+    The exact DtN condition of one radiation arc in the frequency form (s = jω): the acoustic row gains
+
+        −∮ (∂p/∂n) q dS = Σ_n β_n K_n(s) (b_nᵀp)(b_nᵀq),   K_n = −D_n = −k h_n'(kR) / h_n(kR)
+
+    (h_n = h_n^(2), outgoing for e^{jωt}; k = ω/c), with the orders n ≤ ⌈kR⌉ + 10 at each frequency (even ones
+    only on a hemisphere on a baffle through the centre). The arc: a half circle on a baffle (centre on the axis at
+    the height of its node farthest from the axis) or a whole circle from axis to axis (a sphere), found from its
+    nodes. matrix(s) is a sparse (n_dof × n_dof) block, dense on the arc's nodes.
+    """
+
+    def __init__(self, part, tag_to_local: dict, n_dof: int, c: float, center=None):
+        xy = np.asarray(part.node_coords).reshape(len(part.node_tags), -1)[:, :2]
+        self.ctr = tuple(center) if center is not None else (0.0, float(xy[np.argmax(xy[:, 0]), 1]))
+        z0 = self.ctr[1]
+        dist = np.hypot(xy[:, 0] - self.ctr[0], xy[:, 1] - z0)
+        self.R = float(dist.mean())
+        self.half = bool(np.all(xy[:, 1] >= z0 - 1e-6 * self.R) or np.all(xy[:, 1] <= z0 + 1e-6 * self.R))
+        self.name, self.c, self.n_dof = part.name, float(c), int(n_dof)
+        self._args = (part.edges, part.node_tags, part.node_coords, tag_to_local, n_dof)
+        self._B: np.ndarray | None = None
+        self._n = -1
+
+    def _vectors(self, n_max: int) -> np.ndarray:
+        """b_n for n = 0 … n_max (rows; zero for the odd ones of a hemisphere), on the arc's DOFs."""
+        if n_max > self._n:
+            B, _ = dtn_boundary_vectors(*self._args, self.ctr, list(range(n_max + 1)))
+            self.bnd = np.flatnonzero(np.any(B != 0, axis=0))
+            self._B, self._n = B[:, self.bnd], n_max
+        return self._B[:n_max + 1]
+
+    def matrix(self, s):
+        """Σ_n β_n K_n(s) b_n b_nᵀ at s = jω (sparse)."""
+        from scipy.special import spherical_jn, spherical_yn
+        k = complex(s).imag / self.c
+        n_max = int(np.ceil(abs(k) * self.R)) + 10
+        B = self._vectors(n_max)
+        x = max(abs(k) * self.R, 1e-12)
+        out = np.zeros((self.bnd.size, self.bnd.size), complex)
+        for n in range(0, n_max + 1, 2 if self.half else 1):
+            h = spherical_jn(n, x) - 1j * spherical_yn(n, x)
+            dh = spherical_jn(n, x, True) - 1j * spherical_yn(n, x, True)
+            K = -(abs(k) * dh / h) if abs(k) > 0 else (n + 1) / self.R      # (k → 0: −D_n = (n+1)/R)
+            beta = (2 * n + 1) / ((2.0 if self.half else 4.0) * np.pi * self.R ** 2)
+            out += beta * K * np.outer(B[n], B[n])
+        ii, jj = np.meshgrid(self.bnd, self.bnd, indexing="ij")
+        import scipy.sparse as sp
+        return sp.csr_matrix((out.ravel(), (ii.ravel(), jj.ravel())), shape=(self.n_dof, self.n_dof))
+
+
 def dtn_orders(R: float, f_max: float, c: float, half: bool, n_max: int | None = None):
     """Truncation N ≈ ⌈k_max R⌉ + 10; even orders only for a baffled hemisphere."""
     if n_max is None:

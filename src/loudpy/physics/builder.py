@@ -379,10 +379,17 @@ def _fluid_structure(b, s, parts, drive, form, extra):
 
 
 def _radiation(b, s, parts, drive, form, extra):
-    """Exact DtN radiation (symmetric form): Dk, Dc on ψ, auxiliaries φ with G, Gᵀ, Zaa, Caa
-    (pieces computed by physics.systems.dtn_system, passed as extra["dtn"])."""
+    """Exact DtN radiation. Frequency form: one physics.radiation.ArcDtN block on p per radiation arc (its exact
+    kernel at each frequency). Symmetric form: Dk, Dc on ψ, auxiliaries φ with G, Gᵀ, Zaa, Caa (pieces computed by
+    physics.systems.dtn_system, passed as extra["dtn"])."""
+    if form == "frequency":
+        from loudpy.physics.registry import select
+        from loudpy.physics.radiation import ArcDtN
+        for bd in select(parts, "radiation"):
+            b.add(Term("p", "p", ArcDtN(bd, s.acou.tag_to_local, s.n_acou, s.speed_of_sound()).matrix))
+        return
     if form != "symmetric":
-        raise ModelError("the exact DtN radiation is available for the coupled modes (symmetric form) only")
+        raise ModelError("the exact DtN radiation is available in the frequency domain and for the coupled modes")
     d = extra["dtn"]
     n_aux = d["n_aux"]
     b.add(Term("psi", "psi", d["Dk"]), Term("psi", "psi", d["Dc"], power=1))
@@ -454,8 +461,9 @@ def coupled_builder(s, parts, drive, coupled: bool) -> SystemBuilder:
     b.add_field(Field("u", s.n_meca, expand=s.meca.expand))
     roles = ["solid"]
     if coupled:
+        from loudpy.physics.registry import select
         b.add_field(Field("p", s.n_acou))
-        roles += ["air", "fluid_structure"]
+        roles += ["air", "fluid_structure"] + (["radiation"] if select(parts, "radiation") else [])
     roles.append("coil")
     contribute(b, s, parts, drive, roles)
     return b

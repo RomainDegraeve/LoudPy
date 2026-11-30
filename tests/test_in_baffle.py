@@ -1,0 +1,89 @@
+"""
+lp.InBaffle (loudpy.geometry.air2d): the air around a driver drawn by loudpy — an infinite baffle, the front and rear
+air closed by exact radiation arcs or by PML edges; the exact radiation in a frequency response (each arc's DtN at
+each frequency: the result does not depend on where the arc is, and agrees with a large PML); the solid parts sized
+from their thickness (mesh_size=None).
+"""
+import numpy as np
+import pytest
+
+import loudpy as lp
+from loudpy.errors import MeshError, ModelError
+from loudpy.geometry import gmsh_session
+
+DRIVER = "tests/data/geometries/Loudspeaker/HPNEW-driver.geo"
+AT, INNER = 0.032, 0.05435                                 # the baffle's front face, its inner radius [m]
+PARTS = [("cone", "Paper"), ("coil", "Copper"), ("surround", "Rubber"), ("spider", "PhenolicCloth"),
+         ("former", "Kapton"), ("glue", "SolidGlue"), ("dustcap", "Polypropylene")]
+
+
+def _drawn(**kw):
+    """{label: tags} the builder returns and the areas of the surfaces [m²]."""
+    with gmsh_session() as g:
+        g.model.add("in_baffle")
+        out = lp.InBaffle(DRIVER, at=AT, inner_radius=INNER, **kw)(g.model.occ)
+        area = {k: sum(g.model.occ.getMass(2, t) for t in v) for k, v in out.items() if isinstance(v[0], int)}
+    return out, area
+
+
+def test_the_air_around_the_driver():
+    """The driver's parts and groups kept, the front and rear air split by the driver and the baffle (their areas:
+    the two halves and the band between the baffle's faces, less the baffle and the parts), the outer edges
+    named; a baffle the driver does not meet joins the two airs (said)."""
+    R, t = 0.2, 0.001
+    for truncation, halves in (("dtn", np.pi * R ** 2 / 2), ("pml", 2 * R * R)):
+        out, area = _drawn(truncation=truncation, radius=R, thickness=t)
+        parts = sum(area[n] for n in area if not n.startswith("air"))
+        assert area["air_front"] + area["air_rear"] == pytest.approx(halves + R * t - (R - INNER) * t - parts,
+                                                                      rel=1e-5)
+        assert {"cone", "glue_1", "glue_2", "wet_front", "surround_rim", "baffle"} <= set(out)
+        edges = ["dtn_front", "dtn_rear"] if truncation == "dtn" else \
+            ["pml_front_r", "pml_front_z", "pml_rear_r", "pml_rear_z"]
+        assert all(len(out[e]) == 1 for e in edges) and not any(n.startswith("air_pocket") for n in out)
+    with pytest.raises(MeshError, match="joined"):
+        lp.Model(lp.InBaffle(DRIVER, at=0.045, inner_radius=0.07, radius=R)).groups("domain")
+    with pytest.raises(ModelError, match="truncation"):
+        lp.InBaffle(DRIVER, at=AT, inner_radius=INNER, truncation="abc")
+    with pytest.raises(ModelError, match="inner_radius"):
+        lp.InBaffle(DRIVER, at=AT, inner_radius=0.3, radius=0.2)
+    geo = lp.InBaffle(DRIVER, at=AT, inner_radius=INNER)
+    assert "lp.InBaffle/1" in geo.signature() and eval(geo.code(), {"lp": lp}) == geo
+
+
+def _response(tmp_path, truncation, radius, solid=0.001, freqs=(200.0, 2000.0), **pml):
+    model = lp.Model(lp.InBaffle(DRIVER, at=AT, inner_radius=INNER, truncation=truncation, radius=radius))
+    model.add(*[lp.Solid(n, m, mesh_size=solid) for n, m in PARTS], lp.Air("air", mesh_size=0.01),
+              lp.Clamped("rims", on=lp.Group("surround_rim", "spider_rim")), lp.Clamped("axis", dofs="r"),
+              lp.Coil("coil_drive"), lp.FluidStructure("wet_front"), lp.FluidStructure("wet_rear"),
+              lp.Radiation("dtn") if truncation == "dtn" else lp.PML("pml", **pml))
+    model.mesh(str(tmp_path / f"{truncation}_{radius}_{solid}.msh"))
+    res = lp.FrequencyResponse(model, drive=lp.Force(0.1)).solve(list(freqs))
+    return model, res.spl(lp.Point(0.0, AT + 0.12)).values
+
+
+@pytest.mark.slow
+def test_exact_radiation_in_a_frequency_response(tmp_path):
+    """lp.Radiation in a frequency response: the SPL at 12 cm the same with the arcs at 0.15 m and at 0.3 m (to
+    0.01 dB: the exact condition), and as with a large PML (0.3 dB); before, the arcs were rigid walls there."""
+    _, near = _response(tmp_path, "dtn", 0.15)
+    _, far = _response(tmp_path, "dtn", 0.3)
+    _, pml = _response(tmp_path, "pml", 0.4, strength=3.0, thickness=0.3, tuned_to=200.0, mesh_size=0.02, order=2)
+    np.testing.assert_allclose(near, far, atol=0.01)
+    np.testing.assert_allclose(near, pml, atol=0.3)
+
+
+def test_solid_sizes_from_the_thickness(tmp_path):
+    """mesh_size=None: three elements across each part (its thickness 2·area / perimeter): the spider (0.5 mm thick)
+    gets elements of about 0.17 mm, the cone (1 mm) of about 0.33 mm."""
+    model = lp.Model(DRIVER)
+    model.add(*[lp.Solid(n, m, mesh_size=None) for n, m in PARTS],
+              lp.Clamped("rims", on=lp.Group("surround_rim", "spider_rim")), lp.Clamped("axis", dofs="r"))
+    model.mesh(str(tmp_path / "auto.msh"))
+    mesh = model.meshed
+    X = np.asarray(mesh.coords)[:, :2]
+
+    def edge(name):                                                   # the mean corner-to-corner edge length
+        tri = mesh.triangles([name])[:, :3]
+        return float(np.mean(np.linalg.norm(X[tri] - X[np.roll(tri, 1, axis=1)], axis=2)))
+    assert edge("spider") == pytest.approx(0.166e-3, rel=0.35) and edge("cone") == pytest.approx(0.327e-3, rel=0.35)
+    assert "a third of each part's thickness" in model.tree()

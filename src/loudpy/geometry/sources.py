@@ -60,7 +60,8 @@ class GeometrySource:
     def files(self) -> dict:
         """{file: sha256} of the geometry and the files a .geo merges; for a builder its code and constants."""
         if self.builder is not None:
-            out: dict = {self.name: _builder_digest(self.builder)}
+            own = getattr(self.builder, "signature", None)            # (a builder object: lp.InBaffle)
+            out: dict = {self.name: own() if callable(own) else _builder_digest(self.builder)}
             if self.takes_parameters:
                 out["parameters"] = {k: float(v) for k, v in sorted((self.parameters or {}).items())}
             return out

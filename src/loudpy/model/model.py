@@ -615,6 +615,8 @@ class Model:
 
         def size(v):
             from loudpy.model.parameters import P
+            if v is None:
+                return "a third of each part's thickness"
             return repr(v) if isinstance(v, P) else f"{v * 1e3:g} mm"
 
         def what(it):

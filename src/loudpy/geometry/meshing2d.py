@@ -16,19 +16,85 @@ from loudpy.errors import MeshError
 log = logging.getLogger("loudpy.mesh")
 
 DEFAULT_MESH_GRADING = 0.3
+ELEMENTS_ACROSS = 3            # a solid part's elements across its thickness when its size is set from it (size None)
 
 SIGNATURE_VERSION = 2
 # recorded in the signature but not deciding reuse: a saved file is reproducible whatever the thread count
 REUSE_IGNORES = ("deterministic",)
 
 
+def ordered_loop(curve_tags: List[int]) -> List[int]:
+    """
+    Constructs an ordered, continuously-connected, closed loop of curves.
+
+    Raises MeshError if the loop cannot be closed — this replaces the
+    silent `or curve_tags` fallback that used to hide topology errors.
+    """
+    def get_endpoints(tag: int) -> Tuple[Optional[int], Optional[int]]:
+        bnd = gmsh.model.getBoundary([(1, abs(tag))], oriented=True)
+        return (bnd[0][1], bnd[1][1]) if len(bnd) >= 2 else (None, None)
+
+    edges = {tag: get_endpoints(tag) for tag in curve_tags}
+
+    # Check all curves have valid boundary data
+    for tag, (s, e) in edges.items():
+        if s is None or e is None:
+            raise MeshError(
+                f"Curve {tag} has incomplete boundary data — cannot build ordered loop."
+            )
+
+    ordered = [curve_tags[0]]
+    remaining = set(curve_tags[1:])
+
+    for _ in range(len(curve_tags) - 1):
+        last = ordered[-1]
+        # Tail of the last oriented edge
+        tail = edges[abs(last)][1 if last > 0 else 0]
+
+        found_tag = next(
+            (t for t in remaining if tail in edges[t]),
+            None
+        )
+        if found_tag is None:
+            from collections import defaultdict
+            deg = defaultdict(list)
+            for t in curve_tags:
+                n1, n2 = edges[t]
+                deg[n1].append(int(t))
+                deg[n2].append(int(t))
+            odd = {n: tags for n, tags in sorted(deg.items()) if len(tags) != 2}
+            raise MeshError(
+                f"Cannot continue ordered loop at node {tail} (ordered so far: {ordered}). "
+                f"Remaining curves: {remaining}; nodes not shared by exactly two curves: {odd}. "
+                "Check for disconnected or duplicate curves in the physical group."
+            )
+
+        s, e = edges[found_tag]
+        ordered.append(found_tag if s == tail else -found_tag)
+        remaining.remove(found_tag)
+
+    # Verify the loop actually closes
+    last = ordered[-1]
+    tail_last  = edges[abs(last)][1 if last > 0 else 0]
+    first = ordered[0]
+    head_first = edges[abs(first)][0 if first > 0 else 1]
+
+    if tail_last != head_first:
+        raise MeshError(
+            f"Ordered loop does not close: tail node {tail_last} != "
+            f"head node {head_first}. Input curves: {curve_tags}"
+        )
+
+    return ordered
+
+
 @dataclass(eq=False)
 class DomainSizing:
-    """What the mesher needs from a region: its name, kind ("solid", "air", "pml"), element size [m]
-    and, for a PML, its thickness t [m]."""
+    """What the mesher needs from a region: its name, kind ("solid", "air", "pml"), element size [m] (a solid's
+    None: from the thickness of each of its parts, MeshManager._solid_sizes) and, for a PML, its thickness t [m]."""
     name: str
     kind: str
-    size: float
+    size: Optional[float]
     t: Optional[float] = None
 
     @property
@@ -299,68 +365,8 @@ class MeshManager:
     # -------------------------------------------------------------------------
 
     def _build_ordered_loop(self, curve_tags: List[int]) -> List[int]:
-        """
-        Constructs an ordered, continuously-connected, closed loop of curves.
-
-        Raises ValueError if the loop cannot be closed — this replaces the
-        silent `or curve_tags` fallback that used to hide topology errors.
-        """
-        def get_endpoints(tag: int) -> Tuple[Optional[int], Optional[int]]:
-            bnd = gmsh.model.getBoundary([(1, abs(tag))], oriented=True)
-            return (bnd[0][1], bnd[1][1]) if len(bnd) >= 2 else (None, None)
-
-        edges = {tag: get_endpoints(tag) for tag in curve_tags}
-
-        # Check all curves have valid boundary data
-        for tag, (s, e) in edges.items():
-            if s is None or e is None:
-                raise MeshError(
-                    f"Curve {tag} has incomplete boundary data — cannot build ordered loop."
-                )
-
-        ordered = [curve_tags[0]]
-        remaining = set(curve_tags[1:])
-
-        for _ in range(len(curve_tags) - 1):
-            last = ordered[-1]
-            # Tail of the last oriented edge
-            tail = edges[abs(last)][1 if last > 0 else 0]
-
-            found_tag = next(
-                (t for t in remaining if tail in edges[t]),
-                None
-            )
-            if found_tag is None:
-                from collections import defaultdict
-                deg = defaultdict(list)
-                for t in curve_tags:
-                    n1, n2 = edges[t]
-                    deg[n1].append(int(t))
-                    deg[n2].append(int(t))
-                odd = {n: tags for n, tags in sorted(deg.items()) if len(tags) != 2}
-                raise MeshError(
-                    f"Cannot continue ordered loop at node {tail} (ordered so far: {ordered}). "
-                    f"Remaining curves: {remaining}; nodes not shared by exactly two curves: {odd}. "
-                    "Check for disconnected or duplicate curves in the physical group."
-                )
-
-            s, e = edges[found_tag]
-            ordered.append(found_tag if s == tail else -found_tag)
-            remaining.remove(found_tag)
-
-        # Verify the loop actually closes
-        last = ordered[-1]
-        tail_last  = edges[abs(last)][1 if last > 0 else 0]
-        first = ordered[0]
-        head_first = edges[abs(first)][0 if first > 0 else 1]
-
-        if tail_last != head_first:
-            raise MeshError(
-                f"Ordered loop does not close: tail node {tail_last} != "
-                f"head node {head_first}. Input curves: {curve_tags}"
-            )
-
-        return ordered
+        """The curves ordered into a closed loop (ordered_loop)."""
+        return ordered_loop(curve_tags)
 
     # -------------------------------------------------------------------------
     # FIX 2 — Shoelace signed-area helper (single source of truth for winding)
@@ -577,22 +583,46 @@ class MeshManager:
             gmsh.model.mesh.field.setNumbers(f_dist, "CurvesList", curves)
             gmsh.model.mesh.field.setNumber(f_dist, "Sampling", 200)
             f_ramp = gmsh.model.mesh.field.add("MathEval")
-            gmsh.model.mesh.field.setString(f_ramp, "F", f"{obj.size} + {self.grading}*F{f_dist}")
+            start = min(self._sizes[(obj, s)] for s in s_list)
+            gmsh.model.mesh.field.setString(f_ramp, "F", f"{start} + {self.grading}*F{f_dist}")
             fields.append(f_ramp)
         return fields
 
+    def _solid_sizes(self, surfaces_by_obj: Dict) -> Dict:
+        """{(sizing, surface): element size}: the region's size; for a solid of size None, a third
+        (ELEMENTS_ACROSS) of each surface's thickness 2·area / perimeter (exact for a thin strip, smaller for a
+        compact part). A solid given a size that leaves fewer than ELEMENTS_ACROSS elements across a part is said
+        (log), not changed."""
+        out = {}
+        for obj, s_list in surfaces_by_obj.items():
+            for s in s_list:
+                if not obj.is_structure:
+                    out[(obj, s)] = obj.size
+                    continue
+                area = gmsh.model.occ.getMass(2, s)
+                perimeter = sum(gmsh.model.occ.getMass(1, abs(c)) for _, c in
+                                gmsh.model.getBoundary([(2, s)], combined=False, oriented=False))
+                t = 2.0 * area / perimeter if perimeter > 0 else float("inf")
+                if obj.size is None:
+                    out[(obj, s)] = t / ELEMENTS_ACROSS
+                else:
+                    out[(obj, s)] = obj.size
+                    if obj.size > t / ELEMENTS_ACROSS * 1.5:
+                        log.warning("solid %r: elements of %.3g mm give %.1f across a part %.3g mm thick (%d wanted: "
+                                    "mesh_size=None sizes them from the thickness)", obj.name, obj.size * 1e3,
+                                    t / obj.size, t * 1e3, ELEMENTS_ACROSS)
+        return out
+
     def _apply_mesh_sizes(self, surfaces_by_obj: Dict):
         restrict_fields = []
-        for obj, s_list in surfaces_by_obj.items():
-            if not s_list:
-                continue
-
+        self._sizes = self._solid_sizes(surfaces_by_obj)
+        for (obj, s), size in self._sizes.items():
             f_eval = gmsh.model.mesh.field.add("MathEval")
-            gmsh.model.mesh.field.setString(f_eval, "F", str(obj.size))
+            gmsh.model.mesh.field.setString(f_eval, "F", repr(float(size)))
 
             f_restrict = gmsh.model.mesh.field.add("Restrict")
             gmsh.model.mesh.field.setNumber(f_restrict, "IField", f_eval)
-            gmsh.model.mesh.field.setNumbers(f_restrict, "SurfacesList", s_list)
+            gmsh.model.mesh.field.setNumbers(f_restrict, "SurfacesList", [s])
             restrict_fields.append(f_restrict)
 
         size_fields = restrict_fields + self._grading_fields(surfaces_by_obj)

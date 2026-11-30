@@ -44,10 +44,12 @@ class Solid(Region):
     """Elastic structure (axisymmetric solid) on the physical groups selected by `name`.
 
     material: a name of the material library or an lp.Material; damping: Rayleigh (default),
-    Hysteretic or Undamped; mesh_size [m]; rho, E, nu…: overrides of the material properties."""
+    Hysteretic or Undamped; mesh_size [m] (None: three elements across the thickness of each part, so the structure
+    never needs remeshing when only the air follows the wavelength); rho, E, nu…: overrides of the material
+    properties."""
     material: str | Material
     damping: Damping = field(default_factory=Rayleigh)
-    mesh_size: float = 0.002            # element size [m]
+    mesh_size: float | None = 0.002     # element size [m]; None: a third of each part's thickness
     rho: float | None = None
     E: float | None = None
     nu: float | None = None
