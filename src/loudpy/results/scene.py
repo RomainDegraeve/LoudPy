@@ -567,13 +567,14 @@ class SceneResults(FrequencyResults):
         Pressure at points / a selection, from the air each point lies in: beyond the open air's bound the far field
         (its DtN expansion); inside it the FE field (kept with solve(…, store=)); inside the cabinet the cavity's
         modes; in a room, its modes (the cavity's inside the cabinet). A point in no air (in a solid, below the ground,
-        in the outside air of results that did not keep its field) is NaN for a plane or a line (outside="nan") and
-        refused for points — never given the nearest node's value of another air.
+        in the outside air of results that did not keep its field) is NaN along an arc, a line, a plane or a part,
+        and refused for points (unless Points(…).outside = "nan") — never given the nearest node's value of another
+        air.
         """
-        from loudpy.results.selection import Points
+        from loudpy.results.selection import Point, Points
         sel = as_selection(at)
         pts = np.asarray(sel.points(3), float)
-        outside = getattr(sel, "outside", "nearest")
+        outside = getattr(sel, "outside", "nearest") if isinstance(sel, (Point, Points)) else "nan"
         if "room" in self.attachments:                                # a scene in a room: its modes everywhere
             return self._pressure_data(self._in_room(pts, outside), sel)
         P = np.full((len(self), len(pts)), np.nan, complex)

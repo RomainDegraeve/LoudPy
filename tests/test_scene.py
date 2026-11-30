@@ -419,6 +419,12 @@ def test_scene_view_choices(driver, mesh_dir, tmp_path):
     r = np.linalg.norm(grid.points, axis=1)
     assert r.max() == pytest.approx(1.0) and grid.points[:, h["up"]].min() >= -1e-12   # above the ground
     np.testing.assert_allclose(r, np.clip((L - L.max() + 30.0) / 30.0, 0, 1), atol=1e-9)
+    vertical = lp.Arc(1.0, np.arange(-90.0, 91.0, 10.0), (W / 2, H / 2, 0.0), axis="z", toward="y")
+    below = vertical.points(3)[:, 1] < 0.0                            # an arc dipping under the ground: NaN there
+    S = np.asarray(res.spl(vertical).values)
+    assert below.any() and np.isnan(S[:, below]).all() and np.isfinite(S[:, ~below]).all()
+    with pytest.raises(lp.errors.ResultsError, match="no air"):       # a point there: refused, said why
+        res.spl([(W / 2, -0.5, 1.0)])
 
 
 def _open_with_walls(driver, mesh_dir, walls=None):

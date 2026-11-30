@@ -19,6 +19,8 @@ versions follow [Semantic Versioning](https://semver.org/) (0.x: the API may sti
   cavity pressure is `res.field("p", index=k)` (P ψ), drawn by the ready-made "Pressure field" plot (these results
   had no mode shape plot left in the interface since the plotting rewrite).
 - `Scene.vented_box` refuses a cabinet without openings at once (the scene's check refused it later).
+- A scene's pressure along an arc, a line, a plane or a part that crosses no air (under the ground, through the
+  cabinet) is NaN there; only points given one by one are refused (a vertical directivity arc was refused since C1).
 - **The scene's air as two choices (phase C2).** `scene.set_air(inside, outside, f_max=…)`: inside `"modes"` /
   `"joined"` / `"none"` × outside `"none"` / `"open"` / `"room"` (`AIR_TABLE`: the six pairs offered and their
   configuration), with loudpy's presets for f_max, what was set on an air of the same kind kept, the walls kept where
