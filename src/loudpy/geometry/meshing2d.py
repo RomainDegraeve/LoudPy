@@ -519,7 +519,9 @@ class MeshManager:
             s = gmsh.model.occ.addPlaneSurface([gmsh.model.occ.addCurveLoop(loop)])
             gmsh.model.occ.synchronize()
             ir, iz = (i1, i2) if i1["n"][0] != 0 else (i2, i1)
-            name = unique(f"{i1['name']}_Corner")
+            name, k = f"{i1['name']}_Corner", 2                # (a layer with a corner at both ends: _2)
+            while name in self.pml_layers or name in built.values():
+                name, k = f"{i1['name']}_Corner_{k}", k + 1
             self.pml_layers[name] = dict(base=[i1["curve"], i2["curve"]],
                                          use_r=True, r0=float(o[0]), tr=float(ir["t"]), sgn_r=float(ir["n"][0]),
                                          use_z=True, z0=float(o[1]), tz=float(iz["t"]), sgn_z=float(iz["n"][1]))

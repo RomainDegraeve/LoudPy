@@ -526,14 +526,17 @@ def _import(spec: str, folder):
 
 
 def _geometry_node(g):
-    """A geometry as a document holds it: a file's absolute path, an lp.InBaffle's node (its driver's file
-    absolute); None for a Python builder (no document can hold it)."""
-    from loudpy.geometry.air2d import InBaffle
+    """A geometry as a document holds it: a file's absolute path, an lp.InBaffle's or lp.FreeAir's node (its driver's
+    file absolute); None for a Python builder (no document can hold it)."""
+    from loudpy.geometry.air2d import FreeAir, InBaffle
     if isinstance(g, InBaffle):
         return {"type": "InBaffle", "params": {"driver": str(Path(g.driver).resolve()), "at": float(g.at),
                                                "inner_radius": float(g.inner_radius),
                                                "thickness": float(g.thickness), "truncation": g.truncation,
                                                "radius": float(g.radius)}}
+    if isinstance(g, FreeAir):
+        return {"type": "FreeAir", "params": {"driver": str(Path(g.driver).resolve()), "center": float(g.center),
+                                              "truncation": g.truncation, "radius": float(g.radius)}}
     if isinstance(g, (str, Path)):
         return str(Path(g).resolve())
     return None

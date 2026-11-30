@@ -28,7 +28,7 @@ An axisymmetric loudspeaker model: a geometry (.geo), regions, boundaries and ma
      - file
      - 
      - required
-     - the geometry file (.geo, .step, .stp, .iges, .brep), or an InBaffle (the air drawn around a driver's file)
+     - the geometry file (.geo, .step, .stp, .iges, .brep), or an InBaffle / FreeAir (the air drawn around a driver's file)
    * - ``materials``
      - file
      - 
@@ -96,6 +96,41 @@ A driver's section in an infinite baffle with its air (module docstring): a geom
      - m
      - ``0.2``
      - the half circles' radius (the PML rectangles' width and height) Range: > 0.
+
+``lp.FreeAir``
+^^^^^^^^^^^^^^
+
+A driver's section in free space with its air (module docstring): a geometry builder for lp.Model.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 18 14 8 16 44
+
+   * - parameter
+     - value
+     - unit
+     - default
+     - meaning
+   * - ``driver``
+     - file
+     - 
+     - required
+     - the driver's 2D geometry: the driver alone (its parts)
+   * - ``center``
+     - number
+     - m
+     - required
+     - z of the circle's centre (the rectangle's middle)
+   * - ``truncation``
+     - choice
+     - 
+     - ``'dtn'``
+     - the air's outer bound: an exact radiation half circle (a whole sphere), or PML edges Choices: dtn, pml.
+   * - ``radius``
+     - number
+     - m
+     - ``0.2``
+     - the half circle's radius (the PML rectangle's width and half height) Range: > 0.
 
 Materials
 ---------

@@ -19,6 +19,10 @@ versions follow [Semantic Versioning](https://semver.org/) (0.x: the API may sti
 - `lp.InBaffle(driver, at=, inner_radius=, thickness=, truncation="dtn" | "pml", radius=)`: the air around a driver's
   2D section drawn by loudpy — an infinite baffle, the front and rear air (split by the driver and the baffle),
   closed by exact radiation half circles or by the straight edges a PML grows from; a geometry builder for lp.Model.
+- `lp.FreeAir(driver, center=, truncation="dtn" | "pml", radius=)`: the air around a driver in free space (no
+  baffle), closed by an exact radiation half circle from the axis to the axis (a whole sphere) or by a PML box; it
+  agrees with a large PML within 0.5 dB. A PML layer with a corner at both ends (a box around the whole driver) names
+  its second corner `_Corner_2` (it was refused). InBaffle and FreeAir are schema blocks a document holds.
 - `lp.Solid(mesh_size=None)`: three elements across each part's thickness (2·area / perimeter), so the structure's
   mesh does not change when only the air follows the wavelength; a warning when a given size leaves fewer.
 - `rotate=(rx, ry, rz)` (degrees about x, then y, then z, after the scale) on `lp.cabinets.Step` and `lp.rooms.Step`:

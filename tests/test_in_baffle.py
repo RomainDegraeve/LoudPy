@@ -1,6 +1,6 @@
 """
-lp.InBaffle (loudpy.geometry.air2d): the air around a driver drawn by loudpy — an infinite baffle, the front and rear
-air closed by exact radiation arcs or by PML edges; the exact radiation in a frequency response (each arc's DtN at
+lp.InBaffle and lp.FreeAir (loudpy.geometry.air2d): the air around a driver drawn by loudpy — in an infinite baffle
+(the front and rear air) or in free space, closed by exact radiation arcs or by PML edges; the exact radiation in a frequency response (each arc's DtN at
 each frequency: the result does not depend on where the arc is, and agrees with a large PML); the solid parts sized
 from their thickness (mesh_size=None).
 """
@@ -58,15 +58,17 @@ def test_the_air_around_the_driver(tmp_path):
     assert doc.build().source.builder == geo and "lp.InBaffle(" in doc.to_script(tmp_path)
 
 
-def _response(tmp_path, truncation, radius, solid=0.001, freqs=(200.0, 2000.0), **pml):
-    model = lp.Model(lp.InBaffle(DRIVER, at=AT, inner_radius=INNER, truncation=truncation, radius=radius))
+def _response(tmp_path, truncation, radius, solid=0.001, freqs=(200.0, 2000.0), free=False, at=None, **pml):
+    geo = lp.FreeAir(DRIVER, center=0.02, truncation=truncation, radius=radius) if free else \
+        lp.InBaffle(DRIVER, at=AT, inner_radius=INNER, truncation=truncation, radius=radius)
+    model = lp.Model(geo)
     model.add(*[lp.Solid(n, m, mesh_size=solid) for n, m in PARTS], lp.Air("air", mesh_size=0.01),
               lp.Clamped("rims", on=lp.Group("surround_rim", "spider_rim")), lp.Clamped("axis", dofs="r"),
               lp.Coil("coil_drive"), lp.FluidStructure("wet_front"), lp.FluidStructure("wet_rear"),
               lp.Radiation("dtn") if truncation == "dtn" else lp.PML("pml", **pml))
-    model.mesh(str(tmp_path / f"{truncation}_{radius}_{solid}.msh"))
+    model.mesh(str(tmp_path / f"{truncation}_{radius}_{solid}_{free}.msh"))
     res = lp.FrequencyResponse(model, drive=lp.Force(0.1)).solve(list(freqs))
-    return model, res.spl(lp.Point(0.0, AT + 0.12)).values
+    return model, res.spl(lp.Point(0.0, at if at is not None else AT + 0.12)).values
 
 
 @pytest.mark.slow
@@ -78,6 +80,25 @@ def test_exact_radiation_in_a_frequency_response(tmp_path):
     _, pml = _response(tmp_path, "pml", 0.4, strength=3.0, thickness=0.3, tuned_to=200.0, mesh_size=0.02, order=2)
     np.testing.assert_allclose(near, far, atol=0.01)
     np.testing.assert_allclose(near, pml, atol=0.3)
+
+
+@pytest.mark.slow
+def test_the_driver_in_free_space(tmp_path):
+    """lp.FreeAir: the air around the whole driver (no baffle): a half circle from the axis to the axis with the
+    exact radiation (a whole sphere) agrees with a large PML box; behind the driver the field is there too (no baffle
+    hides it); a radius the driver does not fit in is refused."""
+    _, dtn = _response(tmp_path, "dtn", 0.15, free=True, freqs=(300.0, 2000.0), at=0.13)
+    model, pml = _response(tmp_path, "pml", 0.3, free=True, freqs=(300.0, 2000.0), at=0.13, strength=3.0,
+                           thickness=0.3, tuned_to=300.0, mesh_size=0.02, order=2)
+    np.testing.assert_allclose(dtn, pml, atol=0.5)
+    assert {"air", "pml_r", "pml_front_z", "pml_rear_z"} <= set(model.groups("domain")) | set(model.groups("boundary"))
+    _, behind = _response(tmp_path, "dtn", 0.15, free=True, freqs=(300.0,), at=-0.09)
+    assert np.isfinite(behind).all() and behind[0] > 40.0
+    doc = lp.Document.of(model, folder=tmp_path)                                # a document holds it
+    assert doc.to_dict(tmp_path)["model"]["params"]["geometry"]["type"] == "FreeAir"
+    assert doc.build().source.builder == model.source.builder and "lp.FreeAir(" in model.to_script(tmp_path)
+    with pytest.raises(ModelError, match="radius must be larger"):
+        lp.Model(lp.FreeAir(DRIVER, center=0.02, radius=0.03)).groups("domain")
 
 
 def test_solid_sizes_from_the_thickness(tmp_path):

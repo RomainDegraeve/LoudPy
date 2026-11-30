@@ -1,14 +1,17 @@
 """
-loudpy.geometry.air2d — the air around a driver's axisymmetric section, drawn by loudpy: an infinite baffle, the
-air in front of it and behind it, closed by exact radiation arcs or by the straight edges a PML grows from.
+loudpy.geometry.air2d — the air around a driver's axisymmetric section, drawn by loudpy: in an infinite baffle, or in
+free space; closed by exact radiation arcs or by the straight edges a PML grows from.
 
     geometry = lp.InBaffle("HPNEW-driver.geo", at=0.032, inner_radius=0.05435, truncation="dtn", radius=0.2)
+    geometry = lp.FreeAir("HPNEW-driver.geo", center=0.02, truncation="pml", radius=0.25)
     model = lp.Model(geometry)            # the driver's parts and groups, plus the air (a geometry builder)
 
-The driver's file holds the driver alone (its parts, their curves): no baffle, no air. The baffle is a rigid plate
-of `thickness` whose front face is the plane z = `at`, from r = `inner_radius` (where the driver's rim meets it)
-outwards; the air is everything within `radius` of the baffle's faces that is not the driver or the baffle,
-split by them into the front air and the rear air (each a domain; an enclosed pocket of air is a third one):
+The driver's file holds the driver alone (its parts, their curves): no baffle, no air.
+
+lp.InBaffle: the baffle is a rigid plate of `thickness` whose front face is the plane z = `at`, from r =
+`inner_radius` (where the driver's rim meets it) outwards; the air is everything within `radius` of the baffle's faces
+that is not the driver or the baffle, split by them into the front air and the rear air (each a domain; an enclosed
+pocket of air is a third one):
 
     truncation="dtn"   each half-space closed by a half circle centred on its baffle face (in 3D a hemisphere):
                        give them lp.Radiation (exact non-reflecting condition)
@@ -17,8 +20,17 @@ split by them into the front air and the rear air (each a domain; an enclosed po
 
 Domains: the driver's parts, "air_front", "air_rear" (and "air_pocket_<i>"). Curves: the driver's groups,
 "baffle" (the baffle's faces in the air), "dtn_front" / "dtn_rear" or "pml_front_r", "pml_front_z", "pml_rear_r",
-"pml_rear_z" (the outer side r = radius and the far end z = at ± radius of each half). lp.Air("air"),
-lp.Radiation("dtn"), lp.PML("pml") select them by their labels.
+"pml_rear_z" (the outer side r = radius and the far end z = at ± radius of each half).
+
+lp.FreeAir: no baffle — the air around the whole driver, front and rear joined:
+
+    truncation="dtn"   a half circle of `radius` about (0, `center`) from the axis to the axis (in 3D a whole
+                       sphere): lp.Radiation on it ("dtn")
+    truncation="pml"   a rectangle r ≤ radius, |z − center| ≤ radius: its outer side ("pml_r") and its ends
+                       ("pml_front_z", "pml_rear_z") take an lp.PML
+
+Domains: the driver's parts, "air" (and "air_pocket_<i>"). lp.Air("air"), lp.Radiation("dtn"), lp.PML("pml") select
+the air and the edges of either by their labels.
 """
 from __future__ import annotations
 
@@ -80,26 +92,9 @@ class InBaffle:
 
     # ── the builder ──────────────────────────────────────────────────────────
     def __call__(self, occ) -> dict:
-        from loudpy.geometry.gmsh_session import gmsh_module
-        from loudpy.geometry.sources import GeometrySource
-        g = gmsh_module()
-        layout = GeometrySource(self.driver).load(g)
-        parts = _driver_surfaces(g, layout)
-        groups = {n: list(t) for n, t in layout["groups"].items() if n not in parts}   # (a loop is a part)
+        g, parts, groups = _load(self.driver)                    # (first: opening a .geo starts a new model)
         region, baffle = self._region(occ)
-        part_dims = [(2, t) for ts in parts.values() for t in ts]
-        curve_dims = sorted({(1, t) for ts in groups.values() for t in ts})
-        inputs = [(2, t) for t in region] + [(2, baffle)] + part_dims + curve_dims
-        _, pieces = occ.fragment(inputs[:1], inputs[1:])          # (booleans on the air once the baffle is cut
-        occ.synchronize()                                          # out miss a part touching the baffle)
-        after = {dt: [t for _, t in p] for dt, p in zip(inputs, pieces)}
-        parts = {n: sorted({p for t in ts for p in after[(2, t)]}) for n, ts in parts.items()}
-        groups = {n: sorted({p for t in ts for p in after[(1, t)]}) for n, ts in groups.items()}
-        taken = {t for ts in parts.values() for t in ts}
-        plate = set(after[(2, baffle)]) - taken
-        faces = sorted({p for t in region for p in after[(2, t)]} - taken - plate)
-        occ.remove([(2, t) for t in sorted(plate)])
-        occ.synchronize()
+        parts, groups, faces = _cut_out(occ, parts, groups, region, [baffle])
         named = {**parts, **self._name_air(g, faces)}
         curves = {**{n: [(1, t) for t in ts] for n, ts in groups.items()},
                   **{n: [(1, t) for t in ts] for n, ts in self._name_edges(g, named).items() if ts}}
@@ -172,6 +167,115 @@ class InBaffle:
         return out
 
 
+@dataclass(frozen=True)
+class FreeAir:
+    """A driver's section in free space with its air (module docstring): a geometry builder for lp.Model."""
+    driver: str | Path                  # the driver's 2D geometry (.geo, CAD file): the driver alone
+    center: float                       # z of the circle's centre (the rectangle's middle) [m]
+    truncation: str = "dtn"             # "dtn" (a half circle, axis to axis) or "pml" (a rectangle)
+    radius: float = 0.2                 # of the half circle, or the rectangle's width and half height [m]
+
+    def __post_init__(self):
+        object.__setattr__(self, "driver", Path(self.driver).resolve())
+        if not self.driver.exists():
+            raise ModelError(f"lp.FreeAir: {self.driver} not found")
+        if self.truncation not in TRUNCATIONS:
+            raise ModelError(f"lp.FreeAir: truncation is one of {TRUNCATIONS}, got {self.truncation!r}")
+        if not self.radius > 0:
+            raise ModelError(f"lp.FreeAir: radius must be > 0 m, got {self.radius!r}")
+
+    @property
+    def __name__(self) -> str:                                        # (how lp.Model names its geometry)
+        return f"{Path(self.driver).stem}_free_air"
+
+    def signature(self) -> str:
+        """What a mesh of it depends on: the driver's files, the settings and this drawing code."""
+        from loudpy.geometry.sources import GeometrySource
+        files = GeometrySource(self.driver).files()
+        digest = hashlib.sha256(repr(sorted(files.items())).encode() + Path(__file__).read_bytes()).hexdigest()[:16]
+        return f"lp.FreeAir/1 {digest} center={self.center!r} truncation={self.truncation!r} radius={self.radius!r}"
+
+    def code(self) -> str:
+        """The Python expression that makes it (a script, a document)."""
+        return (f"lp.FreeAir({str(self.driver)!r}, center={self.center!r}, truncation={self.truncation!r}, "
+                f"radius={self.radius!r})")
+
+    def describe(self) -> str:
+        """In words (a model's tree)."""
+        bound = "a half circle (exact radiation)" if self.truncation == "dtn" else "a rectangle (PML edges)"
+        return f"{Path(self.driver).name} in free space, air to {self.radius:g} m about z = {self.center:g} m: {bound}"
+
+    def __call__(self, occ) -> dict:
+        from loudpy.geometry.gmsh_session import gmsh_module
+        R, zc = float(self.radius), float(self.center)
+        g, parts, groups = _load(self.driver)                    # (first: opening a .geo starts a new model)
+        box = occ.addRectangle(0.0, zc - R, 0.0, R, 2 * R)
+        if self.truncation == "dtn":
+            region = [t for d, t in occ.intersect([(2, occ.addDisk(0.0, zc, 0.0, R, R))], [(2, box)])[0] if d == 2]
+        else:
+            region = [box]
+        occ.synchronize()
+        parts, groups, faces = _cut_out(occ, parts, groups, region, [])
+        inside = gmsh_module().model
+        far = [1e-3 * R, zc + 0.9 * R, 0.0]
+        air = [t for t in faces if inside.isInside(2, t, far)]
+        if len(air) != 1:
+            raise MeshError(f"lp.FreeAir: {len(air)} air regions hold the far field (one expected)")
+        lo = np.array([inside.getBoundingBox(2, t) for ts in parts.values() for t in ts]).reshape(-1, 2, 3)
+        reach = max(float(np.max(lo[:, 1, 0])), float(np.max(np.abs(lo[:, :, 1] - zc))))
+        if reach >= R:
+            raise ModelError(f"lp.FreeAir: the driver reaches {reach:.4g} m from (0, {zc:g}): radius must be larger")
+        named = {**parts, "air": air,
+                 **{f"air_pocket_{i}": [t] for i, t in enumerate(sorted(set(faces) - set(air)), start=1)}}
+        edges: dict = {"dtn": [], "pml_r": [], "pml_front_z": [], "pml_rear_z": []}
+        tol = 1e-7 * R
+        for _, c in inside.getBoundary([(2, t) for t in air], combined=False, oriented=False):
+            p = _samples(g, abs(c))
+            r, z = p[:, 0], p[:, 1]
+            if self.truncation == "dtn" and np.all(np.abs(np.hypot(r, z - zc) - R) < 1e-6 * R) and np.ptp(r) > tol:
+                edges["dtn"].append(abs(c))
+            elif self.truncation == "pml" and np.all(np.abs(r - R) < tol):
+                edges["pml_r"].append(abs(c))
+            elif self.truncation == "pml" and np.all(np.abs(z - (zc + R)) < tol):
+                edges["pml_front_z"].append(abs(c))
+            elif self.truncation == "pml" and np.all(np.abs(z - (zc - R)) < tol):
+                edges["pml_rear_z"].append(abs(c))
+        curves = {**{n: [(1, t) for t in ts] for n, ts in groups.items()},
+                  **{n: [(1, t) for t in ts] for n, ts in edges.items() if ts}}
+        return {**named, **curves}
+
+
+def _load(driver) -> tuple:
+    """The driver's file in the current gmsh session: (gmsh, {part: faces}, {curve group: curves})."""
+    from loudpy.geometry.gmsh_session import gmsh_module
+    from loudpy.geometry.sources import GeometrySource
+    g = gmsh_module()
+    layout = GeometrySource(driver).load(g)
+    parts = _driver_surfaces(g, layout)
+    return g, parts, {n: list(t) for n, t in layout["groups"].items() if n not in parts}   # (a loop is a part)
+
+
+def _cut_out(occ, parts, groups, region, tools) -> tuple:
+    """The air region fragmented with the driver's parts and curves and with the solid tools (a baffle): ({part:
+    faces}, {curve group: curves}, the air's faces); the tools' own pieces are removed. (A fragment, not a cut: a cut
+    misses a part that touches a tool, as a surround's flange on a baffle.)"""
+    part_dims = [(2, t) for ts in parts.values() for t in ts]
+    curve_dims = sorted({(1, t) for ts in groups.values() for t in ts})
+    inputs = [(2, t) for t in region] + [(2, t) for t in tools] + part_dims + curve_dims
+    _, pieces = occ.fragment(inputs[:1], inputs[1:])
+    occ.synchronize()
+    after = {dt: [t for _, t in p] for dt, p in zip(inputs, pieces)}
+    parts = {n: sorted({p for t in ts for p in after[(2, t)]}) for n, ts in parts.items()}
+    groups = {n: sorted({p for t in ts for p in after[(1, t)]}) for n, ts in groups.items()}
+    taken = {t for ts in parts.values() for t in ts}
+    solid = {p for t in tools for p in after[(2, t)]} - taken
+    faces = sorted({p for t in region for p in after[(2, t)]} - taken - solid)
+    if solid:
+        occ.remove([(2, t) for t in sorted(solid)])
+        occ.synchronize()
+    return parts, groups, faces
+
+
 def _samples(g, curve: int, n: int = 7) -> np.ndarray:
     lo, hi = g.model.getParametrizationBounds(1, curve)
     return np.asarray(g.model.getValue(1, curve, list(np.linspace(lo[0], hi[0], n))), float).reshape(-1, 3)
@@ -191,4 +295,4 @@ def _driver_surfaces(g, layout) -> dict:
     return out
 
 
-__all__ = ["InBaffle", "TRUNCATIONS"]
+__all__ = ["InBaffle", "FreeAir", "TRUNCATIONS"]

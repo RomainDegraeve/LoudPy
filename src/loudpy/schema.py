@@ -240,8 +240,8 @@ def _catalog() -> dict[str, Block]:
     blocks = [
         # model
         _make("Model", "model", lp.Model, [
-            _p("geometry", "file", help="the geometry file (.geo, .step, .stp, .iges, .brep), or an InBaffle (the air "
-               "drawn around a driver's file)", group="Geometry"),
+            _p("geometry", "file", help="the geometry file (.geo, .step, .stp, .iges, .brep), or an InBaffle / FreeAir "
+               "(the air drawn around a driver's file)", group="Geometry"),
             _p("materials", "file", help="a material library file (JSON); empty: loudpy's library",
                group="Materials", optional=True),
             _p("mesh_order", "choice", help="element order: 2 (P2, curved) or 1", group="Mesh", choices=(1, 2)),
@@ -259,6 +259,13 @@ def _catalog() -> dict[str, Block]:
             _p("truncation", "choice", help="the air's outer bound: exact radiation half circles, or PML edges",
                group="Air", choices=("dtn", "pml")),
             _p("radius", "number", "m", "the half circles' radius (the PML rectangles' width and height)", "Air",
+               min=0)]),
+        _make("FreeAir", "model", lp.FreeAir, [
+            _p("driver", "file", help="the driver's 2D geometry: the driver alone (its parts)", group="Driver"),
+            _p("center", "number", "m", "z of the circle's centre (the rectangle's middle)", "Air"),
+            _p("truncation", "choice", help="the air's outer bound: an exact radiation half circle (a whole sphere), "
+               "or PML edges", group="Air", choices=("dtn", "pml")),
+            _p("radius", "number", "m", "the half circle's radius (the PML rectangle's width and half height)", "Air",
                min=0)]),
         # regions
         _make("Solid", "regions", lp.Solid, [
