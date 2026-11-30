@@ -164,6 +164,7 @@ def embedded_paths(model) -> list[Path]:
                 paths.append(module)
         for d in model.drivers:
             geo = (d.driver.source or {}).get("geometry")
+            geo = getattr(geo, "driver", geo)                        # (lp.InBaffle: its driver's file)
             if geo and Path(str(geo)).exists():
                 paths += _source_files(GeometrySource(str(geo)))
     elif model.source.path is not None:

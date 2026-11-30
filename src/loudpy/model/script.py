@@ -80,6 +80,13 @@ def builder_module(fn) -> Path | None:
     return Path(src).resolve()
 
 
+def _geometry_code(g, folder, flat) -> str:
+    """The code of a geometry: a file's path, or an lp.InBaffle with its driver's file relative to the script."""
+    if hasattr(g, "code") and hasattr(g, "driver"):
+        return g.code().replace(repr(str(g.driver)), _path(g.driver, folder, flat), 1)
+    return _path(g, folder, flat)
+
+
 def model_script(model, folder=None, title: str | None = None, flat=None) -> str:
     """The code of a 2D model (module docstring); folder: where the script will be (paths relative to it); flat: files
     stored next to the script (a result file's embedded files)."""
@@ -93,7 +100,7 @@ def model_script(model, folder=None, title: str | None = None, flat=None) -> str
              f"from loudpy import ({', '.join(NAMES)})  # noqa: F401", "",
              "HERE = Path(__file__).resolve().parent", ""]
     if drawn is not None:                                              # its driver's file relative to the script
-        args = [drawn.code().replace(repr(str(drawn.driver)), _path(drawn.driver, folder, flat), 1)]
+        args = [_geometry_code(drawn, folder, flat)]
     else:
         args = [_path(m.source.path, folder, flat)]
     if not _default_library(m):
@@ -172,7 +179,7 @@ def scene_script(scene, folder=None, title: str | None = None, flat=None) -> str
             args = [_path(src["path"], folder, flat), repr(list(src["orders"]))]
             if src.get("f_max") is not None:
                 args.append(f"f_max={src['f_max']!r}")
-            args += [f"geometry={_path(src['geometry'], folder, flat)}", f"rear={src['rear']!r}"]
+            args += [f"geometry={_geometry_code(src['geometry'], folder, flat)}", f"rear={src['rear']!r}"]
             if src.get("front") is not None:
                 args.append(f"front={src['front']!r}")
             if src.get("coil"):

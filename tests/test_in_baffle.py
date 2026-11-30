@@ -95,3 +95,22 @@ def test_solid_sizes_from_the_thickness(tmp_path):
         return float(np.mean(np.linalg.norm(X[tri] - X[np.roll(tri, 1, axis=1)], axis=2)))
     assert edge("spider") == pytest.approx(0.166e-3, rel=0.35) and edge("cone") == pytest.approx(0.327e-3, rel=0.35)
     assert "a third of each part's thickness" in model.tree()
+
+
+def test_a_driver_whose_profiles_come_from_an_in_baffle_geometry(mesh_dir, cache_dir, tmp_path):
+    """Driver.from_modes(geometry=lp.InBaffle(…)): the profiles sampled on the drawn air; the driver keeps the
+    InBaffle (not its text), so a document and a script of its scene hold it."""
+    from loudpy.document import _driver_params
+    from support import current_api as api
+    api.driver_modes(mesh_dir, cache_dir)
+    geo = lp.InBaffle(DRIVER, at=AT, inner_radius=INNER)
+    solids = lp.Group(*[n for n, _ in PARTS])
+    hp = lp.Driver.from_modes(cache_dir / "driver_modes.h5", [0], f_max=2000.0, geometry=geo,
+                              rear=lp.Profile(lp.BoundaryOf("air_rear"), start=(INNER, AT - 0.001),
+                                              end=(0.00633, 0.0052)),
+                              front=lp.Profile(lp.Interface(solids, "air_front"), start=(0.05735, AT)))
+    assert hp.source["geometry"] == geo and hp.r_rear == pytest.approx(INNER)
+    node = _driver_params(hp)["geometry"]
+    assert node["type"] == "InBaffle" and node["params"]["at"] == AT
+    scene = lp.Scene(lp.cabinets.Box(0.3, 0.3, 0.2), [hp.place("main", at=(0.15, 0.15))])
+    assert "lp.InBaffle(" in scene.to_script(tmp_path)

@@ -235,7 +235,8 @@ class Driver:
         own = next((b.get("motor") for b in coil_items if b.get("name") == coil), None)
         return cls(modes, rear.sample(geometry), front.sample(geometry) if front else None, coil_nodes,
                    name or "driver", source=dict(path=str(path), orders=list(orders), f_max=f_max,
-                                                 geometry=str(geometry), rear=rear, front=front, coil=coil,
+                                                 geometry=geometry if hasattr(geometry, "signature") else str(geometry),
+                                                 rear=rear, front=front, coil=coil,
                                                  motor=motor_from_dict(motor), mesh_size=mesh_size),
                    motor=motor if motor is not None else motor_from_dict(own), mesh_size=mesh_size)
 
