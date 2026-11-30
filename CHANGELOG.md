@@ -5,6 +5,12 @@ versions follow [Semantic Versioning](https://semver.org/) (0.x: the API may sti
 
 ## [Unreleased]
 
+- **Example 07, `07_vented_box_shells`**: the woofer of 01 in a 7.5 L vented box (port tuned near 62 Hz) whose walls
+  are shells — 9 mm MDF, a 6 mm plywood back (`lp.cabinets.Panel`) — in free space (one merged air, an exact-radiation
+  sphere), against the same box with rigid walls: the wall modes (sides 829 Hz, back 948 Hz …), the air each panel
+  moves, and the SPL at 1 m (within 0.6 dB below 200 Hz, 3.7 dB lower at 906 Hz where the walls move more air than
+  the woofer).
+
 - **Modes of every azimuthal order seen in 3D in a plot.** A field plot of a 2D displacement (u, v, a) takes style
   `revolve` [°]: the structure revolved over that angle and deformed with each mode's own order m (u_r, u_z ∝ cos mθ,
   u_θ ∝ sin mθ; `loudpy.plot.view3d.revolved_view`), at the instant shown or at the phase of the peak; the preset

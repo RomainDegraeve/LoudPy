@@ -1,6 +1,7 @@
 # loudpy examples
 
-Six examples, in reading order: one woofer from its modes to a two-way speaker in a room.
+Seven examples, in reading order: one woofer from its modes to a two-way speaker in a room, then elastic cabinet
+walls.
 
 | # | Example | What it shows | Time |
 |---|---|---|---|
@@ -10,8 +11,9 @@ Six examples, in reading order: one woofer from its modes to a two-way speaker i
 | 04 | `04_tweeter` | the 25 mm dome tweeter: its modes, its response in a baffle to 20 kHz (the tweeter of 05, 06) | ~2 min |
 | 05 | `05_two_way_sphere` | the two-way labyrinth speaker (STEP cabinet, woofer on a folded line, tweeter on a sealed chamber, LR4 crossover at 2 kHz) in free space, inside an exact-radiation sphere: 3D to 2 kHz, the full band from 03 + 04 | ~7 min |
 | 06 | `06_two_way_room` | the same speaker in a small L-shaped room under a sloped ceiling (STEP, read with `rotate=`), 20 – 400 Hz, the room's modes | ~4 min |
+| 07 | `07_vented_box_shells` | the woofer in a small vented box whose walls are shells (9 mm MDF, a 6 mm plywood back), in free space: elastic against rigid walls, how much air each panel moves | ~7 min |
 
-Run them in that order (05 and 06 need the modes of 01 and 04, 05 also the responses of 03 and 04):
+Run them in that order (05 and 06 need the modes of 01 and 04, 05 also the responses of 03 and 04; 07 the modes of 01):
 
 ```bash
 python3 examples/01_driver_modes/run.py

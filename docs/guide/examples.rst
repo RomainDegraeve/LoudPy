@@ -1,7 +1,8 @@
 Examples
 ========
 
-``examples/`` holds six examples in reading order, from one woofer to a two-way speaker in a room. Each folder has a
+``examples/`` holds seven examples in reading order, from one woofer to a two-way speaker in a room, then elastic
+cabinet walls. Each folder has a
 ``README.md`` (what it shows, how to run it, the key results) and a ``run.py`` (the model or scene, its studies and
 ``PLOTS``, the figures and exports it draws from the stored results: ``results/<example>/<study>_<stamp>.h5``,
 ``Results/Figures/kept``, ``Results/Files/exports``). Paths are relative to each script, so they run from anywhere;
@@ -19,6 +20,9 @@ meshes are reused on the next run.
                           full band from the 2D models
 ``06_two_way_room``       the same speaker in an L-shaped room under a sloped ceiling (a STEP drawn z up, read with
                           ``rotate=``), walls absorbing per band, 20 – 400 Hz on the room's modes
+``07_vented_box_shells``  the woofer in a small vented box whose walls are shells (``scene.walls``: 9 mm MDF, a 6 mm
+                          plywood back, ``lp.cabinets.Panel``) in free space: elastic against rigid walls, the air
+                          each panel moves
 ========================= ==========================================================================================
 
 ``shared/speaker.py`` defines the two drivers, the cabinet and the crossover once; ``geometries/`` holds the CAD

@@ -75,7 +75,7 @@ ParaView.
 
 ## Examples
 
-`examples/` holds six examples in reading order, each with a `README.md` and a `run.py` (solves, stores its results,
+`examples/` holds seven examples in reading order, each with a `README.md` and a `run.py` (solves, stores its results,
 draws its figures and exports); see `examples/README.md`.
 
 | Example | Description |
@@ -86,6 +86,7 @@ draws its figures and exports); see `examples/README.md`.
 | `04_tweeter` | A 25 mm dome tweeter: modes, response in a baffle |
 | `05_two_way_sphere` | A two-way labyrinth speaker (STEP cabinet, sealed tweeter chamber, LR4 crossover) in free space |
 | `06_two_way_room` | The same speaker in an L-shaped room under a sloped ceiling (STEP), the room's modes |
+| `07_vented_box_shells` | The woofer in a vented box whose walls are shells (MDF, a plywood back), elastic against rigid |
 
 ## Documentation
 
