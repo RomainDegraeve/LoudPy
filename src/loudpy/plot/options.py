@@ -102,7 +102,15 @@ STYLE_OPTIONS: tuple[Option, ...] = (
     Option("deform_scale", "number", None, (), ("field", "view3d"),
            "peak deformation as a fraction of the size (empty: 0.05)"),
     Option("edges", "bool", False, (), ("field",), "the element edges (ParaView's surface with edges)"),
-    Option("outline", "bool", True, (), ("field",), "the outlines of the regions"),
+    Option("outline", "bool", True, (), ("field",), "the outlines of the regions (a 3D field: the model's edges)"),
+    Option("in3d", "choice", "auto", ("auto", "cut", "slices", "surfaces", "whole"), ("field",),
+           "a 3D field shown: cut (the half behind its plane), slices (planes across the air at slice_x, slice_y, "
+           "slice_z), surfaces (on the faces of the cabinet and the drivers), whole (the air's outer skin); auto: "
+           "cut when it has a plane, else slices"),
+    Option("slice_x", "number", None, (), ("field",), "a 3D field's slice x = … [m] (all three empty: one through "
+           "the drivers)"),
+    Option("slice_y", "number", None, (), ("field",), "a 3D field's slice y = … [m]"),
+    Option("slice_z", "number", None, (), ("field",), "a 3D field's slice z = … [m]"),
     # polar
     Option("zero", "choice", "N", ("N", "E", "S", "W"), ("polar",), "where 0° is drawn"),
     Option("clockwise", "bool", True, (), ("polar",)),

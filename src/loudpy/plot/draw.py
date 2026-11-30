@@ -234,8 +234,15 @@ def _field(resolved, ax, s, **kwargs):
     structure = getattr(resolved, "structure", None)
     points = resolved.deformed_points() if getattr(resolved, "deform", None) is not None else None
     if f.mesh.dim == 3:
+        from loudpy.plot.view3d import slice_planes, tet_grid
+        cut = getattr(resolved, "cut", None)
+        slices = None
+        if opts.get(s, "in3d") in ("slices", "auto") and cut is None:
+            slices = slice_planes(tet_grid(f.mesh, np.zeros(len(f.mesh.coords)), "v"), s.get("slice_x"),
+                                  s.get("slice_y"), s.get("slice_z"))
         return plot.field(f, show=show, ax=ax, cmap=cm, title=s.get("title") or None, component=comp, phase=phase,
-                          colorbar=bool(opts.get(s, "colorbar")), cut=getattr(resolved, "cut", None),
+                          colorbar=bool(opts.get(s, "colorbar")), cut=cut, in3d=opts.get(s, "in3d"), slices=slices,
+                          outline=bool(opts.get(s, "outline")),
                           **{k: x for k, x in vals_kw.items() if k != "range_db"}, **kwargs)
     if structure is not None and xlim is None and ylim is None:      # p+u: framed on the structure
         c = np.asarray(structure.mesh.coords, float)[:, :2]

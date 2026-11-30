@@ -135,3 +135,4 @@ def test_a_driver_whose_profiles_come_from_an_in_baffle_geometry(mesh_dir, cache
     assert node["type"] == "InBaffle" and node["params"]["at"] == AT
     scene = lp.Scene(lp.cabinets.Box(0.3, 0.3, 0.2), [hp.place("main", at=(0.15, 0.15))])
     assert "lp.InBaffle(" in scene.to_script(tmp_path)
+

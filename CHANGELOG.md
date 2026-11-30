@@ -19,6 +19,10 @@ versions follow [Semantic Versioning](https://semver.org/) (0.x: the API may sti
 - `lp.InBaffle(driver, at=, inner_radius=, thickness=, truncation="dtn" | "pml", radius=)`: the air around a driver's
   2D section drawn by loudpy — an infinite baffle, the front and rear air (split by the driver and the baffle),
   closed by exact radiation half circles or by the straight edges a PML grows from; a geometry builder for lp.Model.
+- A 3D field shown as style `in3d` says (`loudpy.plot.view3d.shown_3d`): `cut` (the half behind its plane), `slices`
+  (planes at `slice_x`, `slice_y`, `slice_z`; none given: one through the drivers), `surfaces` (the pressure on the
+  cabinet's and the drivers' faces, the outer bound left out), `whole` (the outer skin); `auto`: cut with a plane,
+  else slices. The model's edges (cabinet, boards, drivers) are drawn on it (`outline`); the default camera has y up.
 - `lp.FreeAir(driver, center=, truncation="dtn" | "pml", radius=)`: the air around a driver in free space (no
   baffle), closed by an exact radiation half circle from the axis to the axis (a whole sphere) or by a PML box; it
   agrees with a large PML within 0.5 dB. A PML layer with a corner at both ends (a box around the whole driver) names

@@ -21,6 +21,8 @@ Datasets:
     tet_grid(mesh, values)        P2 tetrahedra as linear sub-tetrahedra through the mid-edge nodes
     tri_surface(mesh, group, values)   a TRI6 surface group as linear sub-triangles
     clip(grid, normal, origin)    the part of a grid on one side of a plane (a cut-away view)
+    shown_3d(grid, in3d, cut, slices)   a 3D field as shown (cut-away, slices, inner surfaces, skin) and the model's
+                                  edges (the air's inner faces: cabinet, drivers)
     isolines(meshes, levels)      iso-value lines of point data on surfaces
     edges(meshes)                 feature edges (wall corners) of surfaces
     dashed(a, b)                  a dashed segment (outlines of removed parts)
@@ -82,6 +84,61 @@ def clip(grid, normal, origin, invert: bool = True):
     """A cut-away: the part of a grid behind the plane (normal, origin), the side the normal points
     away from (the side toward the normal is removed: put the camera there)."""
     return grid.clip(normal=normal, origin=origin, invert=invert)
+
+
+IN3D = ("auto", "cut", "slices", "surfaces", "whole")
+
+
+def inner_surface(grid):
+    """The faces of a 3D air mesh other than its outer bound (a sphere, a room's walls): its surface without the
+    connected piece of the largest extent — the cabinet's and the drivers' faces (the whole surface when it is one
+    piece)."""
+    surf = grid.extract_surface(algorithm="dataset_surface")
+    parts = surf.connectivity(extraction_mode="all")
+    ids = np.asarray(parts.cell_data["RegionId"])
+    if len(np.unique(ids)) < 2:
+        return surf
+    extent = {}
+    for k in np.unique(ids):
+        b = np.asarray(parts.extract_cells(np.flatnonzero(ids == k)).bounds).reshape(3, 2)
+        extent[int(k)] = float(np.linalg.norm(b[:, 1] - b[:, 0]))
+    outer = max(extent, key=extent.get)
+    return parts.extract_cells(np.flatnonzero(ids != outer)).extract_surface(algorithm="dataset_surface")
+
+
+def slice_planes(grid, x=None, y=None, z=None) -> list:
+    """The slices [(normal, origin)] at x / y / z = the values given; none given: one plane x = const through the
+    mean of the nodes (where the mesh is finest: by the drivers)."""
+    o = np.asarray(grid.points, float).mean(axis=0)
+    out = [(tuple(np.eye(3)[k]), tuple(np.where(np.arange(3) == k, float(v), o)))
+           for k, v in enumerate((x, y, z)) if v is not None]
+    return out or [((1.0, 0.0, 0.0), tuple(o))]
+
+
+def shown_3d(grid, in3d: str = "auto", cut=None, slices=None):
+    """A 3D field as shown: (the dataset coloured, the model's edges as lines). in3d: "cut" (the part behind the plane
+    cut=(normal, origin)), "slices" (the planes slices=[(normal, origin)], default slice_planes), "surfaces" (the faces
+    of the cabinet and drivers: inner_surface), "whole" (the air's outer skin); "auto": cut with a plane, else
+    slices."""
+    import pyvista as pv
+    from loudpy.errors import ResultsError
+    if in3d not in IN3D:
+        raise ResultsError(f"in3d: one of {IN3D}, got {in3d!r}")
+    mode = ("cut" if cut is not None else "slices") if in3d == "auto" else in3d
+    inner = inner_surface(grid)
+    if mode == "cut":
+        if cut is None:
+            raise ResultsError("in3d 'cut': the field takes a plane (where: {'kind': 'plane', …})")
+        shown = clip(grid, *cut)
+    elif mode == "slices":
+        shown = pv.merge([grid.slice(normal=n, origin=o) for n, o in (slices or slice_planes(grid))])
+    elif mode == "surfaces":
+        shown = inner
+    else:
+        shown = grid.extract_surface(algorithm="dataset_surface")
+    lines = inner.extract_feature_edges(feature_angle=30.0, boundary_edges=True, manifold_edges=False,
+                                        non_manifold_edges=False)
+    return shown, lines
 
 
 def isolines(meshes, levels, scalars: str = "values"):
@@ -339,10 +396,12 @@ def colorbars_for(fig, axes, bars, **kwargs):
 
 
 def field_view(f, show=None, cut=None, cmap=None, vmin=None, vmax=None, colorbar=True, camera=None, size=(900, 700),
-         range_db: float | None = 50.0, sweep: float = 2 * np.pi, deformation: float = 0.10, **kwargs) -> View3D:
+         range_db: float | None = 50.0, sweep: float = 2 * np.pi, deformation: float = 0.10, in3d: str = "whole",
+         slices=None, outline: bool = True, **kwargs) -> View3D:
     """
     A View3D of a Field, to show, save (.png .pdf .html .gltf .vtm) or turn (interactive()):
-    a 3D field: its domain surface coloured (SPL for a pressure), optionally cut by a plane cut=(normal, origin);
+    a 3D field coloured (SPL for a pressure) as in3d says (shown_3d: "whole" its domain's surface, "cut" by the plane
+    cut=(normal, origin), "slices", "surfaces" of the cabinet and drivers, "auto"), the model's edges on it (outline);
     a 2D axisymmetric displacement: the structure revolved over `sweep` [rad] and deformed (Field.revolve),
     coloured by |u|. camera: (position, focus, up[, view angle]).
     """
@@ -369,19 +428,25 @@ def field_view(f, show=None, cut=None, cmap=None, vmin=None, vmax=None, colorbar
         top = float(np.nanpercentile(vals, 99.5)) if vmax is None else vmax
         vmin, vmax = top - range_db, top
     grid = tet_grid(f.mesh, vals, "v")
-    shown = clip(grid, *cut) if cut is not None else grid.extract_surface(algorithm="dataset_surface")
+    shown, lines = shown_3d(grid, "cut" if cut is not None and in3d == "whole" else in3d, cut, slices)
     lo = vmin if vmin is not None else float(np.nanmin(vals))
     hi = vmax if vmax is not None else float(np.nanmax(vals))
     v.add(shown, scalars="v", quantity=q, cmap=cmap or cm, colorbar=colorbar, clim=(lo, hi), **kwargs)
+    if outline and lines.n_points:
+        v.add(lines, color="#202020", line_width=1.2)
     if camera is not None:
         v.camera(*camera)
+    else:                                                             # a scene's frame: y up, z toward the front
+        v.view("xy", azimuth=35, elevation=20)
     return v
 
 
 @style.styled
 def field3d(f, show=None, ax=None, cmap=None, vmin=None, vmax=None, title=None, colorbar=True, camera=None,
-            cut=None, size=(900, 700), range_db: float | None = 50.0, **kwargs):
+            cut=None, size=(900, 700), range_db: float | None = 50.0, in3d: str = "whole", slices=None,
+            outline: bool = True, **kwargs):
     """A 3D Field drawn into matplotlib axes (see view)."""
     from loudpy.plot.fields import field_title
-    v = field_view(f, show, cut, cmap, vmin, vmax, colorbar, camera, size, range_db, **kwargs)
+    v = field_view(f, show, cut, cmap, vmin, vmax, colorbar, camera, size, range_db, in3d=in3d, slices=slices,
+                   outline=outline, **kwargs)
     return v.show(ax, title=field_title(f) if title is None else title)
