@@ -26,7 +26,8 @@ bottom, as a box standing on the floor of the scene; ground=None: the file must 
 positions (a plug between their baffle and front planes); port bores must be named, as openings= (an
 lp.cabinets.Port, or a point inside a solid of the file that is the bore's air). Checked when meshing: one
 closed inside void (else the message says what is open), every driver's baffle on the inside air and its front
-on the outside.
+on the outside. Several inside voids (a sealed chamber for a tweeter beside a line for the woofer): inner= a
+point in each; each driver's rear then faces the one it is mounted on, a sealed one stays a closed volume of air.
 """
 from __future__ import annotations
 
@@ -164,22 +165,30 @@ def _hole(m, face, d) -> tuple:
 
 
 def _open_panel(occ, inner, outer, h):
-    """The inside air fused with a driver's hole, the outer solid cut by its bore (and chamfer)."""
+    """The inside air fused with a driver's hole, the outer solid cut by its bore (and chamfer). inner: a volume
+    tag, or a list of them (several inside voids: the hole joins the one behind it)."""
+    from loudpy.geometry.gmsh_session import gmsh_module
     kind, o, a, rh, zh, lh, rb, zb_, lb, ch = h
     o, a = np.asarray(o), np.asarray(a)
+    several = isinstance(inner, list)
+    voids = list(inner) if several else [inner]
     if rh > 0:
         p = o + zh * a
+        occ.synchronize()
+        k = next((i for i, t in enumerate(voids) if gmsh_module().model.isInside(3, t, list(p + 1e-4 * a))), 0)
         cyl = occ.addCylinder(*p, *(lh * a), rh)
-        out, _ = occ.fuse([(3, inner)], [(3, cyl)])
+        out, _ = occ.fuse([(3, voids[k])], [(3, cyl)])
         vols = [t for d_, t in out if d_ == 3]
-        inner = vols[0] if len(vols) == 1 else occ.fuse([(3, vols[0])], [(3, t) for t in vols[1:]])[0][0][1]
+        voids[k] = vols[0] if len(vols) == 1 else occ.fuse([(3, vols[0])], [(3, t) for t in vols[1:]])[0][0][1]
+    inner = voids if several else voids[0]
     if rb > 0:
         p = o + zb_ * a
         tools = [(3, occ.addCylinder(*p, *(lb * a), rb))]
         if ch > 0:                                                  # 45°: radius rb at depth ch, rb + ch outside
             q = o + (zb_ + lb - 0.01 - ch) * a
             tools.append((3, occ.addCone(*q, *((ch + 0.01) * a), rb, rb + ch + 0.01)))
-        tools, _ = occ.cut(tools, [(3, inner)], removeTool=False)  # never into the inside air (a tilted rear mount)
+        tools, _ = occ.cut(tools, [(3, t) for t in voids], removeTool=False)   # never into the inside air (a
+                                                                    # tilted rear mount)
         cut, _ = occ.cut([(3, outer)], tools)
         vols = [t for d_, t in cut if d_ == 3]
         outer = vols[0]
@@ -452,7 +461,8 @@ class Step:
     """A cabinet from a CAD file (module docstring)."""
     path: str | Path
     openings: tuple = ()                     # lp.cabinets.Port, or points (x, y, z) inside bore solids of the file
-    inner: tuple | None = None               # a point of the inside air, when the solids enclose several voids
+    inner: tuple | None = None               # a point of the inside air when the solids enclose several voids,
+                                             # or several points: several inside voids (sealed chambers)
     scale: float = 1.0                       # applied after reading in metres (e.g. a file drawn at 1:10)
     translate: tuple = (0.0, 0.0, 0.0)       # applied after the scale and the rotation
     rotate: tuple = (0.0, 0.0, 0.0)          # degrees about x, then y, then z (through the origin), after the scale
@@ -467,6 +477,12 @@ class Step:
         object.__setattr__(self, "rotate", _angles(self.rotate, "lp.cabinets.Step"))
         object.__setattr__(self, "openings", tuple(o if isinstance(o, Port) else tuple(float(c) for c in o)
                                                    for o in self.openings))
+        if self.inner is not None:
+            pts = np.asarray(self.inner, float)
+            if pts.shape not in ((3,),) and not (pts.ndim == 2 and pts.shape[1] == 3 and len(pts)):
+                raise ModelError(f"lp.cabinets.Step: inner= is a point (x, y, z) or a list of points, got {self.inner!r}")
+            object.__setattr__(self, "inner", tuple(map(float, pts)) if pts.ndim == 1 else
+                               tuple(tuple(map(float, p)) for p in pts))
         if isinstance(self.scale, (int, float)) and not self.scale > 0:
             raise ModelError(f"lp.cabinets.Step: scale must be > 0, got {self.scale!r}")
         if isinstance(self.port_size, (int, float)) and not self.port_size > 0:
@@ -500,6 +516,12 @@ class Step:
         if bad:
             raise ModelError(f"lp.cabinets.Step: {bad}")
         return replace(box, holes=tuple(holes))
+
+    def inner_points(self) -> list:
+        """The points of inner= as a list (none, one or several)."""
+        if self.inner is None:
+            return []
+        return [tuple(self.inner)] if np.ndim(self.inner) == 1 else [tuple(p) for p in self.inner]
 
     def panel_faces(self) -> dict:
         """{panel name: lp.scene.mount.PanelFace} of the cabinet's flat panels (read once per file version)."""
@@ -595,9 +617,19 @@ class Step:
             return bool(np.any(np.abs(b[0] - blo) < tol) or np.any(np.abs(b[1] - bhi) < tol))
         outside = [t for t in voids if touches_outside(t)]
         inside = [t for t in voids if t not in outside]
-        if self.inner is not None:
-            inside = [t for t in inside if g.model.isInside(3, t, list(map(float, self.inner)))]
-        if len(inside) != 1:
+        points = self.inner_points()
+        if points:
+            picked_inside = [[t for t in inside if g.model.isInside(3, t, list(p))] for p in points]
+            if len(points) > 1:
+                bad = [p for p, ts in zip(points, picked_inside) if len(ts) != 1]
+                if bad:
+                    raise MeshError(f"{self.path.name}: the point(s) {bad} of inner= are in no closed inside void")
+                inside = list(dict.fromkeys(ts[0] for ts in picked_inside))
+                if len(inside) != len(points):
+                    raise MeshError(f"{self.path.name}: two points of inner= are in the same inside void")
+            else:
+                inside = picked_inside[0]
+        if len(inside) != 1 and len(points) <= 1:
             if not inside:
                 raise MeshError(f"{self.path.name}: no closed inside air — the cabinet is open to the outside. Name "
                                 f"the port bores (openings=[lp.cabinets.Port(…) or a point inside the bore solid]); "
@@ -606,12 +638,12 @@ class Step:
             vols = ", ".join(f"{occ.getMass(3, t) * 1e3:.3g} L" for t in inside)
             raise MeshError(f"{self.path.name}: {len(inside)} separate inside voids ({vols}); give inner=(x, y, z) "
                             f"a point of the one the drivers radiate into")
-        inner = inside[0]
+        inners = inside
         for d in self._plain():                                    # the drivers sit on the front panel (mounted
                                                                    # ones: checked by their lp.Mount)
             behind = d.frame.to_global(np.array([[0.0, 0.0, d.driver.z_baffle - 2e-4]]))[0]
             ahead = d.frame.to_global(np.array([[0.0, 0.0, d.driver.z_front + 2e-4]]))[0]
-            if not g.model.isInside(3, inner, behind.tolist()):
+            if not any(g.model.isInside(3, t, behind.tolist()) for t in inners):
                 raise MeshError(f"{self.path.name}: driver {d.name!r} at {np.round(d.frame.origin, 4).tolist()}: the "
                                 f"point behind its baffle {np.round(behind, 4).tolist()} is not in the inside air — "
                                 f"the baffle plane (z = {behind[2] + 2e-4:.4f} m) must be on the inner face of the "
@@ -619,9 +651,9 @@ class Step:
             if any(g.model.isInside(3, t, ahead.tolist()) for t in wall_pieces | plug_pieces):
                 raise MeshError(f"{self.path.name}: driver {d.name!r}: its front (z = {ahead[2] - 2e-4:.4f} m) is "
                                 f"inside the cabinet — the drivers' front plane must be the outer front face")
-        keep_inner = occ.copy([(3, inner)])[0][1]
+        keep_inner = [occ.copy([(3, t)])[0][1] for t in inners]
         keep_bores = [occ.copy([(3, t)])[0][1] for t in sorted(bore_set)]
-        shell = sorted(wall_pieces | plug_pieces | bore_set | {inner})
+        shell = sorted(wall_pieces | plug_pieces | bore_set | set(inners))
         fused, _ = occ.fuse([(3, shell[0])], [(3, t) for t in shell[1:]])
         outer = [t for d, t in fused if d == 3]
         occ.remove([(3, t) for t in outside + sorted(ground_pieces - wall_pieces - plug_pieces - bore_set)],
@@ -632,7 +664,7 @@ class Step:
         inner_t, outer_t = keep_inner, outer[0]
         for h in self.holes:                                      # the mounted drivers' openings in their panel
             inner_t, outer_t = _open_panel(occ, inner_t, outer_t, h)
-        return Cabinet(inner=inner_t, cuts=[], outer=outer_t, openings=keep_bores,
+        return Cabinet(inner=inner_t[0] if len(inner_t) == 1 else inner_t, cuts=[], outer=outer_t, openings=keep_bores,
                        opening_size=self.port_size if keep_bores else None)
 
     def solids(self, occ) -> tuple[list, set]:
@@ -914,6 +946,7 @@ def volume(cabinet, drivers=()) -> float:
         occ = g.model.occ
         cab = cabinet(occ)
         tools = [(3, t) for t in list(cab.cuts) + list(cab.openings)]
-        vol, _ = occ.cut([(3, cab.inner)], tools) if tools else ([(3, cab.inner)], None)
+        inner = [(3, t) for t in (cab.inner if isinstance(cab.inner, list) else [cab.inner])]
+        vol, _ = occ.cut(inner, tools) if tools else (inner, None)
         occ.synchronize()
         return float(sum(occ.getMass(d, t) for d, t in vol if d == 3))

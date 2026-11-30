@@ -93,6 +93,11 @@ class Cabinet:
     opening_margin: float = 0.005
 
 
+def _n_voids(cab) -> int:
+    """How many inside voids a cabinet has (several: sealed chambers beside the main inside air)."""
+    return len(cab.inner) if isinstance(cab.inner, list) else 1
+
+
 @dataclass
 class _Cavity:
     mesh_size: tuple = (0.003, 0.012)      # (near the drivers, far) [m]
@@ -275,7 +280,7 @@ class Scene:
         """(2, 3) lower and upper corners of the cabinet's outer solid and the drivers [m]."""
         g, occ, cab = self._start("bounds")
         tag = cab.outer if cab.outer is not None else cab.inner
-        b = np.array(occ.getBoundingBox(3, tag)).reshape(2, 3)
+        b = np.array(occ.getBoundingBox(3, tag if not isinstance(tag, list) else tag[0])).reshape(2, 3)
         g.clear()
         pts = np.vstack([b] + [d.outline_points() for d in self.drivers])
         return np.array([pts.min(axis=0), pts.max(axis=0)])
@@ -658,7 +663,9 @@ class Scene:
         cuts = [add_driver_cutout(d.driver.rear_cutout, center=d.frame, z_top=_z_top(d)) for d in self.drivers]
         vols = carve_drivers(cab.inner, cuts, extra_cuts=list(cab.cuts) + _frames_of_mounted(occ, self.drivers))
         if len(vols) != 1:
-            raise MeshError(f"the cavity is {len(vols)} volumes (expected one)")
+            extra = " (a cabinet with sealed chambers: use merged() or room(), one air holding them)" \
+                if _n_voids(cab) > 1 else ""
+            raise MeshError(f"the cavity is {len(vols)} volumes (expected one){extra}")
         self._keep_only(occ, vols)
         r_c = [d.driver.r_rear for d in self.drivers]
         z_b = [d.driver.z_baffle for d in self.drivers]
@@ -791,7 +798,7 @@ class Scene:
                 occ.fuse(inside[:1], inside[1:] + list(air))
         occ.synchronize()
         vols = [t for d, t in air if d == 3]
-        if len(vols) != 1:
+        if len(vols) != 1 and not (self._cavity is None and 1 < len(vols) <= _n_voids(cab)):
             why = "the cabinet must stand inside the room" if self._cavity is not None else \
                 "the inside must open into the room (a port), or use cavity() with the room"
             raise MeshError(f"the room's air is {len(vols)} volumes: {why}")
@@ -814,7 +821,7 @@ class Scene:
         refine = {n: (near, r.near[0], r.near[1]) for n in names}
         if cab.opening_size:
             refine["openings"] = (cab.opening_size, r.near[0], r.near[1])
-        mesh_volume(path, vols[0], classify, refine, far)
+        mesh_volume(path, vols, classify, refine, far)                 # (a sealed chamber: a volume of its own)
         g.clear()
 
     def _mesh_open(self, path, h_far):
@@ -842,7 +849,7 @@ class Scene:
                 occ.fuse(inside[:1], inside[1:] + ext)
             occ.synchronize()
             vols = [t for d, t in air if d == 3]
-            if len(vols) != 1:
+            if len(vols) != 1 and not 1 < len(vols) <= _n_voids(cab):       # (sealed chambers: inner= points)
                 raise MeshError(f"the air is {len(vols)} volumes: the inside must connect to the outside")
             self._keep_only(occ, vols)
             names, driver_of = self._driver_face_classifier()
@@ -866,7 +873,7 @@ class Scene:
             refine = {n: (o.driver_size, o.near[0], o.near[1]) for n in names}
             if cab.opening_size:
                 refine["openings"] = (cab.opening_size, o.near[0], o.near[1])
-            mesh_volume(path, vols[0], classify, refine, h_far)
+            mesh_volume(path, vols, classify, refine, h_far)
         g.clear()
 
     # ── the model pattern (as lp.Model) ────────────────────────────────────

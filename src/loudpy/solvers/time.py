@@ -99,6 +99,7 @@ def generalized_alpha_newton(tangent, M_red, reduce, free, n_dof, F_base, signal
     time_array = [0.0]
 
     from loudpy import progress
+    f_peak = float(np.linalg.norm(F_base) * np.max(np.abs(np.real(signal))))
     for step in range(n_steps):
         progress.step("time step", step + 1, n_steps)
         t_n1 = (step + 1) * dt
@@ -130,7 +131,9 @@ def generalized_alpha_newton(tangent, M_red, reduce, free, n_dof, F_base, signal
                         - M_red @ a_mid
                         - C_red @ v_mid)
             res_norm = np.linalg.norm(Residual)
-            f_norm = np.linalg.norm(F_ext_mid)
+            f_norm = np.linalg.norm(F_ext_mid)               # the step's force scale: the load, or, when it has
+            if f_norm <= 1e-6 * f_peak:                       # vanished (free motion), the internal and inertia forces
+                f_norm = max(np.linalg.norm(F_int_red), np.linalg.norm(M_red @ a_mid))
 
             if step == 0 and k == 0:
                 K_red = reduce(K_T_full)
@@ -158,7 +161,8 @@ def generalized_alpha_newton(tangent, M_red, reduce, free, n_dof, F_base, signal
             a_iter += c1 * delta_u
             v_iter += c2 * delta_u
         else:
-            warnings.warn(f"Newton–Raphson did not converge at step {step} (residual {res_norm:.3e} > {nr_tol:g}); "
+            warnings.warn(f"Newton–Raphson did not converge at step {step} (relative residual "
+                          f"{res_norm / (f_norm + 1e-12):.3e} > {nr_tol:g}); "
                           f"the step is kept", ConvergenceWarning, stacklevel=2)
 
         u_n, v_n, a_n = u_iter, v_iter, a_iter

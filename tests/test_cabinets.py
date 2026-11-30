@@ -127,6 +127,16 @@ def test_step_cabinet_finds_the_inside(tmp_path):
         lp.cabinets.volume(lp.cabinets.Step(two), placed)
     v = lp.cabinets.volume(lp.cabinets.Step(two, inner=(0.2, 0.05, api.Z_B - 0.05)), placed)
     assert v == pytest.approx(W * H * D - 0.06 * 0.04 * 0.06, rel=1e-9)
+    main, chamber = (0.2, 0.05, api.Z_B - 0.05), (0.05, 0.17, api.Z_B - 0.07)       # several voids: a point in each
+    both = lp.cabinets.Step(two, inner=[main, chamber])
+    assert both.inner_points() == [main, chamber]
+    assert lp.cabinets.volume(both, placed) == pytest.approx(v + 0.05 * 0.03 * 0.05, rel=1e-9)
+    with pytest.raises(MeshError, match="same inside void"):
+        lp.cabinets.volume(lp.cabinets.Step(two, inner=[main, (0.2, 0.06, api.Z_B - 0.05)]), placed)
+    with pytest.raises(MeshError, match="in no closed inside void"):
+        lp.cabinets.volume(lp.cabinets.Step(two, inner=[main, (0.05, 0.17, api.Z_B + 0.5)]), placed)
+    with pytest.raises(ModelError, match="a point"):
+        lp.cabinets.Step(two, inner=[(0.1, 0.2)])
     with pytest.raises(ModelError, match="not found"):
         lp.cabinets.Step(tmp_path / "missing.step")
     a, b = lp.cabinets.Step(cad, openings=bore).signature(), lp.cabinets.Step(cad, openings=bore, scale=1.0).signature()

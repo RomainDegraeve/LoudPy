@@ -128,7 +128,8 @@ def carve_drivers(box, cutouts, extra_cuts=()):
     """
     occ = _gmsh().model.occ
     E = [(3, c[0]) for c in cutouts]
-    a, _ = occ.cut([(3, box)], E + [(3, t) for t in extra_cuts], removeTool=False)
+    boxes = [(3, t) for t in (box if isinstance(box, (list, tuple)) else [box])]      # (several inside voids)
+    a, _ = occ.cut(boxes, E + [(3, t) for t in extra_cuts], removeTool=False)
     b, _ = occ.cut([(3, c[1]) for c in cutouts], E)
     vol, _ = occ.fuse(a, b)
     occ.synchronize()
@@ -363,16 +364,18 @@ def mesh_exterior(msh_path, volume, dtn: HalfSpaceDtN, center, r_f, z_front, h_n
 
 def mesh_volume(msh_path, volume, classify, refine, h_far):
     """
-    Mesh one air volume (P2, straight edges). classify(surface tag) → physical surface name;
-    refine: {name: (h, d_near, d_far)} size ramps from the surfaces of that name up to h_far.
-    Returns {name: number of surfaces}.
+    Mesh an air volume (P2, straight edges), or several (a list: one physical volume "air", e.g. a sealed chamber
+    beside the rest). classify(surface tag) → physical surface name; refine: {name: (h, d_near, d_far)} size ramps
+    from the surfaces of that name up to h_far. Returns {name: number of surfaces}.
     """
     gmsh = _gmsh()
     gmsh.model.occ.synchronize()
+    volumes = list(volume) if isinstance(volume, (list, tuple)) else [volume]
     groups = {}
-    for _, t in gmsh.model.getBoundary([(3, volume)], oriented=False):
-        groups.setdefault(classify(t), []).append(t)
-    gmsh.model.addPhysicalGroup(3, [volume], 1, name="air")
+    for _, t in gmsh.model.getBoundary([(3, v) for v in volumes], combined=False, oriented=False):
+        if abs(t) not in groups.get(classify(abs(t)), []):
+            groups.setdefault(classify(abs(t)), []).append(abs(t))
+    gmsh.model.addPhysicalGroup(3, volumes, 1, name="air")
     for k, (name, ts) in enumerate(sorted(groups.items()), start=2):
         gmsh.model.addPhysicalGroup(2, ts, k, name=name)
     f = gmsh.model.mesh.field
