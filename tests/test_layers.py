@@ -1,0 +1,76 @@
+"""
+The layers of loudpy (docs/ARCHITECTURE.md): dependencies point down. Two packages that import each other — at module
+level or inside a function, annotations only (typing.TYPE_CHECKING) left out — are a cycle; the ones left are listed
+below with the responsibility that makes them, and the list only shrinks: a new cycle fails here.
+"""
+import ast
+from collections import defaultdict
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1] / "src" / "loudpy"
+
+# the cycles left, each with what makes it (phase C5 moves these responsibilities to their layer)
+KNOWN = {
+    frozenset({"circuit", "results"}): "a circuit's response is lp.Data (results.data) built in loudpy.circuit",
+    frozenset({"model", "physics"}): "Model.parts builds the physics' parts (loudpy.physics.parts)",
+    frozenset({"model", "scene"}): "lp.Model(cabinet, dim=3) makes an lp.Scene; model.script writes cabinets",
+    frozenset({"model", "schema"}): "model.script writes a model or scene as code (a document's job: one script "
+                                    "generator, in the document layer)",
+    frozenset({"physics", "results"}): "physics.modal reads a driver's modes from a result file",
+    frozenset({"plot", "results"}): "results' convenience views (res.view, wall_view, Field.view) and exporters of "
+                                    "figures and animations call loudpy.plot",
+    frozenset({"results", "scene"}): "Driver.from_modes reads a result file (loudpy.results)",
+}
+
+
+CORE = ("ui", "errors", "checks", "progress", "units", "__version__")   # imported by all, importing none
+
+
+def _package(module: str):
+    parts = module.split(".")
+    if parts[0] != "loudpy" or len(parts) < 2:
+        return None
+    return parts[1] if (ROOT / parts[1]).is_dir() else parts[1]
+
+
+def _runtime_imports(tree):
+    """The import nodes of a module, those under `if TYPE_CHECKING:` left out."""
+    skip = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.If) and getattr(node.test, "id", getattr(node.test, "attr", None)) == "TYPE_CHECKING":
+            skip |= {id(n) for b in node.body for n in ast.walk(b)}
+    for node in ast.walk(tree):
+        if id(node) not in skip and isinstance(node, (ast.Import, ast.ImportFrom)):
+            yield node
+
+
+def graph() -> dict:
+    """{(package, package it imports): [file:line, …]} of the kernel (the interface left out)."""
+    edges: dict = defaultdict(list)
+    for f in ROOT.rglob("*.py"):
+        rel = f.relative_to(ROOT.parent)
+        me = _package(".".join(rel.with_suffix("").parts).removesuffix(".__init__"))
+        if me is None or me == "ui" or (ROOT / "__init__.py") == f:
+            continue
+        for node in _runtime_imports(ast.parse(f.read_text())):
+            if isinstance(node, ast.ImportFrom) and node.module == "loudpy" and not node.level:
+                mods = [f"loudpy.{a.name}" for a in node.names]          # from loudpy import schema → loudpy.schema
+            elif isinstance(node, ast.ImportFrom):
+                mods = [node.module] if node.module and not node.level else []
+            else:
+                mods = [a.name for a in node.names]
+            for m in mods:
+                other = _package(m)
+                if other and other not in (me, *CORE):
+                    edges[(me, other)].append(f"{rel}:{node.lineno}")
+    return edges
+
+
+def test_no_new_cycles_between_packages():
+    edges = graph()
+    cycles = {frozenset(e) for e in edges if (e[1], e[0]) in edges}
+    new = [c for c in cycles if c not in KNOWN]
+    assert not new, "new cycles between packages: " + "; ".join(
+        f"{a} ↔ {b} ({edges[(a, b)][:3]} / {edges[(b, a)][:3]})" for a, b in (sorted(c) for c in new))
+    gone = [c for c in KNOWN if c not in cycles]
+    assert not gone, f"cycles gone (good): take them out of KNOWN: {[sorted(c) for c in gone]}"

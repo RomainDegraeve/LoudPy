@@ -34,6 +34,8 @@ from typing import Any
 import numpy as np
 
 from loudpy.errors import ModelError
+from loudpy.model.motors import (COIL_MODELS, LR2, Leach, Semi, Wright, motor_from_dict,  # noqa: F401
+                                 motor_to_dict, unplain)  # (the coil models: a drive's, re-exported here)
 
 GROUND = "0"
 
@@ -210,103 +212,6 @@ def high_shelf(f0: float, gain_db: float, q: float = 1 / math.sqrt(2)) -> Transf
 
 
 STAGES = {f.__name__: f for f in (gain, delay, biquad, butterworth, linkwitz_riley, peq, low_shelf, high_shelf)}
-
-
-# ── coil models (the magnetic side): Z(s) of the blocked coil, and its force factor ─────────────────────────────────
-@dataclass
-class Semi:
-    """Re + (s)ⁿ Le: a resistance and a (semi-)inductance (n = 1: an inductance; n < 1: eddy-current losses)."""
-    Re: float
-    Bl: float
-    Le: float = 0.0
-    n: float = 1.0
-
-    def impedance(self, s):
-        """The blocked coil's impedance at s = jω [Ω]."""
-        return self.Re + s ** self.n * self.Le
-
-
-@dataclass
-class Leach:
-    """Leach's model: Re + K (s)ⁿ (the semi-inductance under its usual names)."""
-    Re: float
-    Bl: float
-    K: float = 0.0
-    n: float = 0.7
-
-    def impedance(self, s):
-        """The blocked coil's impedance at s = jω [Ω]."""
-        return self.Re + self.K * s ** self.n
-
-
-@dataclass
-class LR2:
-    """The LR-2 model: Re + s Le + (R2 ∥ s L2) — the coil inductance and the eddy-current branch."""
-    Re: float
-    Bl: float
-    Le: float = 0.0
-    R2: float = 0.0
-    L2: float = 0.0
-
-    def impedance(self, s):
-        """The blocked coil's impedance at s = jω [Ω]."""
-        par = 0.0 if self.R2 == 0 or self.L2 == 0 else self.R2 * s * self.L2 / (self.R2 + s * self.L2)
-        return self.Re + s * self.Le + par
-
-
-@dataclass
-class Wright:
-    """Wright's empirical model: Re + Krm ω^Erm + j Kxm ω^Exm (ω = 2πf)."""
-    Re: float
-    Bl: float
-    Krm: float = 0.0
-    Erm: float = 1.0
-    Kxm: float = 0.0
-    Exm: float = 1.0
-
-    def impedance(self, s):
-        """The blocked coil's impedance at s = jω [Ω]."""
-        w = abs(complex(s).imag)
-        return self.Re + self.Krm * w ** self.Erm + 1j * self.Kxm * w ** self.Exm
-
-
-COIL_MODELS = (Semi, Leach, LR2, Wright)
-
-
-def _unplain(v):
-    """A plain value back: {"P": …} a parameter reference (lists too)."""
-    from loudpy.model.parameters import P
-    if isinstance(v, dict) and "P" in v:
-        return P(v["P"], float(v.get("scale", 1.0)), float(v.get("offset", 0.0)))
-    if isinstance(v, list):
-        return [_unplain(x) for x in v]
-    return v
-
-
-def _numeric(m) -> bool:
-    """Whether every value of a motor is a plain number (no parameter lp.P left to resolve)."""
-    d = motor_to_dict(m) or {}
-    return all(isinstance(v, (int, float, str)) or v is None for k, v in d.items())
-
-
-def motor_to_dict(m) -> dict | None:
-    """A coil model (a driver's motor) as plain data: {"type": "Semi", "Re": …, …}; None stays None."""
-    if m is None:
-        return None
-    from loudpy import schema
-    return {"type": type(m).__name__, **{k: schema.to_value(getattr(m, k)) for k in m.__dataclass_fields__}}
-
-
-def motor_from_dict(d):
-    """The coil model of motor_to_dict (also a result file's description of it); None stays None."""
-    if d is None or isinstance(d, COIL_MODELS):
-        return d
-    models = {t.__name__: t for t in COIL_MODELS}
-    d = dict(d)
-    kind = str(d.pop("type")).split(".")[-1]
-    if kind not in models:
-        raise ModelError(f"a motor is one of {list(models)}, got {kind!r}")
-    return models[kind](**{k: _unplain(v) for k, v in d.items() if k in models[kind].__dataclass_fields__})
 
 
 # ── the parts ────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -666,12 +571,11 @@ class Circuit:
     def to_dict(self) -> dict:
         """The circuit as plain data (JSON): its parts with their values."""
         def value(v):
-            from loudpy import schema
+            from loudpy.model.parameters import plain
             if isinstance(v, Transfer):
-                return {"num": v.num, "den": v.den, "gain": v.gain, "delay": v.delay,
-                        "parts": schema.to_value(v.parts)}
+                return {"num": v.num, "den": v.den, "gain": v.gain, "delay": v.delay, "parts": plain(v.parts)}
             if _uses_parameters(v):
-                return schema.to_value(v)
+                return plain(v)
             if isinstance(v, COIL_MODELS):
                 return motor_to_dict(v)
             if isinstance(v, complex):
@@ -690,10 +594,10 @@ class Circuit:
             t = types[d.pop("type")]
             if "H" in d and isinstance(d["H"], dict):
                 h = dict(d["H"])
-                h["parts"] = [{"type": x["type"], "params": {k: _unplain(v) for k, v in x["params"].items()}}
+                h["parts"] = [{"type": x["type"], "params": {k: unplain(v) for k, v in x["params"].items()}}
                               for x in h.get("parts", [])]
                 d["H"] = Transfer(**h)
-            d = {k: (_unplain(v) if k not in ("H", "model") else v) for k, v in d.items()}
+            d = {k: (unplain(v) if k not in ("H", "model") else v) for k, v in d.items()}
             if "model" in d and isinstance(d["model"], dict):
                 d["model"] = motor_from_dict(d["model"])
             if "U" in d and isinstance(d["U"], (list, tuple)):

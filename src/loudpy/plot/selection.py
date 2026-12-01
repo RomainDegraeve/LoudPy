@@ -107,11 +107,10 @@ def selection(model, selector, kind: str | None = None, ax=None, title=None, mes
     band mesh), or a 3D Mesh. Returns the axes.
     """
     from loudpy.geometry.mesh import Mesh
-    from loudpy.scene.scene import Scene
     if isinstance(model, Mesh):
         nodes, faces = _mesh_faces(model)
         return _surfaces_3d(nodes, faces, selector, ax, title)
-    if isinstance(model, Scene):
+    if hasattr(model, "band_meshes") and hasattr(model, "cabinet"):    # an lp.Scene (plot sits above the scene)
         from loudpy.geometry.meshing3d import read_p2_mesh
         if model.folder is None:
             from loudpy.errors import StateError

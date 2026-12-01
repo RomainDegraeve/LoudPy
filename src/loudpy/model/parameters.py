@@ -147,3 +147,34 @@ def resolve(obj, params):
         if k not in init:
             object.__setattr__(out, k, v)
     return out
+
+
+def plain(x):
+    """A value as plain data (JSON-able): numbers, strings, lists, None; lp.P as {"P": name[, scale, offset]};
+    complex as {"complex": [re, im]}; NumPy values and arrays as numbers and lists; a path as text. Anything else is
+    returned as it is (lp.schema.to_value describes building blocks on top of this)."""
+    from pathlib import Path
+    if x is None or isinstance(x, (bool, str)):
+        return x
+    if isinstance(x, (int, float)):
+        return x
+    if isinstance(x, np.generic):
+        return plain(x.item())
+    if isinstance(x, complex):
+        return {"complex": [x.real, x.imag]} if x.imag else x.real
+    if isinstance(x, np.ndarray):
+        return [plain(v) for v in x.tolist()]
+    if isinstance(x, Path):
+        return str(x)
+    if isinstance(x, P):
+        out: dict = {"P": x.name}
+        if x.scale != 1.0:
+            out["scale"] = x.scale
+        if x.offset != 0.0:
+            out["offset"] = x.offset
+        return out
+    if isinstance(x, (list, tuple)):
+        return [plain(v) for v in x]
+    if isinstance(x, dict):
+        return {str(k): plain(v) for k, v in x.items()}
+    return x

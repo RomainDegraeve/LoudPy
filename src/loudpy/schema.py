@@ -872,26 +872,9 @@ def blocks(section: str | None = None) -> list[Block]:
 def to_value(x) -> Any:
     """A value as plain data (JSON-able): numbers, strings, lists, None; lp.P as {"P": …}; complex as {"complex":
     [re, im]}; a building block as its node."""
-    from loudpy.model.parameters import P
-    if x is None or isinstance(x, (bool, str)):
-        return x
-    if isinstance(x, (int, float)) and not isinstance(x, bool):
-        return x
-    if isinstance(x, np.generic):
-        return to_value(x.item())
-    if isinstance(x, complex):
-        return {"complex": [x.real, x.imag]} if x.imag else x.real
-    if isinstance(x, np.ndarray):
-        return [to_value(v) for v in x.tolist()]
-    if isinstance(x, Path):
-        return str(x)
-    if isinstance(x, P):
-        out: dict = {"P": x.name}
-        if x.scale != 1.0:
-            out["scale"] = x.scale
-        if x.offset != 0.0:
-            out["offset"] = x.offset
-        return out
+    from loudpy.model.parameters import P, plain
+    if x is None or isinstance(x, (bool, str, int, float, complex, np.generic, np.ndarray, Path, P)):
+        return plain(x)
     if isinstance(x, (list, tuple)):
         return [to_value(v) for v in x]
     if isinstance(x, dict):
@@ -967,7 +950,7 @@ def _type_of(obj) -> str:
         return f"cabinets.{name}"
     if mod.endswith("scene.rooms") and name != "Absorption":
         return f"rooms.{name}"
-    if mod == "loudpy.circuit" and name != "Circuit":
+    if (mod == "loudpy.circuit" and name != "Circuit") or mod == "loudpy.model.motors":   # (coil models: circuit.*)
         return f"circuit.{name}"
     return name
 

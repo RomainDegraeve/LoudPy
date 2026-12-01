@@ -5,6 +5,12 @@ versions follow [Semantic Versioning](https://semver.org/) (0.x: the API may sti
 
 ## [Unreleased]
 
+- **Layers checked (phase C5).** `tests/test_layers.py` computes the packages' import graph (in-function imports
+  too, annotation-only ones left out) and fails on any new cycle; the cycles left are listed there with the
+  responsibility that makes each (to move). Three are gone: the coil models (Semi, Leach, LR2, Wright) live in
+  `loudpy.model.motors` (a drive's description; `loudpy.circuit` re-exports them), plain-data conversion is
+  `loudpy.model.parameters.plain` (`schema.to_value` builds on it), plotting no longer imports the scene class.
+
 - **A scene in layers as a plot (phase C4).** PlotSpec view `"view3d"` on a scene's pressure (kept with the
   results): the SPL on a cut through the air (`cut`: through the first driver, across x, y or z at `cut_at`, none)
   and on the air's surfaces (`surfaces`), the drivers deformed, the elastic walls deformed and coloured by their

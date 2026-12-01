@@ -51,17 +51,17 @@ class Voltage:
     Bl: float | None = None                     # force factor [T·m]
     Le: float = 0.0                             # coil inductance [H]
     n: float = 1.0                              # inductance exponent: Ze = Re + (jω)^n Le
-    motor: Any = None                           # a coil model (loudpy.circuit): instead of Re, Bl, Le, n
+    motor: Any = None                           # a coil model (loudpy.model.motors): instead of Re, Bl, Le, n
 
     def __post_init__(self):
         from loudpy.checks import check
-        from loudpy.circuit import COIL_MODELS
+        from loudpy.model.motors import COIL_MODELS
         if (self.Re is None) != (self.Bl is None):
             raise ModelError("Voltage: give Re and Bl together (a Semi coil), or motor= (any coil model)")
         if self.motor is not None and self.Re is not None:
             raise ModelError("Voltage: the coil's motor once — motor= or Re, Bl (Le, n), not both")
         if self.motor is not None and not isinstance(self.motor, COIL_MODELS):
-            raise ModelError(f"Voltage.motor: one of {[t.__name__ for t in COIL_MODELS]} (loudpy.circuit), got "
+            raise ModelError(f"Voltage.motor: one of {[t.__name__ for t in COIL_MODELS]} (lp.circuit), got "
                              f"{self.motor!r}")
         check(self.Re, "resistance", "Voltage.Re")
         check(self.Bl, "force_factor", "Voltage.Bl")
@@ -75,7 +75,7 @@ class Voltage:
             return self.motor
         if self.Re is None:
             return None
-        from loudpy.circuit import Semi
+        from loudpy.model.motors import Semi
         return Semi(Re=float(self.Re), Bl=float(self.Bl), Le=float(self.Le or 0.0),  # type: ignore[arg-type]
                     n=1.0 if self.n is None else float(self.n))
 
