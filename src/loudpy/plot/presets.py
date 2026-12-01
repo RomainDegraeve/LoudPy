@@ -81,6 +81,13 @@ def _candidates(res) -> list[tuple[str, dict]]:
         out.append(("Impedance (Bode)", {"quantity": "impedance", "view": "bode"}))
         out.append(("Impedance (Nyquist)", {"quantity": "impedance", "view": "nyquist"}))
         out.append(("Impedance, impulse response", {"quantity": "impedance", "transform": "impulse"}))
+    log = {"xscale": "log", "yscale": "log", "show": "abs"}
+    if "coil excursion" in q:                                         # (a scene: its first driver; on= another)
+        out.append(("Coil excursion", {"quantity": "coil excursion", "view": "curve", "style": dict(log)}))
+    if "coil current" in q:
+        out.append(("Coil current", {"quantity": "coil current", "view": "curve", "style": dict(log)}))
+    if "volume velocity" in q:                                        # (the drivers, the walls, a panel)
+        out.append(("Volume velocity", {"quantity": "volume velocity", "view": "curve", "style": dict(log)}))
     if "pressure" in q and pt_p and kind == "frequency":
         out.append(("Impulse response on the axis", {"quantity": "pressure", "where": pt_p, "transform": "impulse"}))
     if kind == "time" and "displacement" in q and pt_u:

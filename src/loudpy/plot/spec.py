@@ -43,7 +43,7 @@ from loudpy.plot import display
 from loudpy.plot.catalog import (COUPLED, QUANTITIES, TRANSFORMS, Quantity, field_at, fields,  # noqa: F401
                                  quantities, transform, transforms)
 from loudpy.plot.where import default as default_where
-from loudpy.plot.where import dim_of, kinds, places, where  # noqa: F401  (re-exported)
+from loudpy.plot.where import PARTS, dim_of, kinds, places, where  # noqa: F401  (re-exported)
 
 _CACHE: "collections.OrderedDict" = collections.OrderedDict()   # (id(res), what) → (res, Data): the last evaluations
 VIEWS = ("curve", "map", "polar", "table", "field", "view3d", "bode", "nyquist", "balloon")
@@ -327,6 +327,10 @@ class PlotSpec:
     def _evaluate(self, res):
         q = self._quantity(res)
         sel = where(self.where, _dim(res)) if q.where else None
+        if q.where and sel is None and q.reads in PARTS:              # a part: the first one (or the only one)
+            parts = places(res, q.reads)
+            sel = where({"kind": "on", "name": parts[0]}, _dim(res)) if parts else None
+            return self._finish(res, q.evaluate(res, sel, self))
         if q.where and sel is None:
             raise ResultsError(f"{self.quantity}: where is it evaluated? (places: {kinds(res, q.reads)})")
         if sel is not None and self.where.get("kind") not in kinds(res, q.reads):
@@ -335,7 +339,10 @@ class PlotSpec:
         if self.where.get("kind") == "on" and self.where.get("name") not in places(res, q.reads):
             raise ResultsError(f"{self.quantity}: {self.where.get('name')!r} is not a named part of the "
                                f"{q.reads or ''} mesh (parts: {places(res, q.reads)})")
-        d = q.evaluate(res, sel, self)
+        return self._finish(res, q.evaluate(res, sel, self))
+
+    def _finish(self, res, d):
+        """The evaluated quantity, transformed."""
         if self.transform:
             if self.transform not in transforms(res):
                 raise ResultsError(f"transform {self.transform!r} does not apply to {getattr(res, 'kind', '')} "

@@ -571,8 +571,14 @@ class SceneResults(FrequencyResults):
         and refused for points (unless Points(…).outside = "nan") — never given the nearest node's value of another
         air.
         """
-        from loudpy.results.selection import Point, Points
+        from loudpy.results.selection import On, Point, Points
         sel = as_selection(at)
+        if isinstance(sel, On):                                        # a named surface, a driver: the FE field there
+            if "p" not in self.names:
+                raise ResultsError(f"pressure on {sel.name!r}: the air's field is not kept in these results — "
+                                   "solve(…, store=path) streams it to the file")
+            from loudpy.results.places import evaluate
+            return evaluate(self, "p", sel.name, sel.reduce)
         pts = np.asarray(sel.points(3), float)
         outside = getattr(sel, "outside", "nearest") if isinstance(sel, (Point, Points)) else "nan"
         if "room" in self.attachments:                                # a scene in a room: its modes everywhere

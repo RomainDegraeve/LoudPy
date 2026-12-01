@@ -128,6 +128,11 @@ def test_cavity_elastic_walls(driver, mesh_dir, tmp_path):
     assert res.wall_panels == ["walls"]                       # uniform walls: one panel
     Qp = res.wall_volume_velocity(panel="walls")              # from the shell (P1 normals) vs the coupling (P2)
     np.testing.assert_allclose(Qp.values, Q.values, rtol=0.05)
+    from loudpy.plot.spec import PlotSpec
+    from loudpy.plot.where import places
+    assert places(res, "source") == ["drivers", "walls"]               # what moves the air (uniform walls: no panels)
+    walls_q = PlotSpec.from_dict({"quantity": "volume velocity", "where": {"kind": "on", "name": "walls"}})
+    np.testing.assert_array_equal(walls_q.evaluate(res).values, Q.values)
     u_rms = res.wall_displacement()
     assert u_rms.dims == ("f",) and np.all(u_rms.values > 0) and np.isrealobj(u_rms.values)
     with pytest.raises(lp.errors.SelectionError, match="no wall panel"):
@@ -425,6 +430,21 @@ def test_scene_view_choices(driver, mesh_dir, tmp_path):
     assert below.any() and np.isnan(S[:, below]).all() and np.isfinite(S[:, ~below]).all()
     with pytest.raises(lp.errors.ResultsError, match="no air"):       # a point there: refused, said why
         res.spl([(W / 2, -0.5, 1.0)])
+    walls = res.pressure(lp.On("walls"))                              # a named surface of the air: its nodes
+    assert walls.dims == ("f", "node") and walls.meta["positions"].shape == (walls.shape[1], 3)
+    mean, total = (res.pressure(lp.On("walls", reduce=r)) for r in ("mean", "integral"))
+    area = np.real(total.values / mean.values)
+    np.testing.assert_allclose(area, area[0], rtol=1e-9)                # ∫ p dA / mean p = the walls' area
+    plate = 2 * (W * H - (W - 0.04) * 0.03)                           # the 1 mm front plate's two faces, its slot out
+    assert 0.6 * plate < area[0] < plate                              # (and the driver's hole)
+    driver = res.pressure(lp.On("main", reduce="mean"))               # a driver by its name: its wet faces
+    assert np.all(np.isfinite(driver.values)) and abs(driver.values[0]) > 0
+    path = walls.to_csv(tmp_path / "walls.csv", layout="rows")         # one row per frequency and node, with x, y, z
+    head = [ln for ln in path.read_text().splitlines() if ln.startswith("#")][-1].lstrip("# ")   # (the column names)
+    assert head.split(",")[:5] == ["f [Hz]", "node", "x [m]", "y [m]", "z [m]"]
+    assert len(np.loadtxt(path, delimiter=",", comments="#")) == walls.values.size
+    from loudpy.plot.where import kinds, places
+    assert "on" in kinds(res, "p") and {"walls", "main"} <= set(places(res, "p"))
 
 
 def _open_with_walls(driver, mesh_dir, walls=None):
@@ -690,6 +710,19 @@ def test_voltage_drive_two_drivers(driver, mesh_dir):
         lp.FrequencyResponse(scene, drive={"left": v}).solve(freqs)
     with pytest.raises(lp.errors.ResultsError, match="name one"):
         both.impedance()
+    from loudpy.plot.presets import presets                           # per driver: plots on a part, the first one
+    from loudpy.plot.spec import PlotSpec, options                    # unless one is named
+    ready = presets(both)
+    assert {"Impedance (Bode)", "Coil current", "Coil excursion", "Volume velocity"} <= set(ready)
+    z = PlotSpec.from_dict(ready["Impedance (Bode)"]).evaluate(both)
+    np.testing.assert_array_equal(z.values, both.impedance("left").values)
+    right = PlotSpec.from_dict({**ready["Coil current"], "where": {"kind": "on", "name": "right"}}).evaluate(both)
+    np.testing.assert_array_equal(right.values, both.coil_current("right").values)
+    x = PlotSpec.from_dict({"quantity": "coil excursion", "where": {"kind": "on", "name": "right"}}).evaluate(both)
+    np.testing.assert_array_equal(x.values, both.driver("right").coil_excursion().values)
+    q = PlotSpec.from_dict(ready["Volume velocity"]).evaluate(both)
+    np.testing.assert_array_equal(q.values, both.driver_volume_velocity().values)
+    assert options(both, ready["Coil current"])["places"] == ["left", "right"]
 
 
 @pytest.mark.parametrize("kind", ["cavity", "cavity+exterior", "merged"])

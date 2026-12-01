@@ -133,10 +133,11 @@ Every spec is resolved by the same steps, whatever the results (modes, frequency
 3D scenes), the quantity or the view — and exports reuse them, so what can be plotted can be exported:
 
 1. **what** — a quantity (:mod:`loudpy.plot.catalog`: SPL, pressure, displacement, velocity, acceleration, impedance,
-   or an FE field at one entry: u, v, a, p), evaluated whole at a place (:mod:`loudpy.plot.where`): a point, a line
-   (dimension ``s``), an arc (``angle``), a plane (two dimensions: ``r``–``z`` in 2D, a cut ``y``–``z`` through a
-   3D scene; NaN outside the mesh), a named boundary or region (``{"kind": "on", "name": "coil1", "reduce":
-   "mean"}``: :doc:`results`);
+   a scene's coil current, coil excursion and volume velocity, or an FE field at one entry: u, v, a, p), evaluated
+   whole at a place (:mod:`loudpy.plot.where`): a point, a line (dimension ``s``), an arc (``angle``), a plane (two
+   dimensions: ``r``–``z`` in 2D, a cut ``y``–``z`` through a 3D scene; NaN outside the mesh), a named part
+   (``{"kind": "on", "name": "coil1", "reduce": "mean"}``: a boundary or region in 2D, a surface of a scene's air
+   or a driver in 3D, a driver or a panel for the quantities of a part — none named: the first; :doc:`results`);
 2. **transform** (optional) — ``"spectrum"``: the FFT of a time signal; ``"impulse"``: the impulse response of a
    frequency response (resolution: the lowest computed frequency);
 3. **component** of a vector — ``"r"``, ``"z"``, ``"theta"`` (``"x"``, ``"y"``, ``"z"`` in 3D), ``"magnitude"`` (its

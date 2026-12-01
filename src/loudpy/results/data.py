@@ -382,22 +382,51 @@ class Data:
 
     def _header(self) -> dict:
         return {"quantity": self.quantity.name, "label": self.quantity.label, "unit": self.quantity.unit,
-                **{k: str(v) for k, v in self.meta.items()}}
+                **{k: str(v) for k, v in self.meta.items() if k != "positions"}}
 
-    def to_csv(self, path):
+    def to_csv(self, path, layout: str = "columns"):
         """
         Text table: '#' header lines (quantity, unit, source…), a line of column names, then one
         row per value of the first coordinate (2D data: one column per value of the second;
         complex values: re and im columns). Read with numpy.loadtxt, pandas.read_csv(comment="#"),
-        MATLAB readmatrix / readtable, Excel.
+        MATLAB readmatrix / readtable, Excel. layout="rows": one row per value of every coordinate (an entry and a
+        node: f, node, x, y, z, value — the places' coordinates when meta["positions"] has them).
         """
-        names, x, vals = self._columns()
+        names, x, vals = self._rows() if layout == "rows" else self._columns()
+        if layout not in ("columns", "rows"):
+            raise ValueError(f"to_csv: layout 'columns' or 'rows', got {layout!r}")
         head = "\n".join(f"{k}: {v}" for k, v in self._header().items())
 
         def write(tmp):
             np.savetxt(tmp, np.column_stack([x, vals]), delimiter=",", fmt="%.10g",
                        header=head + "\n" + ",".join(names), comments="# ")
         return write_atomic(path, write)
+
+    def _rows(self):
+        """(names, first column, other columns) of the "rows" layout: every coordinate a column (a place's dimension
+        followed by its positions), then the values (re / im for complex)."""
+        dims = list(self.coords)
+        grids = np.meshgrid(*[np.arange(len(self.coords[d])) for d in dims], indexing="ij")
+        idx = [g.ravel() for g in grids]
+        names, cols = [], []
+        pos = self.meta.get("positions")
+        for d, i in zip(dims, idx):
+            c = self.coords[d]
+            names.append(as_quantity(d).column())
+            cols.append(c[i] if c.dtype.kind in "fiuc" else i)
+            if pos is not None and d in ("node", "s", "point") and len(pos) == len(c):
+                P = np.asarray(pos, float)
+                for k, axis in enumerate(("x", "y", "z") if P.shape[1] == 3 else ("r", "z")):
+                    names.append(f"{axis} [m]")
+                    cols.append(P[i, k])
+        v = self.values.ravel()
+        if np.iscomplexobj(v):
+            names += [f"{self.quantity.column()} re", f"{self.quantity.column()} im"]
+            cols += [v.real, v.imag]
+        else:
+            names.append(self.quantity.column())
+            cols.append(v)
+        return names, cols[0], np.column_stack(cols[1:])
 
     def to_mat(self, path):
         """MATLAB / Octave .mat file: the values (complex kept), one variable per coordinate, the units."""

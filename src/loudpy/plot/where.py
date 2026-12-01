@@ -3,10 +3,10 @@ Where a quantity is evaluated, as plain data — the places results offer, a sen
 selection it stands for. The same for every kind of result: 2D (r, z) and 3D scenes (x, y, z).
 
     kinds(res, field)          the kinds of place these results offer for a quantity read from `field` ("u", "p"):
-                               point, line, arc, plane, and "on" (a named boundary or region: 2D, when the field's
-                               mesh has one)
-    places(res, field)         the named parts lp.On takes for that field (its boundaries, then the regions of its
-                               mesh: a solid region is not offered for an air pressure)
+                               point, line, arc, plane, and "on" (a named part, when the field's mesh has one)
+    places(res, field)         the named parts lp.On takes for that field (2D: its boundaries, then the regions of
+                               its mesh — a solid region is not offered for an air pressure; a 3D scene: the named
+                               surfaces of its air mesh and its drivers, when the field is kept)
     default(res, kind, field)  a place of that kind that lies in the results (on the axis in front of the structure,
                                an arc around it, a plane across it …)
     where(spec_where, dim)     the selection (lp.Point, lp.Line, lp.Arc, lp.Plane, lp.On) of a place
@@ -96,11 +96,38 @@ def _coords(res, field) -> np.ndarray:
     raise ResultsError("these results store no mesh to place a point on")
 
 
-def places(res, field: str | None = None) -> list[str]:
-    """The named parts lp.On takes for a quantity read from `field` (2D results): the boundaries on that field's
-    mesh, then its regions."""
-    if dim_of(res) != 2:
+PARTS = {"driver": "a driver (its coil, its impedance)", "source": "what moves the air: the drivers, the walls, a panel"}
+
+
+def _parts(res, field: str) -> list[str]:
+    """The parts a quantity read from a part takes (PARTS): a scene's drivers; what moves its air (the drivers, the
+    walls, each panel) — [] for results that have none to choose from."""
+    if not is_scene(res):
         return []
+    if field == "driver":
+        return list(res.drivers)
+    out = []
+    att = getattr(res, "attachments", None) or {}
+    if "volume_disp" in (att.get("cavity") or {}) or "drive_volume_disp" in att:
+        out.append("drivers")
+    if "walls" in att:
+        panels = res.wall_panels
+        out += ["walls"] + ([f"panel {p}" for p in panels] if panels != ["walls"] else [])
+    return out
+
+
+def places(res, field: str | None = None) -> list[str]:
+    """The named parts lp.On takes for a quantity read from `field`: 2D, the boundaries on that field's mesh, then
+    its regions; a 3D scene, the named surfaces of its air mesh, then its drivers (the pressure kept); a quantity
+    read from a part (PARTS: "driver", "source"), those parts."""
+    if field in PARTS:
+        return _parts(res, field)
+    if dim_of(res) != 2:
+        if not (is_scene(res) and field == "p" and "p" in (getattr(res, "names", None) or [])):
+            return []
+        from loudpy.results.places import surfaces_3d
+        mesh = _mesh(res, "p")
+        return [] if mesh is None else [n for n in surfaces_3d(res, mesh) if n != "dtn"]
     from loudpy.results.places import boundary_nodes
     mesh = _mesh(res, field)
     if mesh is None:
@@ -116,7 +143,10 @@ def places(res, field: str | None = None) -> list[str]:
 
 
 def kinds(res, field: str | None = None) -> list[str]:
-    """The kinds of place these results offer for a quantity read from `field` (module docstring)."""
+    """The kinds of place these results offer for a quantity read from `field` (module docstring); a quantity read
+    from a part: "on" (its parts), or none (a single one: nothing to choose)."""
+    if field in PARTS:
+        return ["on"] if places(res, field) else []
     out = ["point", "line", "arc", "plane"]
     if places(res, field):
         out.append("on")
@@ -169,10 +199,17 @@ def default(res, kind: str, field: str | None = None) -> dict:
     size = float(np.linalg.norm(hi - lo)) or 1.0
     c = _centre(res, X)
     d = len(lo)
+    if kind == "on" and field in PARTS:
+        names = places(res, field)
+        if not names:
+            raise ResultsError(f"no {PARTS[field].split(' (')[0].split(':')[0]} to choose in these results")
+        return {"kind": "on", "name": names[0]}
     if kind == "on":
         names = places(res, field)
         if not names:
             raise ResultsError("these results have no named boundary or region on this field's mesh")
+        if is_scene(res):                                             # a scene: its walls, else its first driver
+            return {"kind": "on", "name": "walls" if "walls" in names else names[0]}
         bds = [n for n in names if n in (getattr(res, "boundaries", {}) or {})]
         if bds:
             bd = res.boundaries

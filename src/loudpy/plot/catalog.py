@@ -65,16 +65,35 @@ def _impedance(res) -> bool:
     if kind(res) != "frequency":
         return False
     if is_scene(res):
-        try:
-            res.impedance()
-            return True
-        except Exception:                                            # noqa: BLE001  (no voltage drive)
-            return False
+        return _coil_current(res)                                    # (a voltage or a circuit drives its coils)
     return "I_coil" in getattr(res.blocks[0], "extra", {})
 
 
 def _forced(res) -> bool:
     return kind(res) in ("frequency", "time")
+
+
+def _part(at):
+    """The name of the part a quantity is read on (lp.On), None: the only one."""
+    return None if at is None else at.name
+
+
+def _coil_current(res) -> bool:
+    if kind(res) != "frequency" or not is_scene(res):
+        return False
+    att = getattr(res, "attachments", None) or {}
+    return "circuit" in att or "U" in (att.get("drive") or {})
+
+
+def _volume_velocity(res) -> bool:
+    from loudpy.plot.where import places
+    return kind(res) == "frequency" and bool(places(res, "source"))
+
+
+def _volume(res, name):
+    if name in (None, "drivers"):
+        return res.driver_volume_velocity()
+    return res.wall_volume_velocity(None if name == "walls" else name.removeprefix("panel "))
 
 
 QUANTITIES: dict[str, Quantity] = {
@@ -88,7 +107,16 @@ QUANTITIES: dict[str, Quantity] = {
                          reads="u"),
     "acceleration": Quantity("Acceleration", lambda r: _forced(r) and "u" in names(r),
                              lambda r, at, s: r.acceleration(at=at), reads="u"),
-    "impedance": Quantity("Electrical impedance", _impedance, lambda r, at, s: r.impedance(), where=()),
+    "impedance": Quantity("Electrical impedance", _impedance,
+                          lambda r, at, s: r.impedance(_part(at)) if is_scene(r) else r.impedance(), where=("on",),
+                          reads="driver"),
+    "coil current": Quantity("Coil current", _coil_current, lambda r, at, s: r.coil_current(_part(at)),
+                             where=("on",), reads="driver"),
+    "coil excursion": Quantity("Coil excursion", lambda r: kind(r) == "frequency" and is_scene(r),
+                               lambda r, at, s: r.driver(_part(at) or r.drivers[0]).coil_excursion(), where=("on",),
+                               reads="driver"),
+    "volume velocity": Quantity("Volume velocity", _volume_velocity, lambda r, at, s: _volume(r, _part(at)),
+                                where=("on",), reads="source"),
     "field": Quantity("A field at one entry", lambda r: bool(fields(r)), lambda r, at, s: None, where=()),
 }
 

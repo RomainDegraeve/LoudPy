@@ -5,6 +5,16 @@ versions follow [Semantic Versioning](https://semver.org/) (0.x: the API may sti
 
 ## [Unreleased]
 
+- **Places on a part in 3D (phase C4).** `lp.On` in a scene: a named surface of the air's FE mesh ("walls",
+  "ground", "openings", a driver's wet faces) or a driver by its name — the pressure at the surface's nodes or
+  reduced over its area (mean, integral, max); the nodes' coordinates in `Data.meta["positions"]`;
+  `Data.to_csv(path, layout="rows")` writes one row per entry and node with x, y, z (r, z in 2D). The plot catalog
+  offers them as places ("on").
+- **A scene's parts as plot quantities (phase C4).** "coil current", "coil excursion" and "impedance" of a driver,
+  "volume velocity" of the drivers, the walls or a panel — each on a part (`{"kind": "on", "name": "woofer"}`; none
+  named: the first); ready-made plots Coil excursion, Coil current, Volume velocity; the interface's special views
+  of these go.
+
 - **How a study is solved, in words (phase C3).** `lp.how_solved(study, f_max=…)`: rows saying the unknowns and
   their elements, each modal basis and whether it reaches the top frequency, the air meshes per band and their bound,
   the sizes on parts, how the drive reaches the coil and the solver — read from the study and its model or scene,

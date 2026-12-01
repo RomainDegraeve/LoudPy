@@ -12,7 +12,13 @@ value per entry.
 
 reduce: "mean" and "integral" over the surface (a boundary) or the volume (a region) of revolution, weight 2πr dA
 (quadratic edges by Simpson's rule, quadratic triangles by their mid-edge nodes: exact for quadratic fields up to the
-r factor); "max": the largest modulus. Axisymmetric (2D) results; a 3D result is refused.
+r factor); "max": the largest modulus.
+
+3D scenes: a named surface of the air's FE mesh ("walls", "ground", "openings", a driver's wet faces "interface_…"
+— res.air_surfaces) or a driver by its name (its wet faces in that air), the field stored with the results
+(solve(…, store=)): values at the surface's nodes (a "node" dimension), or reduced — "mean" / "integral" over its
+area (quadratic triangles by their mid-edge nodes), "max". Data.meta["positions"] holds the nodes' coordinates
+(x, y, z; r, z in 2D) for exports one row per node and entry (Data.to_csv(path, layout="rows")).
 """
 from __future__ import annotations
 
@@ -123,12 +129,49 @@ def _region_nodes(names, mesh):
     return tags, rows, w
 
 
+def _surface_nodes(names, mesh):
+    """(tags, rows, weights dA) of the face groups `names` of a 3D mesh: each node's share of the area (quadratic
+    triangles: a third of each triangle's area at its mid-edge nodes — exact for quadratic fields on flat faces;
+    linear ones: at its corners)."""
+    X = np.asarray(mesh.coords, float)
+    weights: dict[int, float] = {}
+    for n in names:
+        cells = np.asarray(mesh.groups[n].cells)
+        c = X[mesh.rows_of(cells[:, :3].ravel())].reshape(-1, 3, 3)
+        area = 0.5 * np.linalg.norm(np.cross(c[:, 1] - c[:, 0], c[:, 2] - c[:, 0]), axis=1)
+        cols = (3, 4, 5) if cells.shape[1] >= 6 else (0, 1, 2)
+        for j in cols:
+            np_t = cells[:, j]
+            for t, a in zip(np_t, area):
+                weights[int(t)] = weights.get(int(t), 0.0) + a / 3.0
+    tags = np.unique(np.concatenate([np.asarray(mesh.groups[n].cells).ravel() for n in names]))
+    return tags, mesh.rows_of(tags), np.array([weights.get(int(t), 0.0) for t in tags])
+
+
+def surfaces_3d(res, mesh) -> dict:
+    """{name: [face groups]} a 3D scene's lp.On takes on this air mesh: its named surfaces, and each driver by its
+    name (its wet faces there: "interface_driver[_j]" / "interface_front[_j]")."""
+    faces = [n for n, g in mesh.groups.items() if getattr(g, "dim", 2) == 2 and len(g.cells)]
+    out = {n: [n] for n in faces}
+    drivers = [d["name"] for d in (getattr(res, "scene", None) or {}).get("drivers", [])]
+    for j, name in enumerate(drivers):
+        own = [n for n in faces if n in (f"interface_driver_{j}", f"interface_front_{j}")
+               or (len(drivers) == 1 and n in ("interface_driver", "interface_front"))]
+        if own and name not in out:
+            out[name] = own
+    return out
+
+
 def _place(res, block, on, mesh):
     """("boundary" | "region", label, tags, rows, s or None, weights, piece or None) of `on` on the mesh of a field
-    in a block."""
+    in a block (a 3D scene: a named surface of its air mesh, or a driver's wet faces — a "surface")."""
     from loudpy.geometry.naming import matches
-    if np.asarray(mesh.coords).shape[1] != 2:
-        raise ResultsError("lp.On: results on a named part are for axisymmetric (2D) results")
+    if np.asarray(mesh.coords).shape[1] == 3:
+        named = surfaces_3d(res, mesh)
+        if not isinstance(on, str) or on not in named:
+            raise ResultsError(f"lp.On: no surface {on!r} on this air mesh (surfaces and drivers: {list(named)})")
+        tags, rows, w = _surface_nodes(named[on], mesh)
+        return "surface", on, tags, rows, None, w, None
     if isinstance(on, str):
         bds = res.boundaries_of(block) or res.boundaries
         hit = [n for n in bds if n == on] or [n for n in bds if matches(on, n)]
@@ -205,21 +248,25 @@ def evaluate(res, name: str, on, reduce: str | None = None, component: str | Non
         v, q = v[..., COMPONENTS[component]], quantity(f"{name}_{component}")
         vector = False
     coords: dict = {res.dim: res._coord()}
+    positions = None
     if reduce is None and first is not None:
         tags, s = first
         coords["s" if kind == "boundary" else "node"] = s if kind == "boundary" else tags
+        mesh0 = res.blocks[0].mesh_of(name)
+        positions = np.asarray(mesh0.coords, float)[mesh0.rows_of(tags)]
     if vector:
         coords["component"] = np.array(["r", "z", "theta"][:v.shape[-1]])
     if reduce == "max":
         q = q.part("abs") if q.complex else q
         q = dataclasses.replace(q, label=f"max |{q.label}|")
     elif reduce == "integral":
-        unit = "m²" if kind == "boundary" else "m³"
-        q = dataclasses.replace(q, name=f"∫{q.name}", label=f"∫ {q.label} d{'A' if kind == 'boundary' else 'V'}",
+        unit = "m²" if kind in ("boundary", "surface") else "m³"
+        q = dataclasses.replace(q, name=f"∫{q.name}", label=f"∫ {q.label} d{'A' if kind != 'region' else 'V'}",
                                 unit=f"{q.unit}·{unit}" if q.unit else unit)
     elif reduce == "mean":
         q = dataclasses.replace(q, label=f"mean {q.label}")
-    meta = res._meta(on=label, part=kind, **({"reduce": reduce} if reduce else {}))
+    meta = res._meta(on=label, part=kind, **({"reduce": reduce} if reduce else {}),
+                     **({"positions": positions} if positions is not None else {}))
     return Data(v, coords, q, label=f"{label}" + (f" ({reduce})" if reduce else ""), meta=meta)
 
 

@@ -84,7 +84,24 @@ Along a boundary the nodes follow its edges from one end (a boundary of several 
 ``piece`` tells them apart); ``reduce`` is ``"mean"`` or ``"integral"`` over the surface (boundary) or volume (region)
 of revolution, weight ``2πr dA`` (quadratic edges by Simpson's rule, quadratic triangles by their mid-edge nodes), or
 ``"max"`` (the largest modulus). Checked against the geometry: a boundary's surface ``2π∫r ds`` (0.2 %), a region's
-volume by Pappus (0.5 %), a region's maximum against the field restricted to it. Axisymmetric results.
+volume by Pappus (0.5 %), a region's maximum against the field restricted to it.
+
+In a **3D scene**, ``lp.On`` names a surface of the air's FE mesh (``"walls"``, ``"ground"``, ``"openings"``, a
+driver's wet faces; ``res.air_surfaces``) or a driver by its name (its wet faces there), the pressure kept with the
+results (``solve(…, store=)``): the values at the surface's nodes (a ``"node"`` dimension), or reduced over its area
+(``"mean"``, ``"integral"``: quadratic triangles by their mid-edge nodes; ``"max"``). Each node's coordinates come
+with the values (``Data.meta["positions"]``) and ``Data.to_csv(path, layout="rows")`` writes one row per entry and
+node — frequency, node, x, y, z, the value (re, im):
+
+.. code-block:: python
+
+   walls = res.pressure(at=lp.On("walls"))                            # over (f, node)
+   res.pressure(at=lp.On("woofer", reduce="mean"))                    # the mean pressure on the woofer's faces
+   walls.to_csv("walls.csv", layout="rows")                           # f, node, x, y, z, p re, p im
+
+A scene's parts are places of their own quantities too (:doc:`plotting`): the coil current, the electrical impedance
+and the coil excursion of a driver (``{"kind": "on", "name": "woofer"}``; none named: the first driver), the volume
+velocity of the drivers, the walls or one panel (``"drivers"``, ``"walls"``, ``"panel back"``).
 
 Derived fields
 --------------
