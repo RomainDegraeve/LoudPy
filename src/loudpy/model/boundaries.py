@@ -68,7 +68,9 @@ class Coil(Boundary):
         Fit("solid|-", "where the drive acts (the coil's edge)", usual=False)))
 
     def __post_init__(self):
-        _check_components(f"Coil({self.name!r}).direction", self.direction)
+        if self.direction not in ("r", "z"):
+            raise ModelError(f"Coil({self.name!r}).direction: 'z' (axial) or 'r' (radial), got {self.direction!r} "
+                             f"(a coil's force acts along one direction)")
         if self.motor is not None:
             raise ModelError(MOTOR_MOVED.format(where=f"lp.Coil({self.name!r})"))
 

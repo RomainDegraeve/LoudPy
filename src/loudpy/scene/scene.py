@@ -28,8 +28,9 @@ and the meshes (one per frequency band for the FE air, sized per wavelength).
 """
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
+import copy
 import hashlib
 import inspect
 import json
@@ -45,10 +46,12 @@ from loudpy.geometry.mesh_files import same_signature, write_sidecar
 from loudpy.model.materials import Material, materials
 from loudpy.errors import MeshError, ModelError, StateError
 
+if TYPE_CHECKING:
+    from loudpy.scene.driver import PlacedDriver
+
 log = logging.getLogger("loudpy")
 
 AXES = {"x": 0, "y": 1, "z": 2}
-
 
 
 def _frames_of_mounted(occ, drivers) -> list:
@@ -75,6 +78,37 @@ def _z_top(d):
     rear = np.vstack(d.driver.rear_cutout)
     r = max(d.driver.r_rear, d.driver.r_front)
     return float(max(rear[:, 1].max(), d.driver.z_front)) + 0.1 + 2 * r
+
+
+def code_signature(fn) -> str:
+    """What a cabinet builder (Python code) gives depends on: its source, its defaults, the values its closure holds
+    and the module values its code reads (a factory make(w) called with w = 0.3 and 0.5 gives two signatures); a
+    functools.partial's arguments; an object's attributes."""
+    import functools
+    parts: list = []
+    if isinstance(fn, functools.partial):
+        parts.append(repr((fn.args, sorted(fn.keywords.items()))))
+        fn = fn.func
+    try:
+        parts.append(inspect.getsource(fn))
+    except (OSError, TypeError):
+        parts.append(getattr(fn, "__qualname__", type(fn).__qualname__))
+    code = getattr(fn, "__code__", None)
+    if code is None:                                                  # (a callable object: its attributes)
+        parts.append(repr(sorted((k, repr(v)) for k, v in vars(fn).items())) if hasattr(fn, "__dict__") else "")
+        return "\n".join(parts)
+    parts += [repr(getattr(fn, "__defaults__", None)), repr(getattr(fn, "__kwdefaults__", None))]
+    for name, cell in zip(code.co_freevars, getattr(fn, "__closure__", None) or ()):
+        try:
+            parts.append(f"{name}={cell.cell_contents!r}")
+        except ValueError:                                            # (a cell not yet filled)
+            pass
+    g = getattr(fn, "__globals__", {})
+    for name in code.co_names:
+        v = g.get(name)
+        if isinstance(v, (bool, int, float, complex, str, tuple, list, dict)):
+            parts.append(f"{name}={v!r}")
+    return "\n".join(parts)
 
 @dataclass
 class Cabinet:
@@ -235,7 +269,8 @@ class Scene:
             raise ModelError(f"Scene air: {air.name!r} is a {air.kind}, not a fluid")
         air.require("rho", "c")
         self.air = air
-        self.drivers = list(drivers)
+        # (copies: a mount sets their frames, so two scenes of one driver list never move each other's drivers)
+        self.drivers: list[PlacedDriver] = [copy.copy(d) for d in drivers]
         if hasattr(cabinet, "for_drivers"):                       # lp.cabinets: the drivers set the front
             cabinet = cabinet.for_drivers(self.drivers)
         elif any(getattr(d, "mount", None) is not None for d in self.drivers):
@@ -823,10 +858,7 @@ class Scene:
         if hasattr(self.cabinet, "signature"):                    # lp.cabinets.Box / Step (parameters resolved)
             src = self._cabinet().signature()
         else:
-            try:
-                src = inspect.getsource(self.cabinet)
-            except (OSError, TypeError):
-                src = getattr(self.cabinet, "__qualname__", repr(self.cabinet))
+            src = code_signature(self.cabinet)
         drivers = []
         for d in self.drivers:
             prof = np.concatenate([np.vstack(d.driver.rear), np.vstack(d.driver.front or d.driver.rear)])

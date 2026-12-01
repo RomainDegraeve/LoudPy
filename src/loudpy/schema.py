@@ -894,13 +894,16 @@ def from_value(v, p: Param | None = None, **context) -> Any:
     keeps tuples)."""
     from loudpy.model.parameters import P
     if isinstance(v, dict):
+        if p is not None and p.kind == "mapping":                     # (its keys are names: P, h, complex …)
+            return {k: from_value(x, None, **context) for k, x in v.items()}
         if p is not None and p.kind == "frequencies" and "from" in v:
             return frequencies(v)
-        if "type" in v:
+        keys = set(v)
+        if "type" in keys and keys <= {"type", "params"} and isinstance(v["type"], str):
             return build(v, **context)
-        if "P" in v:
+        if "P" in keys and keys <= {"P", "scale", "offset"} and isinstance(v["P"], str):
             return P(v["P"], float(v.get("scale", 1.0)), float(v.get("offset", 0.0)))
-        if "complex" in v:
+        if keys == {"complex"} and isinstance(v["complex"], (list, tuple)) and len(v["complex"]) == 2:
             re, im = v["complex"]
             return complex(re, im)
         return {k: from_value(x, None, **context) for k, x in v.items()}

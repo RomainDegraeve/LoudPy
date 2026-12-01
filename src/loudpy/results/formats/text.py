@@ -111,7 +111,7 @@ def layout(table: Table, shape):
         several = len(table.sheets) > 1
         names = [_key_label(e, k) for k in keys] + (["place"] if several else []) + [_id_name(k) for k in ids] + \
             [f"{a} [m]" for a in axes]
-        by_key = {}
+        by_key: dict = {}
         for s in table.sheets:
             for c in s.columns:
                 by_key.setdefault((c.quantity.name, c.quantity.unit), c)
@@ -183,7 +183,7 @@ def layout(table: Table, shape):
     for name in dict.fromkeys(k for d in each for k in d):           # each column's point (blank: none there)
         head.append(f"{name} of each column: " + ",".join([""] * len(keys) + [d.get(name, "") for d in each]))
 
-    def blocks():
+    def by_entry():
         cols = [np.asarray(e.keys[key]) if e.keys else np.zeros(1) for key in keys]
         for s in table.sheets:
             m = len(s.points)
@@ -192,7 +192,7 @@ def layout(table: Table, shape):
                 for pc in per_col:
                     cols += [a[:, j] for a in pc]
         yield cols
-    return head, names, blocks()
+    return head, names, by_entry()
 
 
 def number_text(x) -> str:
@@ -337,7 +337,7 @@ def rebuild(st: dict, cols: list, lines: dict, meta: dict) -> Table:
     for s in st["sheets"]:
         m = s["n"]
         per = sum(n_parts(c, values) for c in s["columns"])
-        ids = {k: _values_of([lines[_id_name(k)][off + j * per] for j in range(m)]) for k in s["ids"]}
+        pid = {k: _values_of([lines[_id_name(k)][off + j * per] for j in range(m)]) for k in s["ids"]}
         P = np.column_stack([np.asarray([lines[f"{a} [m]"][off + j * per] for j in range(m)], float)
                              for a in s["axes"]]) if s["axes"] else None
         columns, c_off = [], 0
@@ -349,7 +349,7 @@ def rebuild(st: dict, cols: list, lines: dict, meta: dict) -> Table:
             v = joined(q, values, pieces)
             columns.append(Column(q, v if s.get("only") is None else v[s["only"]]))
             c_off += k
-        sheets.append(Sheet(s["name"], Points(ids, P, tuple(s["axes"]), tuple(s["shape"])), columns, s.get("only")))
+        sheets.append(Sheet(s["name"], Points(pid, P, tuple(s["axes"]), tuple(s["shape"])), columns, s.get("only")))
         off += m * per
     return Table(Entries(entries, dims), sheets, meta)
 

@@ -171,8 +171,10 @@ class Column:
 
     def at(self, k: int) -> np.ndarray:
         """Entry k's values (points,)."""
-        v = self.values[k] if self.values is not None else self.source(k)
-        return np.asarray(v).reshape(-1)
+        if self.values is not None:
+            return np.asarray(self.values[k]).reshape(-1)
+        assert self.source is not None                                # (__post_init__: values or a source)
+        return np.asarray(self.source(k)).reshape(-1)
 
     def every(self, n: int) -> np.ndarray:
         """Every entry's values (n, points)."""
@@ -189,7 +191,7 @@ class Sheet:
     name: str
     points: Points
     columns: list
-    only: np.ndarray | None = None
+    only: np.ndarray | list | None = None
 
     def __post_init__(self):
         if self.only is not None:
@@ -339,6 +341,7 @@ def _taken(c: Column, rows, entries) -> Column:
     if c.source is not None:
         src = c.source
         return Column(c.quantity, source=lambda k, e=np.asarray(entries): src(int(e[k])), complex=c.complex)
+    assert c.values is not None
     return Column(c.quantity, c.values[np.asarray(rows, np.int64)], complex=c.complex)
 
 
@@ -392,6 +395,13 @@ def _component_quantity(q: Quantity, c) -> Quantity:
     return dataclasses.replace(q, name=f"{q.name}_{c}", label=f"{q.label} {c}")
 
 
+def _components(f) -> list:
+    """A vector field's component names (r, z, theta on an axisymmetric mesh; x, y, z in 3D; its own)."""
+    from loudpy.results.quantities import component_names
+    v = np.asarray(f.values)
+    return component_names(getattr(f.mesh, "dim", 2), v.shape[1], f.meta.get("components"))
+
+
 def of_data(d) -> Table:
     """A Table of an lp.Data: its entry coordinates (f, t, mode, run) the entries (a mode's f, ζ, Q, m with them:
     meta["entries"]), its other coordinates the points (their positions: meta["positions"]), a column per
@@ -424,7 +434,7 @@ def of_data(d) -> Table:
             c = np.asarray(d.coords[k])
             ids[k] = c[g.ravel()] if c.dtype.kind in "fiu" else c[g.ravel()].astype(str)
     pdims, P = d._positions() if hasattr(d, "_positions") else (None, None)
-    positions = P if P is not None and list(pdims) == pts else None
+    positions = P if P is not None and pdims is not None and list(pdims) == pts else None
     q = d.quantity
     if comp:
         names = [str(c) for c in np.asarray(d.coords[comp])]
@@ -433,7 +443,7 @@ def of_data(d) -> Table:
     else:
         columns = [Column(q, v.reshape(n_e, n_p))]
     meta = d._header() if hasattr(d, "_header") else {}
-    return Table(Entries(keys, ent), [Sheet(d.label or q.label or q.name, Points(ids, positions, shape=shape),
+    return Table(Entries(keys, tuple(ent)), [Sheet(d.label or q.label or q.name, Points(ids, positions, shape=shape),
                                             columns)], meta)
 
 
@@ -446,8 +456,7 @@ def of_field(f) -> Table:
     tri = mesh.triangles(refine=True) if getattr(mesh, "dim", 2) == 2 else None
     points = Points({"node": np.asarray(mesh.node_tags)}, np.asarray(mesh.coords, float), cells=tri)
     v = np.asarray(f.values)
-    names = [] if v.ndim == 1 else list(f.meta.get("components") or (
-        ("x", "y", "z") if getattr(mesh, "dim", 2) == 3 and v.shape[1] == 3 else ("r", "z", "theta")))[:v.shape[1]]
+    names = [] if v.ndim == 1 else _components(f)
     if names:
         columns = [Column(_component_quantity(f.quantity, c), v[:, j][None, :]) for j, c in enumerate(names)]
     else:
@@ -551,8 +560,7 @@ def field_series(res, name: str, at) -> Table:
     for i, (mesh, ks) in enumerate(groups):
         f0 = field(ks[0])
         v = np.asarray(f0.values)
-        comps = [] if v.ndim == 1 else list(f0.meta.get("components") or (
-            ("x", "y", "z") if getattr(mesh, "dim", 2) == 3 and v.shape[1] == 3 else ("r", "z", "theta")))[:v.shape[1]]
+        comps = [] if v.ndim == 1 else _components(f0)
         cx = bool(np.iscomplexobj(v))
         if comps:
             columns = [Column(_component_quantity(f0.quantity, c), source=lambda k, j=j: np.asarray(field(k).values)[:, j],

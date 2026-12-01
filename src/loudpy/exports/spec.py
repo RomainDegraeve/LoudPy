@@ -159,7 +159,7 @@ class ExportSpec:
 
     def pieces(self, table: Table) -> list:
         """[(labels, Table)]: the table split as `split` says (a place, an entry, an item each)."""
-        out = [({}, table)]
+        out: list = [({}, table)]
         if "place" in self.split:
             out = [({**lab, "place": _slug(s.name)}, t.select(sheets=[i])) for lab, t in out
                    for i, s in enumerate(t.sheets)]

@@ -76,6 +76,8 @@ class Modes(Study):
         method       : "multishift" (n_shifts shifts over the band — None: about one per octave —, n_per_shift
                        modes each) or "arpack"
                        (n_modes around f_target)
+        n_modes      : arpack: the modes computed around f_target; physics="acoustic": every mode of the band is
+                       returned, n_modes is the first count looked for
         options      : multishift: f_targets, dedup_freq_tol_hz, mac_tol;
                        coupled: dtn_center, dtn_half, dtn_order, mac_tol, cover_zeta_max, cover_overlap,
                        max_shifts, cover_goal, cover_avoid_frac, dedup_freq_tol_hz, dedup_rel_tol,
@@ -227,19 +229,27 @@ def fourier_modes(parts, m, f_min, f_max, n_per_shift=20, f_targets=None, dedup_
 # ════════════════════════════════════════════════════════════════════════════
 #  Acoustic modes (rigid structure)
 # ════════════════════════════════════════════════════════════════════════════
-def acoustic_modes(parts, n_modes=30, f_min=20.0, f_max=20_000.0, f_target=100.0) -> Block:
-    """Modes of the air alone, (H − ω²Q) p = 0 (real symmetric), mass-normalised pᵀQp = 1."""
-    from scipy.sparse.linalg import eigsh
+ACOUSTIC_CAP = 1500                                   # most acoustic modes looked for (memory: n_dof × this)
 
+
+def acoustic_modes(parts, n_modes=30, f_min=20.0, f_max=20_000.0, f_target=100.0) -> Block:
+    """Every mode of the air alone from f_min to f_max, (H − ω²Q) p = 0 (real symmetric), mass-normalised pᵀQp = 1:
+    n_modes is the first count looked for, grown until the band is covered (at most ACOUSTIC_CAP modes: when the
+    band holds more, the modes found are kept and a ConvergenceWarning says where they stop). f_target: kept for scripts."""
+    import warnings
+
+    from loudpy.errors import ConvergenceWarning
     from loudpy.physics.systems import assemble_acoustic, meshes, nodal
     s = assemble_acoustic(parts)
     assert s.H is not None and s.Q is not None
     H, Q = s.H.tocsc().astype(float), s.Q.tocsc().astype(float)
-    n_dof = H.shape[0]
-    sigma = float((2.0 * np.pi * f_target) ** 2)
-    lam, phi = eigsh(H, M=Q, k=min(n_modes, n_dof - 2), sigma=sigma, which="LM", tol=1e-10,
-                     v0=eig.start_vector(n_dof, complex_=False))
+    lam_max = float((2.0 * np.pi * f_max) ** 2)
+    lam, phi, complete = eig.modes_up_to(H, Q, lam_max, n_modes, 1e-4 * lam_max, n_cap=max(n_modes, ACOUSTIC_CAP),
+                                         tol=1e-10)
     freqs = np.sqrt(np.maximum(lam, 0.0)) / (2.0 * np.pi)
+    if not complete:
+        warnings.warn(f"acoustic modes: the {len(freqs)} found reach {freqs[-1]:.0f} Hz, not f_max = {f_max:g} Hz — "
+                      f"the band holds more (lower f_max)", ConvergenceWarning, stacklevel=3)
     keep = (freqs >= f_min) & (freqs <= f_max)
     freqs, phi = freqs[keep], phi[:, keep]
     order = np.argsort(freqs)
@@ -250,7 +260,7 @@ def acoustic_modes(parts, n_modes=30, f_min=20.0, f_max=20_000.0, f_target=100.0
         if norm > 1e-30:
             shapes[k] /= np.sqrt(norm)
     eig.print_acoustic_summary(freqs)
-    meta = dict(n_modes=n_modes, f_min=f_min, f_max=f_max, f_target=f_target)
+    meta = dict(n_modes=n_modes, f_min=f_min, f_max=f_max, f_target=f_target, complete=complete)
     return Block(meshes(s, parts), freqs, {"p": nodal(shapes, len(s.acou.unique_tags), 1)}, {}, meta, "acou")
 
 

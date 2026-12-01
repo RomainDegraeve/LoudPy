@@ -38,7 +38,7 @@ import numpy as np
 
 from loudpy.geometry.mesh import Mesh
 from loudpy.results.data import Data, Field, spl  # noqa: F401  (spl re-exported)
-from loudpy.results.quantities import COMPONENTS, quantity
+from loudpy.results.quantities import component_index, component_names, quantity
 from loudpy.results.selection import as_selection, shaped
 from loudpy.errors import ResultsError
 
@@ -315,12 +315,13 @@ class Results:
         if self.real:
             v = np.real(v)
         q = quantity(name)
+        dim = self.blocks[0].mesh_of(name).dim                            # (2D: r, z, theta; 3D: x, y, z)
         if v.ndim == 3 and component is not None:
-            v, q = v[..., COMPONENTS[component]], quantity(f"{name}_{component}")
+            v, q = v[..., component_index(component, dim, n=v.shape[-1])], quantity(f"{name}_{component}")
         coords: dict = {self.dim: self._coord()}
         v = shaped(v, sel, coords)
         if v.ndim == len(coords) + 1:
-            coords["component"] = np.array(["r", "z", "theta"][:v.shape[-1]])
+            coords["component"] = np.array(component_names(dim, v.shape[-1]))
         from loudpy.results.selection import positions                # (each point's coordinates, for exports)
         return Data(v, coords, q, meta=self._meta(at=sel.describe(),
                                                   **positions(sel, self.blocks[0].mesh_of(name).dim)))

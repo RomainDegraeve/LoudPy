@@ -5,6 +5,20 @@ versions follow [Semantic Versioning](https://semver.org/) (0.x: the API may sti
 
 ## [Unreleased]
 
+- **No silent answers, part 2 (numbers).** Each fix has a test that failed before it (tests/test_no_silent_answers.py):
+  a 3D vector field's components are x, y, z on every path (component "z" read u_y on a part or at a point, "x"
+  raised; one helper names the components, 2D r, z, theta); a scene's exterior air uses the scene's speed of sound
+  (its DtN was sized for 343 m/s: an air at another temperature failed near a band's top); a cached cavity basis is
+  solved again when asked to a higher f_max (it was reused, shorter, and the band check passed), a cache solved
+  further is cut to the f_max asked (the same numbers whatever was cached); lp.Modes on a scene above its cavity or
+  wall basis is refused (it gave modes on a truncated basis); the acoustic modes are every mode of the band
+  (n_modes: the first count looked for; a ConvergenceWarning when the band holds more than can be looked for); the
+  spectrum's mean (and Nyquist bin) is no longer doubled; lp.Parameters(P=…, h=…) survive a document (the keys were
+  read as tags); a coil drives along one direction ("rz" refused); the transient drives every coil edge (the first
+  only) and starts consistently (M a₀ = F(0) when the signal does not start at zero); two scenes made from one
+  driver list no longer move each other's drivers; a cabinet builder's closure values and defaults are in its
+  mesh signature (make(0.3) and make(0.5) shared one mesh). Meshes and cavity caches are written whole or not at
+  all (loudpy.atomic).
 - **Exports: any data, one file or several (lp.ExportSpec).** An export as plain data: items (quantities or FE
   fields) × places (any place, several parts, clicked curves) × entries (every one, a list, a range, the modes of one
   order, a sweep's runs; computed entries only, never interpolated), its values (as shown, re/im, abs/phase, dB/phase,

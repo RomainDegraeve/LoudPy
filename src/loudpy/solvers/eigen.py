@@ -54,6 +54,32 @@ def start_vector(n: int, seed: int = 0, complex_: bool = True) -> np.ndarray:
     return v + 1j * rng.standard_normal(n) if complex_ else v
 
 
+def modes_up_to(K, M, lam_max: float, n_start: int, shift: float, opinv=None, n_cap: int | None = None,
+                tol: float = 0.0):
+    """
+    Every eigenpair K x = λ M x (real symmetric) with λ ≤ lam_max: shift-invert just below the spectrum (−shift),
+    the count grown (× 1.5) from n_start until the largest λ found passes lam_max — or the count reaches n_cap or
+    the size of the problem. Returns (λ sorted, vectors, complete): complete is False when the count stopped at
+    n_cap before lam_max (the band holds more modes than were looked for: say so).
+    """
+    from scipy.sparse.linalg import eigsh
+    size = K.shape[0] - 2
+    cap = size if n_cap is None else min(size, int(n_cap))
+    n = int(n_start)
+    while True:
+        n = max(1, min(n, cap))
+        lam, vec = eigsh(K, k=n, M=M, sigma=-shift, which="LM", OPinv=opinv, tol=tol,
+                         v0=start_vector(K.shape[0], complex_=False))     # reproducible
+        o = np.argsort(lam)
+        lam, vec = lam[o], vec[:, o]
+        if lam[-1] >= lam_max or n >= cap:
+            break
+        n = int(n * 1.5)
+    complete = bool(lam[-1] >= lam_max or n >= size)
+    keep = lam <= lam_max
+    return lam[keep], vec[:, keep], complete
+
+
 def arpack_eigs(op: LinearOperator, k: int, maxiter: int = 30_000,
                 seed: int | None = 0) -> tuple:
     """

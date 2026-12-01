@@ -19,6 +19,7 @@ import numpy as np
 
 from loudpy.geometry.frame import as_frame, is_single
 from loudpy.geometry.gmsh_session import gmsh_module as _gmsh
+from loudpy.atomic import write_atomic
 from loudpy.errors import MeshError
 
 if TYPE_CHECKING:                                        # annotations only (physics is a higher layer)
@@ -228,8 +229,7 @@ def mesh_cavity(msh_path, cavity_volume, center, r_c, z_b, h_near, h_far, d_near
     ramps.update(refine or {})
     size_field(ramps, {**dict(zip(names, drivers)), "walls": walls, **(parts or {})}, h_far, cap=False)
     gmsh.model.mesh.generate(3)
-    Path(msh_path).parent.mkdir(parents=True, exist_ok=True)
-    gmsh.write(str(msh_path))
+    write_atomic(msh_path, lambda tmp: gmsh.write(str(tmp)))          # (an interrupted rebuild keeps the old mesh)
     return driver, walls
 
 
@@ -385,7 +385,7 @@ def mesh_exterior(msh_path, volume, dtn: HalfSpaceDtN, center, r_f, z_front, h_n
     size_field(ramps, {**groups, **(parts or {})}, h_far, cap=False)
     gmsh.model.mesh.generate(3)
     Path(msh_path).parent.mkdir(parents=True, exist_ok=True)
-    gmsh.write(str(msh_path))
+    write_atomic(msh_path, lambda tmp: gmsh.write(str(tmp)))
     return {k: len(v) for k, v in groups.items()}
 
 
@@ -408,5 +408,5 @@ def mesh_volume(msh_path, volume, classify, refine, h_far, parts=None):
     size_field(refine, {**groups, **(parts or {})}, h_far)
     gmsh.model.mesh.generate(3)
     Path(msh_path).parent.mkdir(parents=True, exist_ok=True)
-    gmsh.write(str(msh_path))
+    write_atomic(msh_path, lambda tmp: gmsh.write(str(tmp)))
     return {k: len(v) for k, v in groups.items()}

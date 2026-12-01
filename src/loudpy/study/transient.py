@@ -49,8 +49,6 @@ class Transient(Study):
     def solve(self, n_steps: int | None = None, duration: float | None = None, output=None) -> TimeResults:
         """Integrate in time (generalized-α, Newton for the geometric nonlinearity) for n_steps steps or a
         duration [s]; returns TimeResults. output: an lp.Output (fields kept, every n-th step, full-rate probes)."""
-        from loudpy.fem.assembly import cell_tabulation
-        from loudpy.fem.kernels import boundary_load_kernel
         from loudpy.physics.structural import MecaAssemblerNL
         from loudpy.physics.systems import meshes, nodal, System
         from loudpy.solvers.time import free_dof_reducer, generalized_alpha_newton
@@ -70,8 +68,8 @@ class Transient(Study):
         coils = select(parts, "coil")
         if not coils:
             raise ModelError("the model has no coil boundary (lp.Coil)")
-        coil = coils[0]
-        comp = 1 if tuple(coil.direction) == (1,) else 0               # axial (z) or radial (r) drive
+        comps = {1 if tuple(c.direction) == (1,) else 0 for c in coils}   # axial (z) or radial (r) drive
+        comp = max(comps)
 
         nl = MecaAssemblerNL(parts)
         n_dof = nl.matrix_size
@@ -81,18 +79,8 @@ class Transient(Study):
         M_red = M_full[free, :][:, free].tocsc()
         reduce = free_dof_reducer(K_T0, free)                           # one CSR pattern for every tangent
 
-        # unit coil force pattern on the free DOFs (consistent nodal forces, normalised to a sum of 1)
-        pos = {int(t): i for i, t in enumerate(coil.node_tags)}
-        F = np.zeros(n_dof)
-        edges = np.asarray(coil.edges)
-        ec = np.ascontiguousarray([[coil.node_coords[pos[int(t)]][:2] for t in edge] for edge in edges], dtype=float)
-        N, dN, w = cell_tabulation(1, edges.shape[1])
-        fe = np.empty(edges.shape)
-        boundary_load_kernel(ec, N, dN, w, np.ones((len(ec), len(w))), True, fe)   # ∫ N 2πr ds
-        for i, edge in enumerate(edges):
-            for k, t in enumerate(edge):
-                F[2 * nl.tag_to_local[int(t)] + comp] += fe[i, k]
-        F_red = F[free] / F[free].sum()
+        F_red = coil_force(coils, nl, n_dof)[free]
+        F_red = F_red / F_red.sum()
 
         def tangent(u_full):
             K_T, _, C, F_int = nl.assemble_tangent(u_full)
@@ -112,3 +100,24 @@ class Transient(Study):
         from loudpy.results.output import apply
         self.results = self._finish(apply(TimeResults([block], meta, self.model.boundary_nodes()), output))
         return self.results
+
+
+def coil_force(coils, nl, n_dof) -> np.ndarray:
+    """The coil force pattern on the structure's DOFs (n_dof,): every coil edge's consistent nodal forces ∫ N 2πr ds,
+    each along its coil's direction (r: DOF 0, z: DOF 1 of a node) — the frequency response's (physics.forcing)
+    before its normalisation."""
+    from loudpy.fem.assembly import cell_tabulation
+    from loudpy.fem.kernels import boundary_load_kernel
+    F = np.zeros(n_dof)
+    for coil in coils:
+        comp = 1 if tuple(coil.direction) == (1,) else 0
+        pos = {int(t): i for i, t in enumerate(coil.node_tags)}
+        edges = np.asarray(coil.edges)
+        ec = np.ascontiguousarray([[coil.node_coords[pos[int(t)]][:2] for t in edge] for edge in edges], dtype=float)
+        N, dN, w = cell_tabulation(1, edges.shape[1])
+        fe = np.empty(edges.shape)
+        boundary_load_kernel(ec, N, dN, w, np.ones((len(ec), len(w))), True, fe)
+        for i, edge in enumerate(edges):
+            for k, t in enumerate(edge):
+                F[2 * nl.tag_to_local[int(t)] + comp] += fe[i, k]
+    return F

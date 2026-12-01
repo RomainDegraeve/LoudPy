@@ -125,9 +125,8 @@ def component_names(x) -> list[str]:
     if not is_vector(x):
         return []
     if is_field(x):
-        names = list(x.meta.get("components") or (("x", "y", "z") if x.mesh.dim == 3 and _values(x).shape[1] == 3
-                                                    else ("r", "z", "theta")))
-        return names[:_values(x).shape[1]]
+        from loudpy.results.quantities import component_names as names_of
+        return names_of(x.mesh.dim, _values(x).shape[1], x.meta.get("components"))
     return [str(c) for c in np.asarray(x.coords["component"])]
 
 

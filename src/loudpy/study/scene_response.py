@@ -46,8 +46,14 @@ def coil_force(scene, drivers, drive):
     return drivers.coil_forces([d.driver.coil_nodes for d in scene.drivers], np.asarray(amps, complex))
 
 
+def _log_info(message: str) -> None:
+    from loudpy._log import info
+    info(message)
+
+
 def cavity_modes(scene):
-    """Cavity modes of the scene's cavity mesh (cached next to it, rebuilt when the mesh is newer)."""
+    """Cavity modes of the scene's cavity mesh (cached next to it; solved again when the mesh is newer, or the cache
+    was solved to a lower f_max — or one it does not say — or for another speed of sound)."""
     from loudpy.physics.modal import CavityModes
     msh = Path(scene.cavity_mesh)
     h5 = msh.with_name(msh.stem + "_modes.h5")
@@ -57,8 +63,12 @@ def cavity_modes(scene):
         return cav
     if h5.exists() and h5.stat().st_mtime > msh.stat().st_mtime:
         cav = CavityModes.load(h5)
-        if np.isclose(cav.freqs[-1], 0) or cav.c != scene.c:
-            cav = None
+        f_max = float(scene._cavity.f_max)
+        if np.isclose(cav.freqs[-1], 0) or cav.c != scene.c or not cav.f_max >= f_max * (1 - 1e-9):
+            cav = None                                                # (a shorter basis: solved again, not reused)
+        elif cav.f_max > f_max:                                       # (one solved further: its modes to f_max, as
+            keep = cav.freqs <= f_max * (1 + 1e-12)                   #  a fresh solve gives — the same numbers
+            cav.kappa2, cav.psi, cav.f_max = cav.kappa2[keep], cav.psi[:, keep], f_max   # whatever was cached)
     else:
         cav = None
     if cav is None:
@@ -418,7 +428,7 @@ def solve(study, freqs, store=None, chunk_hz=50.0, rtol=1e-7, log=None):
         if not sel:
             continue
         ext = ExteriorFE(str(b["path"]), dtn, min(b["f_hi"], f_top), front=front_name, surfaces=["openings"],
-                         truncation=scene._open.truncation)
+                         c=scene.c, truncation=scene._open.truncation)      # (the scene's air: its c sizes G)
         if len(scene.drivers) == 1:
             ext.couple_driver(drivers, profiles, patch=[front_name])
         else:
@@ -500,6 +510,8 @@ def coupled_modes(study, f_max=None):
     scene = study.model
     if scene.configuration != "cavity":
         raise NotImplementedError("lp.Modes on a scene: the cavity configuration (drivers + cavity modes)")
+    if f_max is not None:                                             # (modes above a basis's cut-off: refused)
+        check_bases(scene, [f_max], _log_info)
     drivers = multidriver(scene)
     cav = cavity_modes(scene)
     cpl = cavity_coupling(scene, drivers, cav)
@@ -524,6 +536,10 @@ def wall_modes(study, f_max=None):
     scene = study.model
     if scene._walls is None:
         raise ModelError("the scene has no elastic walls: call scene.walls(…)")
+    cut = scene.walls_f_max()
+    if f_max is not None and cut is not None and cut < f_max * (1 - 1e-9):
+        raise ModelError(f"wall modes up to {f_max:g} Hz, above where the walls' modes stop ({cut:g} Hz): raise "
+                         f"walls(f_max=…)")
     w = scene_walls(scene, cavity_modes(scene) if scene._cavity is not None else None)
     keep = w.freq <= (f_max if f_max is not None else np.inf)
     groups = {"walls": MeshGroup("walls", 2, "tri3", w.walls.cells)}

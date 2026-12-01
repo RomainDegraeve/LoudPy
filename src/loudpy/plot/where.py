@@ -248,12 +248,12 @@ def parts_at(res, field: str | None, point) -> list[tuple[str, float]]:
         labels = np.asarray(w["panel"]).astype(str) if "panel" in w else np.full(len(cells), "walls")
         centres = X[cells[:, :3]].mean(axis=1)
         k = int(np.argmin(np.linalg.norm(centres - p, axis=1)))
-        d = float(np.linalg.norm(centres[k] - p))
+        dist = float(np.linalg.norm(centres[k] - p))
         for n in names:
             if n == f"panel {labels[k]}":
-                out.append((n, d))
+                out.append((n, dist))
             elif n == "walls":
-                out.append((n, d * (1 + 1e-9)))                       # (the panel first, then all the walls)
+                out.append((n, dist * (1 + 1e-9)))                    # (the panel first, then all the walls)
     if field in ("driver", "source"):
         for n in names:
             if n in frames:

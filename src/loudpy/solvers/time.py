@@ -97,6 +97,12 @@ def generalized_alpha_newton(tangent, M_red, reduce, free, n_dof, F_base, signal
     results_v = [np.zeros(n_dof, dtype=np.float64)]
     results_a = [np.zeros(n_dof, dtype=np.float64)]
     time_array = [0.0]
+    f0 = F_base * float(np.real(signal[0]))
+    if np.any(f0):                                                    # a consistent start: M a₀ = F(0) − F_int(0)
+        from scipy.sparse.linalg import spsolve                       # (at rest; the generalised-α order kept)
+        _, _, F_int0 = tangent(np.zeros(n_dof))
+        a_n = np.asarray(spsolve(M_red.tocsc(), f0 - np.asarray(F_int0)[free]), dtype=np.float64)
+        results_a[0][free] = a_n
 
     from loudpy import progress
     f_peak = float(np.linalg.norm(F_base) * np.max(np.abs(np.real(signal))))

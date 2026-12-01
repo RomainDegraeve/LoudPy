@@ -116,7 +116,8 @@ def probe_signal(res, name: str, field: str = "u", component: str | None = None)
     """The full-rate values of a field at a probe (lp.Output(probes=…)) as an lp.Data over the coordinate."""
     from loudpy.results.data import Data
     from loudpy.results.quantities import quantity
-    from loudpy.results.results import COMPONENTS
+    from loudpy.results.places import field_dim
+    from loudpy.results.quantities import component_index, component_names
     att = res.attachments.get(PROBES)
     if not att:
         raise ResultsError("these results have no probes (solve with output=lp.Output(probes={…}))")
@@ -132,8 +133,9 @@ def probe_signal(res, name: str, field: str = "u", component: str | None = None)
     q = quantity(field)
     coords: dict = {att["meta"]["dim"]: np.asarray(att["values"])}
     if v.ndim == 2:
+        dim = field_dim(res, field)
         if component is not None:
-            v, q = v[:, COMPONENTS[component]], quantity(f"{field}_{component}")
+            v, q = v[:, component_index(component, dim, n=v.shape[1])], quantity(f"{field}_{component}")
         else:
-            coords["component"] = np.array(["r", "z", "theta"][:v.shape[1]])
+            coords["component"] = np.array(component_names(dim, v.shape[1]))
     return Data(v, coords, q, meta={"probe": name, "at": att["meta"]["points"][name]})

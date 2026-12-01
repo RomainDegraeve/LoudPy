@@ -27,6 +27,7 @@ import numpy as np
 
 from loudpy.results.quantities import Quantity, quantity as as_quantity
 from loudpy.errors import ResultsError, SelectionError
+from loudpy.atomic import write_atomic  # noqa: F401  (results' writers import it from here)
 
 P_REF = 20e-6
 
@@ -46,16 +47,6 @@ def mat_name(s: str) -> str:
     s = re.sub(r"\W+", "_", s).strip("_") or "x"
     return s if s[0].isalpha() else "x_" + s
 
-
-def write_atomic(path: Path, write):
-    """Write a file through a temporary file renamed at the end (safe on synced folders); `write(tmp)`
-    writes the temporary file. Returns the path."""
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.stem + ".tmp" + path.suffix)
-    write(tmp)
-    tmp.replace(path)
-    return path
 
 
 # ════════════════════════════════════════════════════════════════════════════
@@ -305,6 +296,9 @@ class Data:
         n = len(x)
         w = np.hanning(n) if window == "hann" else np.ones(n)
         X = np.fft.rfft(x * (w[:, None] if x.ndim > 1 else w), axis=0) * 2.0 / (n * w.mean())
+        X[0] /= 2.0                                                   # (single-sided: the mean once,
+        if n % 2 == 0:                                                #  and the Nyquist bin of an even n)
+            X[-1] /= 2.0
         f = np.fft.rfftfreq(n, d=float(t[1] - t[0]))
         coords = {"f": f, **{k: v for k, v in self.coords.items() if k != "t"}}
         return Data(X, coords, self.quantity, self.label, {**self.meta, "window": window or "rectangular"})
@@ -490,11 +484,16 @@ class Field:
         of strain / stress."""
         if not self.is_vector:
             raise ValueError(f"{self.name} is a scalar field")
-        names = list(self.meta.get("components") or (("x", "y", "z") if self.mesh.dim == 3 and self.values.shape[1] == 3
-                                                     else ("r", "z", "theta")))
-        if c not in names or names.index(c) >= self.values.shape[1]:
+        names = self.component_names()
+        if c not in names:
             raise ValueError(f"{self.name} has no {c!r} component (components: {names[:self.values.shape[1]]})")
         return self.with_values(self.values[:, names.index(c)], f"{self.name}_{c}")
+
+    def component_names(self) -> list[str]:
+        """The names of the components of a vector field: r, z, theta (axisymmetric mesh) or x, y, z (3D mesh), or
+        its own (meta["components"]: strain rr, zz …)."""
+        from loudpy.results.quantities import component_names
+        return component_names(self.mesh.dim, self.values.shape[1], self.meta.get("components"))
 
     def magnitude(self) -> "Field":
         """Modulus per node (Euclidean norm of the component moduli for a vector field)."""
@@ -563,7 +562,7 @@ class Field:
             return v[0]
         coords = {sel.dim: sel.coord}
         if v.ndim > 1:
-            coords["component"] = np.array(list(self.meta.get("components") or ("r", "z", "theta"))[:v.shape[1]])
+            coords["component"] = np.array(self.component_names())
         meta = {k: v_ for k, v_ in self.meta.items() if k != "components"}
         return Data(v, coords, self.quantity, meta={**meta, self.coord: self.coordinate, "at": sel.describe()})
 
@@ -591,8 +590,7 @@ class Field:
         names = ["r", "z"] if self.mesh.dim == 2 else ["x", "y", "z"]
         cols = {n: self.mesh.coords[:, i] for i, n in enumerate(names)}
         v = self.values
-        names = list(self.meta.get("components") or ("r", "z", "theta"))
-        comps = [""] if v.ndim == 1 else [f"_{c}" for c in names[:v.shape[1]]]
+        comps = [""] if v.ndim == 1 else [f"_{c}" for c in self.component_names()]
         for j, c in enumerate(comps):
             vj = v if v.ndim == 1 else v[:, j]
             if np.iscomplexobj(vj):

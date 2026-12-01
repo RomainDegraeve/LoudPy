@@ -137,4 +137,21 @@ def quantity(q) -> Quantity:
     return Quantity(str(q), str(q))
 
 
-COMPONENTS = {"r": 0, "z": 1, "theta": 2}           # columns of the axisymmetric vector fields (u, v, a)
+AXES = {2: ("r", "z", "theta"), 3: ("x", "y", "z")}  # a vector field's components on a 2D (axisymmetric) / 3D mesh
+
+
+def component_names(dim: int, n: int | None = None, given=None) -> list[str]:
+    """The names of a vector field's components on a mesh of dimension dim — r, z, theta (axisymmetric) or x, y, z
+    (3D) —, or those the field gives (its meta["components"]); the first n."""
+    names = list(given or AXES[3 if int(dim) == 3 else 2])
+    return names if n is None else names[:n]
+
+
+def component_index(component: str, dim: int, given=None, n: int | None = None) -> int:
+    """The column of a component of a vector field on a mesh of dimension dim (component_names); refused, with the
+    components there are, when it has none of that name."""
+    from loudpy.errors import ResultsError
+    names = component_names(dim, n, given)
+    if component not in names:
+        raise ResultsError(f"no component {component!r} here (components: {', '.join(names)})")
+    return names.index(component)

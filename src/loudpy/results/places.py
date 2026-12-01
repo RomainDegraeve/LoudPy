@@ -176,7 +176,7 @@ def region_items(res, mesh) -> dict:
         try:
             sel = from_text(it["on"], sels) if it.get("on") not in (None, "", "None") else Group(name)
             sels[name] = sel
-            groups = [n for n in mesh.names(2) if n in sel.domains(doms)]
+            groups = [n for n in mesh.names(2) if doms is not None and n in sel.domains(doms)]
         except Exception:                                            # noqa: BLE001  (a selector of another mesh)
             continue
         if groups and name not in mesh.names(2):
@@ -337,9 +337,9 @@ def _values(res, name: str, on, reduce, curves=None, groups=None):
         drv, kind = parts[many[0]][0], parts[many[0]][1]
         rows = np.concatenate([parts[n][2] for n in many])
         w = np.concatenate([parts[n][3] for n in many])
-        rows, first = np.unique(rows, return_index=True)               # (a node in two parts: once, weights added)
+        rows, once = np.unique(rows, return_index=True)                # (a node in two parts: once, weights added)
         w = np.bincount(np.searchsorted(rows, np.concatenate([parts[n][2] for n in many])), weights=w,
-                        minlength=len(rows)) if len(many) > 1 else w[first]
+                        minlength=len(rows)) if len(many) > 1 else w[once]
         on = " + ".join(many)
         from loudpy.geometry.frame import Frame
         d = next(d for d in res.attachments["scene"]["meta"]["drivers"] if d["name"] == drv)
@@ -359,7 +359,7 @@ def _values(res, name: str, on, reduce, curves=None, groups=None):
         psi = np.asarray(res.attachments["room"]["psi"], float)[rows]
         yield "surface", on, tags, None, w, np.asarray(mesh.coords, float)[rows], res._stacked("P_room") @ psi.T
         return
-    first = None
+    first: np.ndarray | None = None
     for b in res.blocks:
         if name not in b.fields:
             raise ResultsError(f"no field {name!r} in block {b.label!r} (fields: {list(b.fields)})")
@@ -375,11 +375,20 @@ def _values(res, name: str, on, reduce, curves=None, groups=None):
         yield kind, label, tags, s, w, here, v
 
 
+def field_dim(res, name: str) -> int:
+    """The dimension of the mesh a field of results lies on (3: x, y, z components), 2 when it has none of its own
+    (a scene's drivers: their axisymmetric r, z, theta)."""
+    blocks = getattr(res, "blocks", None) or []
+    if not blocks or name not in getattr(blocks[0], "fields", {}):
+        return 2
+    return int(blocks[0].mesh_of(name).dim)
+
+
 def evaluate(res, name: str, on, reduce: str | None = None, component: str | None = None, curves=None,
              groups=None):
     """A field on a named part for every entry (module docstring): lp.Data."""
     from loudpy.results.data import Data
-    from loudpy.results.quantities import COMPONENTS, quantity
+    from loudpy.results.quantities import component_index, component_names, quantity
     if reduce not in REDUCE:
         raise ResultsError(f"lp.On: reduce is one of {REDUCE}, got {reduce!r}")
     parts, kind, label, first = [], None, "", None
@@ -407,8 +416,9 @@ def evaluate(res, name: str, on, reduce: str | None = None, component: str | Non
         v = np.real(v)
     q = quantity(name)
     vector = v.ndim == (3 if reduce is None else 2)
+    dim = field_dim(res, name)
     if vector and component is not None:
-        v, q = v[..., COMPONENTS[component]], quantity(f"{name}_{component}")
+        v, q = v[..., component_index(component, dim, n=v.shape[-1])], quantity(f"{name}_{component}")
         vector = False
     coords: dict = {res.dim: res._coord()}
     positions = None
@@ -417,7 +427,7 @@ def evaluate(res, name: str, on, reduce: str | None = None, component: str | Non
         along = kind == "boundary" and s is not None                  # (a driver's boundary in a scene: its nodes)
         coords["s" if along else "node"] = s if along else tags
     if vector:
-        coords["component"] = np.array(["r", "z", "theta"][:v.shape[-1]])
+        coords["component"] = np.array(component_names(dim, v.shape[-1]))
     if reduce == "max":
         q = q.part("abs") if q.complex else q
         q = dataclasses.replace(q, label=f"max |{q.label}|")

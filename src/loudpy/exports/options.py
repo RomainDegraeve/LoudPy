@@ -120,7 +120,8 @@ def every_export(res, places_per_kind: int = 1) -> list:
     loudpy.plot.spec.every_spec) written in turn in each format, layout and way of writing complex values; every
     field at every entry; two items on two places; a split export."""
     from loudpy.plot.spec import every_spec
-    seen, specs = set(), []
+    seen: set = set()
+    specs: list[dict] = []
     for p in every_spec(res, places_per_kind):
         if p.get("quantity") in (None, "field") or p.get("transform"):
             continue
@@ -136,14 +137,15 @@ def every_export(res, places_per_kind: int = 1) -> list:
         specs.append({"items": [{"quantity": "field", "field": f}]})
     on = [s for s in specs if s.get("places") and s["places"][0].get("kind") == "on"]
     if len(specs) >= 2:
-        two = {"items": specs[0]["items"] + specs[1]["items"], "places": specs[0].get("places", []) +
+        two: dict = {"items": specs[0]["items"] + specs[1]["items"], "places": specs[0].get("places", []) +
                specs[1].get("places", [])}
         specs.append(two)
     if on:
         specs.append({**on[0], "split": ["entry"], "entries": {"index": [0, len(res) - 1] if len(res) > 1 else [0]}})
     formats = list(FORMATS)
     values = ["re/im", "abs/phase", "db/phase", "complex", "as shown"]
-    out, gathered = [], []
+    out: list = []
+    gathered: list = []
     for i, s in enumerate(specs):
         try:
             tables = gather(res, ExportSpec(**s))
@@ -175,6 +177,7 @@ def _fitting(i: int, s: dict, tables: list, formats: list, values: list) -> Expo
                 first = first or e
                 if all(fmt.why_not(t, e.shape()) is None for t in tables):
                     return e
+    assert first is not None
     return first
 
 __all__ = ["options", "preview", "every_export", "item_label"]

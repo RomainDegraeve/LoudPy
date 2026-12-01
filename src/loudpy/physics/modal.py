@@ -35,7 +35,6 @@ through the off-diagonal blocks of S D Sᵀ + R, i.e. through the air.
 """
 from __future__ import annotations
 
-from pathlib import Path
 
 import numpy as np
 import scipy.linalg as sla
@@ -47,7 +46,8 @@ from loudpy.fem.tet10 import assemble_p2, surface_quadrature
 from loudpy.geometry.frame import as_frame
 from loudpy.geometry.meshing3d import read_p2_mesh
 from loudpy.model.materials import C_AIR, RHO_AIR
-from loudpy.solvers.eigen import start_vector
+from loudpy.atomic import write_atomic
+from loudpy.solvers.eigen import modes_up_to
 from loudpy.errors import ModelError, SelectionError
 
 
@@ -66,6 +66,7 @@ class CavityModes:
         self.kappa2 = None                               # (n_modes,) κ_n² = (ω_n / c)²
         self.psi = None                                  # (n, n_modes), ψᵀMψ = I
         self.c = C_AIR
+        self.f_max = np.nan                              # the frequency the modes were solved up to [Hz]
         self._K = self._M = self._lu = None
         self._shift = 0.0                                # (K + shift M) is what _lu factorises
 
@@ -115,17 +116,8 @@ class CavityModes:
             self._lu, self._shift = spla.splu((self._K + shift * self._M).tocsc()), shift
             opinv = spla.LinearOperator(self._K.shape, matvec=self._lu.solve, dtype=float)
         n = n_guess or int(1.4 * self.volume * (2 * np.pi * f_max / c) ** 3 / (6 * np.pi ** 2)) + 30
-        while True:
-            n = min(n, len(self.nodes) - 2)
-            lam, vec = spla.eigsh(self._K, k=n, M=self._M, sigma=-shift, which="LM", OPinv=opinv,
-                                  v0=start_vector(len(self.nodes), complex_=False))   # reproducible
-            o = np.argsort(lam)
-            lam, vec = lam[o], vec[:, o]
-            if lam[-1] >= k_max2 or n >= len(self.nodes) - 2:
-                break
-            n = int(n * 1.5)
-        keep = lam <= k_max2
-        lam, vec = lam[keep], vec[:, keep]
+        lam, vec, _ = modes_up_to(self._K, self._M, k_max2, n, shift, opinv=opinv)   # (every mode up to f_max)
+        self.f_max = float(f_max)
         lam[0] = 0.0
         vec[:, 0] = 1.0 / np.sqrt(self.volume)                 # exact constant mode
         self.kappa2, self.psi = lam, vec
@@ -156,17 +148,20 @@ class CavityModes:
 
     # ── storage ────────────────────────────────────────────────────────────
     def save(self, path):
-        """Write the mesh and the modes to an HDF5 file."""
+        """Write the mesh and the modes to an HDF5 file (whole or not at all), with the f_max they were solved to."""
         import h5py
-        Path(path).parent.mkdir(parents=True, exist_ok=True)
-        with h5py.File(path, "w") as f:
-            f["nodes"], f["tets"], f["patch_tris"] = self.nodes, self.tets, self.patch_tris
-            f["kappa2"], f["psi"] = self.kappa2, self.psi.astype(np.float32)
-            f.attrs["c"], f.attrs["volume"] = self.c, self.volume
-            for k, v in self.surfaces.items():
-                f[f"surfaces/{k}"] = v
-            for k, v in self.patches.items():
-                f[f"patches/{k}"] = v
+
+        def write(tmp):
+            with h5py.File(tmp, "w") as f:
+                f["nodes"], f["tets"], f["patch_tris"] = self.nodes, self.tets, self.patch_tris
+                f["kappa2"], f["psi"] = self.kappa2, self.psi.astype(np.float32)
+                f.attrs["c"], f.attrs["volume"] = self.c, self.volume
+                f.attrs["f_max"] = float(getattr(self, "f_max", np.nan))
+                for k, v in self.surfaces.items():
+                    f[f"surfaces/{k}"] = v
+                for k, v in self.patches.items():
+                    f[f"patches/{k}"] = v
+        write_atomic(path, write)
 
     @classmethod
     def load(cls, path):
@@ -176,6 +171,7 @@ class CavityModes:
             obj = cls(f["nodes"][()], f["tets"][()], f["patch_tris"][()])
             obj.kappa2, obj.psi = f["kappa2"][()], f["psi"][()].astype(float)
             obj.c, obj.volume = float(f.attrs["c"]), float(f.attrs["volume"])
+            obj.f_max = float(f.attrs.get("f_max", np.nan))           # (a cache written before: unknown, NaN)
             if "surfaces" in f:
                 obj.surfaces = {k: f[f"surfaces/{k}"][()] for k in f["surfaces"]}
             if "patches" in f:

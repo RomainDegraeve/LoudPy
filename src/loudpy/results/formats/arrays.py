@@ -70,7 +70,8 @@ def _entry_arrays(table: Table, shape) -> dict:
 
 
 def _unique(names: list) -> list:
-    out, seen = [], {}
+    out: list = []
+    seen: dict = {}
     for n in names:
         k = seen.get(n, 0)
         seen[n] = k + 1
