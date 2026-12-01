@@ -32,7 +32,7 @@ def _shown(d):
     return d.abs() if np.iscomplexobj(d.values) else d
 
 
-def _auto_logy(d) -> bool:
+def auto_logy(d) -> bool:
     """Log axis for frequency-domain moduli spanning > 1.5 decades; linear for signals, levels, phases."""
     q = d.quantity
     if d.dims[0] != "f" or q.unit.startswith("dB") or q.kind in ("phase", "level") or q.unit in ("", "%", "°", "rad"):
@@ -104,7 +104,7 @@ def line(d, ax=None, label=None, logx=None, logy=None, title=None, legend=None, 
     else:
         raise ValueError("line() takes 1D or 2D data")
     x_axis(ax, dims[0], x, logx)
-    if logy if logy is not None else _auto_logy(s):
+    if logy if logy is not None else auto_logy(s):
         ax.set_yscale("log")
     ax.set_ylabel(s.quantity.axis_label())
     if legend if legend is not None else (s.ndim == 2 or bool(d.label or label)):

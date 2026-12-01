@@ -67,7 +67,7 @@ def _cmap(s, quantity_kind: str):
     return name
 
 
-def _colour_range(s, values):
+def colour_range(s, values):
     """(vmin, vmax) from the style: explicit, a dB range below the top, symmetric about 0, or automatic."""
     vmin, vmax = s.get("vmin"), s.get("vmax")
     v = np.asarray(values, float)
@@ -176,7 +176,7 @@ def draw(resolved, ax=None, style: dict | None = None, **kwargs):
         return ax
     if view == "map":
         vals = np.asarray(d.values, float)
-        vmin, vmax = _colour_range(s, vals)
+        vmin, vmax = colour_range(s, vals)
         fin = vals[np.isfinite(vals)]
         if vmin is None and vmax is None and len(fin):                # the range the bands and isolines span
             if d.quantity.unit == "dB":

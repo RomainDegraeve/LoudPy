@@ -602,7 +602,7 @@ def _import(spec: str, folder):
     return getattr(module, fn)
 
 
-def _geometry_node(g):
+def geometry_node(g):
     """A geometry as a document holds it: a file's absolute path, an lp.InBaffle's or lp.FreeAir's node (its driver's
     file absolute); None for a Python builder (no document can hold it)."""
     from loudpy.geometry.air2d import FreeAir, InBaffle
@@ -621,7 +621,7 @@ def _geometry_node(g):
 
 def _describe_model(m) -> dict:
     from loudpy.model.script import default_library
-    geometry = _geometry_node(m.source.path if m.source.path is not None else m.source.builder)
+    geometry = geometry_node(m.source.path if m.source.path is not None else m.source.builder)
     if geometry is None:
         raise ModelError("the geometry is a Python builder: a document needs a geometry file (.geo, STEP …) or an "
                          "lp.InBaffle")
@@ -641,7 +641,7 @@ def _describe_model(m) -> dict:
 def _driver_params(driver, placed: str = "") -> dict:
     """The Driver.from_modes parameters of a driver (as it is now: its source)."""
     src = driver.source or {}
-    geometry = _geometry_node(src.get("geometry"))
+    geometry = geometry_node(src.get("geometry"))
     if not src.get("path") or src.get("rear") is None or geometry is None:
         raise ModelError(f"driver {placed or driver.name!r} was not made by lp.Driver.from_modes with a geometry "
                          "file (or an lp.InBaffle): a document cannot hold it")
@@ -676,7 +676,7 @@ def _same_driver(driver, node: dict) -> bool:
     return json.dumps(now, sort_keys=True, default=str) == json.dumps(want, sort_keys=True, default=str)
 
 
-def _place_params(d) -> dict:
+def place_params(d) -> dict:
     """The parameters of a placed driver's Driver.place node: its mount (lp.Mount), else where its axis is (and its
     direction when it does not face +z)."""
     if getattr(d, "mount", None) is not None:
@@ -712,7 +712,7 @@ def _describe_scene(s) -> dict:
     for d in s.drivers:
         dp = _driver_params(d.driver, d.name)
         drivers.append({"driver": {"type": "Driver.from_modes", "params": dp},
-                        "place": {"type": "Driver.place", "params": _place_params(d)}})
+                        "place": {"type": "Driver.place", "params": place_params(d)}})
     settings = []
     for attr in ("_cavity_spec", "_open_spec", "_walls_spec", "_room_spec"):
         spec = getattr(s, attr)
