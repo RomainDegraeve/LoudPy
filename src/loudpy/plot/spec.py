@@ -153,7 +153,8 @@ def _control(dim, values, index) -> Control:
 
 def _layered(res, name) -> bool:
     """Whether a field can be drawn as a scene in layers (view "view3d"): a scene's response, its air's pressure kept."""
-    return is_scene(res) and name == "p" and getattr(res, "kind", "") == "frequency" and "p" in (res.names or [])
+    return is_scene(res) and name in ("p", COUPLED) and getattr(res, "kind", "") == "frequency" and \
+        "p" in (res.names or [])
 
 
 @dataclass
@@ -424,10 +425,15 @@ class PlotSpec:
             f = f.component(comp)
         if self.view and self.view not in ("field", "view3d"):
             raise ResultsError(f"a field is drawn on its mesh: view 'field', or a scene's 'view3d' (got {self.view!r})")
-        if self.view == "view3d" and not _layered(res, name):
+        layers = self.view == "view3d" or (is_scene(res) and name == COUPLED)     # a scene's p+u: in layers
+        if layers and not _layered(res, name):
             raise ResultsError("view 'view3d': a scene's response with its air's pressure kept (solve(…, store=)), "
                                "drawn in layers (a cut, the air's surfaces, the drivers and the walls deformed)")
         phase = self._phase(f, style.get("show"), controls)
+        if layers:                                                    # (the drivers' and walls' motion: modal)
+            what = f"{f.quantity.label} at {values[k]:.4g} {unit}"
+            return Resolved(f, "view3d", controls, f"{what}: a cut, the surfaces, the drivers and walls", style,
+                            comp, phase, None, None, None, res)
         structure = field_at(res, "u", k) if name == COUPLED else None
         deform = None
         if style.get("deform"):
@@ -451,9 +457,6 @@ class PlotSpec:
             cut = (normal / np.linalg.norm(normal), pl.origin + 0.5 * (pl.u + pl.v))
         what = f"{f.quantity.label} at {values[k]:.4g} {unit}" if dim != "mode" else \
             f"{f.quantity.label}, mode {k} ({control.names[k] if control.names else f'{values[k]:.4g} Hz'})"
-        if self.view == "view3d":
-            return Resolved(f, "view3d", controls, f"{what}: a cut, the surfaces, the drivers and walls", style,
-                            comp, phase, None, None, None, res)
         return Resolved(f, "field", controls, what, style, comp, phase, deform, structure, cut)
 
     # ── stepping and animations ────────────────────────────────────────────
@@ -596,7 +599,8 @@ def options(res, spec: dict | PlotSpec) -> dict:
         if display.components(f):
             out["component"] = display.components(f)
         out["show"] = shows_for(f, comp)
-        out["view"] = ["field"] + (["view3d"] if _layered(run, name) else [])
+        out["view"] = ["view3d"] if is_scene(run) and name == COUPLED else \
+            ["field"] + (["view3d"] if _layered(run, name) else [])
         out["deform"] = name in ("u", "v", "a", COUPLED)
         out["revolve"] = f.mesh.dim == 2 and name in ("u", "v", "a")  # (style "revolve": seen in 3D)
         if f.mesh.dim == 3:

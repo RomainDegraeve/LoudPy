@@ -8,7 +8,8 @@ transform and the view are chosen afterwards (loudpy.plot.display, loudpy.plot.s
     quantities(res)            the quantities these results offer
     fields(res)                the FE fields quantity "field" offers: the stored ones, v and a of a displacement
                                (jω u, −ω² u harmonic; the time derivative of a transient), a scene's pressure, and
-                               "p+u" (the pressure in the air with the structure on top, coloured by |u|: 2D)
+                               "p+u" (the pressure in the air with the structure on top, coloured by |u|; a 3D
+                               scene: the pressure with its drivers and elastic walls moving — the scene in layers)
     field_at(res, name, k)     that field at entry k (a mode shape, a frequency, a time step)
     TRANSFORMS                 "" (none), "spectrum" (the FFT of a time signal: over f), "impulse" (the impulse
                                response of a frequency response: over t); transforms(res) those that apply
@@ -147,6 +148,8 @@ def fields(res) -> list[str]:
         out.append("p")                                              # (a modal air; a scene's coupled modes: P ψ)
     if "p" in out and "u" in out and not is_scene(res):
         out.append(COUPLED)
+    elif is_scene(res) and "p" in names(res) and kind(res) == "frequency":
+        out.append(COUPLED)                                          # (the drivers and walls move as their modes say)
     return out
 
 

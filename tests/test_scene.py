@@ -462,6 +462,11 @@ def test_scene_view_choices(driver, mesh_dir, tmp_path):
                                                                  "surfaces": "walls"}}).resolve(res))
     assert all(np.asarray(ds.points)[:, 1].max() <= H / 2 + 1e-9 for ds, kw, _ in across.items
                if kw.get("scalars") == "spl")                        # nothing above the cut
+    from loudpy.plot.catalog import fields
+    from loudpy.plot.spec import options
+    assert "p+u" in fields(res) and options(res, {"quantity": "field", "field": "p+u"})["view"] == ["view3d"]
+    both = PlotSpec.from_dict({"quantity": "field", "field": "p+u", "view": "field"}).resolve(res)
+    assert both.view == "view3d" and both.source is res                # a scene's p+u: the scene in layers
     marked = layered_view(PlotSpec.from_dict({**spec, "style": {"points": f"{W / 2}, {H / 2}, 1.0",
                                                                  "arc": "horizontal"}}).resolve(res))
     assert len(marked.items) == len(v.items) + 2                       # a sphere on the point, a tube on the arc

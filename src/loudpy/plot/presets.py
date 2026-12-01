@@ -56,7 +56,7 @@ def _candidates(res) -> list[tuple[str, dict]]:
         if kind == "frequency":
             out.append(("Pressure field (rolling phase)", {"quantity": "field", "field": "p",
                                                            "style": {"show": "instant"}}))
-    if "p+u" in f:
+    if "p+u" in f and not is_scene(res):                             # (a scene's: the 3D view above)
         out.append(("Pressure and structure", {"quantity": "field", "field": "p+u",
                                                "style": {"show": "instant" if kind != "modes" else "real",
                                                          "deform": True}}))
