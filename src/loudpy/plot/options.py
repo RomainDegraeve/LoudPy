@@ -118,6 +118,15 @@ STYLE_OPTIONS: tuple[Option, ...] = (
            "section"),
     Option("order", "number", None, (), ("field",),
            "modes of several azimuthal orders: only the modes of order m (empty: every order)"),
+    # a scene in layers (view "view3d")
+    Option("cut", "choice", "driver", ("driver", "x", "y", "z", "-x", "-y", "-z", "none"), ("view3d",),
+           "the cut through the air, coloured by the SPL: the vertical plane through the first driver, a plane across "
+           "x, y or z at cut_at (the half beyond it removed; -x … the other half), or none"),
+    Option("cut_at", "number", None, (), ("view3d",), "where the cut lies [m] (empty: through the first driver)"),
+    Option("surfaces", "text", "", (), ("view3d",),
+           "the air's surfaces coloured by the SPL, comma-separated (empty: the ground, the walls, the openings)"),
+    Option("walls", "bool", True, (), ("view3d",), "elastic walls: drawn deformed, coloured by their normal "
+           "displacement"),
     # polar
     Option("zero", "choice", "N", ("N", "E", "S", "W"), ("polar",), "where 0° is drawn"),
     Option("clockwise", "bool", True, (), ("polar",)),

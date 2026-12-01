@@ -5,6 +5,12 @@ versions follow [Semantic Versioning](https://semver.org/) (0.x: the API may sti
 
 ## [Unreleased]
 
+- **A scene in layers as a plot (phase C4).** PlotSpec view `"view3d"` on a scene's pressure (kept with the
+  results): the SPL on a cut through the air (`cut`: through the first driver, across x, y or z at `cut_at`, none)
+  and on the air's surfaces (`surfaces`), the drivers deformed, the elastic walls deformed and coloured by their
+  normal displacement (`walls`) — `lp.plot.scene3d.layered_view`, one View3D for the interface, the figures and the
+  exports; the ready-made plot "3D view: a cut, the surfaces, the drivers and walls".
+
 - **Places on a part in 3D (phase C4).** `lp.On` in a scene: a named surface of the air's FE mesh ("walls",
   "ground", "openings", a driver's wet faces) or a driver by its name — the pressure at the surface's nodes or
   reduced over its area (mean, integral, max); the nodes' coordinates in `Data.meta["positions"]`;

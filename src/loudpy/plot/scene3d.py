@@ -294,6 +294,41 @@ def scene_view_one(res, f, camera=None, cut="driver", keep=None, range_db: float
     return v
 
 
+def layered_view(resolved, size=(900, 760)) -> view3d.View3D:
+    """
+    A scene's response drawn in layers (PlotSpec view "view3d"): the SPL on a cut through the air (style cut:
+    "driver" — the vertical plane through the first driver —, "x", "y", "z" with cut_at [m], or "none"), on the
+    air's surfaces (style surfaces: their names, comma-separated; empty: the ground, the walls, the openings), the
+    drivers deformed (deform_scale: the largest displacement as a fraction of the scene, default 0.10) and, when the
+    walls are elastic, the walls deformed and coloured by their normal displacement (style walls, default on);
+    range_db: the colour range below the top (default 50 dB). The same View3D in the interface, in figures and in
+    exports.
+    """
+    res, s = resolved.source, dict(resolved.style or {})
+    f = float(resolved.data.coordinate)
+    cut = s.get("cut") or "driver"
+    if cut == "none":
+        cut = None
+    elif cut != "driver":
+        axis = "xyz".index(str(cut).lstrip("-")[0])
+        at = s.get("cut_at")
+        if at in (None, ""):
+            d = (res.scene.get("drivers") or [{}])[0]
+            at = float(np.asarray(d.get("origin", np.zeros(3)), float)[axis])
+        cut = (str(cut), float(at))
+    surfaces = s.get("surfaces")
+    if isinstance(surfaces, str):
+        surfaces = [x.strip() for x in surfaces.split(",") if x.strip()] or None
+    deformation = float(s.get("deform_scale") or 0.10)
+    v = scene_view_one(res, f, cut=cut, surfaces=surfaces, range_db=float(s.get("range_db") or 50.0),
+                       deformation=deformation, size=size)
+    if s.get("walls", True) and "walls" in (getattr(res, "attachments", None) or {}):
+        w = res.wall_view(f, show="real", deformation=0.5 * deformation, labels=False)
+        v.items += w.items                                            # (their own colours: u_n re its largest)
+        v.bars += w.bars
+    return v
+
+
 def wall_view(mesh, u, u_n, groups=None, show: str = "real", deformation: float = 0.05, label: str | None = None,
               camera=None, size=(900, 760), labels: bool | dict = True) -> view3d.View3D:
     """

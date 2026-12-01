@@ -43,7 +43,7 @@ from loudpy.plot import display
 from loudpy.plot.catalog import (COUPLED, QUANTITIES, TRANSFORMS, Quantity, field_at, fields,  # noqa: F401
                                  quantities, transform, transforms)
 from loudpy.plot.where import default as default_where
-from loudpy.plot.where import PARTS, dim_of, kinds, places, where  # noqa: F401  (re-exported)
+from loudpy.plot.where import PARTS, dim_of, is_scene, kinds, places, where  # noqa: F401  (re-exported)
 
 _CACHE: "collections.OrderedDict" = collections.OrderedDict()   # (id(res), what) → (res, Data): the last evaluations
 VIEWS = ("curve", "map", "polar", "table", "field", "view3d", "bode", "nyquist", "balloon")
@@ -151,6 +151,11 @@ def _control(dim, values, index) -> Control:
     return Control(dim, LABELS.get(dim, dim), list(values), int(index), UNITS.get(dim, ""))
 
 
+def _layered(res, name) -> bool:
+    """Whether a field can be drawn as a scene in layers (view "view3d"): a scene's response, its air's pressure kept."""
+    return is_scene(res) and name == "p" and getattr(res, "kind", "") == "frequency" and "p" in (res.names or [])
+
+
 @dataclass
 class Resolved:
     """A spec resolved on results: the data as evaluated (lp.Data, or an lp.Field: complex amplitudes and vectors
@@ -168,6 +173,7 @@ class Resolved:
     deform: Any = None
     structure: Any = None
     cut: Any = None
+    source: Any = None                    # (view "view3d": the scene results drawn around the field)
 
     def control(self, dim: str) -> Control | None:
         """The control of a dimension (None: it has none)."""
@@ -416,8 +422,11 @@ class PlotSpec:
         u = f
         if comp in display.component_names(f):
             f = f.component(comp)
-        if self.view and self.view != "field":
-            raise ResultsError(f"a field is drawn on its mesh: view 'field' (got {self.view!r})")
+        if self.view and self.view not in ("field", "view3d"):
+            raise ResultsError(f"a field is drawn on its mesh: view 'field', or a scene's 'view3d' (got {self.view!r})")
+        if self.view == "view3d" and not _layered(res, name):
+            raise ResultsError("view 'view3d': a scene's response with its air's pressure kept (solve(…, store=)), "
+                               "drawn in layers (a cut, the air's surfaces, the drivers and the walls deformed)")
         phase = self._phase(f, style.get("show"), controls)
         structure = field_at(res, "u", k) if name == COUPLED else None
         deform = None
@@ -442,6 +451,9 @@ class PlotSpec:
             cut = (normal / np.linalg.norm(normal), pl.origin + 0.5 * (pl.u + pl.v))
         what = f"{f.quantity.label} at {values[k]:.4g} {unit}" if dim != "mode" else \
             f"{f.quantity.label}, mode {k} ({control.names[k] if control.names else f'{values[k]:.4g} Hz'})"
+        if self.view == "view3d":
+            return Resolved(f, "view3d", controls, f"{what}: a cut, the surfaces, the drivers and walls", style,
+                            comp, phase, None, None, None, res)
         return Resolved(f, "field", controls, what, style, comp, phase, deform, structure, cut)
 
     # ── stepping and animations ────────────────────────────────────────────
@@ -584,7 +596,7 @@ def options(res, spec: dict | PlotSpec) -> dict:
         if display.components(f):
             out["component"] = display.components(f)
         out["show"] = shows_for(f, comp)
-        out["view"] = ["field"]
+        out["view"] = ["field"] + (["view3d"] if _layered(run, name) else [])
         out["deform"] = name in ("u", "v", "a", COUPLED)
         out["revolve"] = f.mesh.dim == 2 and name in ("u", "v", "a")  # (style "revolve": seen in 3D)
         if f.mesh.dim == 3:

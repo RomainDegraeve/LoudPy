@@ -12,7 +12,7 @@ change (every setting of a preset is a PlotSpec setting).
 from __future__ import annotations
 
 from loudpy.plot.catalog import fields, quantities
-from loudpy.plot.where import default, dim_of, kinds
+from loudpy.plot.where import default, dim_of, is_scene, kinds
 
 
 def _candidates(res) -> list[tuple[str, dict]]:
@@ -44,6 +44,9 @@ def _candidates(res) -> list[tuple[str, dict]]:
     if "pressure" in q and plane and kind == "frequency":
         out.append(("Pressure on a plane (rolling phase)", {"quantity": "pressure", "where": plane, "view": "map",
                                                            "style": {"show": "instant"}}))
+    if "p" in (getattr(res, "names", None) or []) and kind == "frequency" and is_scene(res):   # (a scene in layers)
+        out.append(("3D view: a cut, the surfaces, the drivers and walls",
+                    {"quantity": "field", "field": "p", "view": "view3d"}))
     if "p" in f:
         whole = ("Pressure field", {"quantity": "field", "field": "p"})
         if plane and len(plane["origin"]) == 3:                    # (3D: the cut through the drivers first — the

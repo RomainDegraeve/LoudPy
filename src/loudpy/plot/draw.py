@@ -142,6 +142,9 @@ def draw(resolved, ax=None, style: dict | None = None, **kwargs):
     from loudpy import plot
     s = opts.check(style)
     view, data = resolved.view, resolved.data
+    if view == "view3d":                                              # a scene in layers (loudpy.plot.scene3d)
+        from loudpy.plot.scene3d import layered_view
+        return layered_view(resolved).show(ax, title=s.get("title") or resolved.title)
     if view == "field" or hasattr(data, "mesh"):
         return _field(resolved, ax, s, **kwargs)
     comp, phase = getattr(resolved, "component", None), getattr(resolved, "phase", 0.0)

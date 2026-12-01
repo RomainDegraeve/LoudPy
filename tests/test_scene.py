@@ -133,6 +133,8 @@ def test_cavity_elastic_walls(driver, mesh_dir, tmp_path):
     assert places(res, "source") == ["drivers", "walls"]               # what moves the air (uniform walls: no panels)
     walls_q = PlotSpec.from_dict({"quantity": "volume velocity", "where": {"kind": "on", "name": "walls"}})
     np.testing.assert_array_equal(walls_q.evaluate(res).values, Q.values)
+    from loudpy.plot.spec import options                             # (no FE air kept: no scene in layers)
+    assert options(res, {"quantity": "field", "field": "p"})["view"] == ["field"]
     u_rms = res.wall_displacement()
     assert u_rms.dims == ("f",) and np.all(u_rms.values > 0) and np.isrealobj(u_rms.values)
     with pytest.raises(lp.errors.SelectionError, match="no wall panel"):
@@ -445,6 +447,18 @@ def test_scene_view_choices(driver, mesh_dir, tmp_path):
     assert len(np.loadtxt(path, delimiter=",", comments="#")) == walls.values.size
     from loudpy.plot.where import kinds, places
     assert "on" in kinds(res, "p") and {"walls", "main"} <= set(places(res, "p"))
+    from loudpy.plot.presets import presets                           # the scene in layers, as a plot spec
+    from loudpy.plot.scene3d import layered_view
+    from loudpy.plot.spec import PlotSpec
+    spec = presets(res)["3D view: a cut, the surfaces, the drivers and walls"]
+    out = PlotSpec.from_dict({**spec, "at": {"f": {"index": 1}}}).resolve(res)
+    assert out.view == "view3d" and out.source is res and [c.dim for c in out.controls] == ["f"]
+    v = layered_view(out)
+    assert len(v.items) > 3 and v.bars                               # the cut, the surfaces, the driver
+    across = layered_view(PlotSpec.from_dict({**spec, "style": {"cut": "y", "cut_at": H / 2,
+                                                                 "surfaces": "walls"}}).resolve(res))
+    assert all(np.asarray(ds.points)[:, 1].max() <= H / 2 + 1e-9 for ds, kw, _ in across.items
+               if kw.get("scalars") == "spl")                        # nothing above the cut
 
 
 def _open_with_walls(driver, mesh_dir, walls=None):
@@ -472,7 +486,7 @@ def _radiated_power(res, scene):
 
 
 @pytest.mark.slow
-def test_walls_radiate_into_the_outside_air(driver, mesh_dir):
+def test_walls_radiate_into_the_outside_air(driver, mesh_dir, tmp_path):
     """Elastic walls with the outside air (cavity + exterior, half-space DtN): the outer faces move with the walls
     (rigid through the thickness), so each wall mode displaces the outside air by minus what it displaces in the
     cavity (the bottom stands on the ground: left out); stiffer walls bring the response to the rigid box; the power
@@ -501,7 +515,7 @@ def test_walls_radiate_into_the_outside_air(driver, mesh_dir):
     assert np.all(np.abs(ratio + 1) < 0.1), ratio
 
     rigid = lp.FrequencyResponse(_open_with_walls(driver, mesh_dir), drive=lp.Force(1.0)).solve(freqs)
-    soft = lp.FrequencyResponse(scene, drive=lp.Force(1.0)).solve(freqs)
+    soft = lp.FrequencyResponse(scene, drive=lp.Force(1.0)).solve(freqs, store=tmp_path / "soft.h5")
     stiff_mdf = lp.Material("stiff MDF", rho=lp.materials["MDF"].rho, E=100 * lp.materials["MDF"].E, nu=0.3)
     stiff = lp.FrequencyResponse(_open_with_walls(driver, mesh_dir, dict(material=stiff_mdf, thickness=0.018,
                                                                           damping=lp.Undamped(), f_max=40000.0)),
@@ -518,6 +532,12 @@ def test_walls_radiate_into_the_outside_air(driver, mesh_dir):
     p_rad = _radiated_power(soft, scene)
     np.testing.assert_allclose(p_in, p_d + p_rad, rtol=1e-4)
     assert np.all(p_rad > 0)
+    from loudpy.plot.scene3d import layered_view                     # the walls deformed in the layered view
+    from loudpy.plot.spec import PlotSpec
+    layered = {"quantity": "field", "field": "p", "view": "view3d", "at": {"f": {"index": 1}}}
+    with_walls = layered_view(PlotSpec.from_dict(layered).resolve(soft))
+    without = layered_view(PlotSpec.from_dict({**layered, "style": {"walls": False}}).resolve(soft))
+    assert len(with_walls.items) > len(without.items) and len(with_walls.bars) == len(without.bars) + 1
 
 
 @pytest.mark.slow

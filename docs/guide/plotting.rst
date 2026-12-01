@@ -144,8 +144,12 @@ Every spec is resolved by the same steps, whatever the results (modes, frequency
    length) or ``"vector"`` (all of them: a curve each, arrows on a field);
 4. **show** (:mod:`loudpy.plot.display`) — ``abs``, ``real``, ``imag``, ``phase``, ``db`` (dB re 1 unit), ``spl``
    (a pressure only), ``instant`` (Re(x e^{iφ}): a phase control 0…345°, the rolling phase), ``auto``;
-5. **view** — among those the data's dimensions allow (curve, table, map, polar, balloon, Bode, Nyquist, field); every
-   other dimension becomes a control.
+5. **view** — among those the data's dimensions allow (curve, table, map, polar, balloon, Bode, Nyquist, field; a
+   scene's pressure also ``view3d``: the scene in layers — the SPL on a cut through the air and on its surfaces, the
+   drivers deformed, the elastic walls deformed and coloured by their normal displacement, styles ``cut``
+   (``"driver"``, ``"x"`` … ``"-z"``, ``"none"``), ``cut_at``, ``surfaces``, ``walls``, ``range_db``,
+   ``deform_scale`` — one View3D for the interface, the figures and the exports); every other dimension becomes a
+   control.
 
 The choices are read from the data, never from a fixed list: :func:`lp.plot.spec.options(res, spec)
 <loudpy.plot.spec.options>` gives, for every setting, the choices that work with the others (a real transient offers
