@@ -155,3 +155,14 @@ def component_index(component: str, dim: int, given=None, n: int | None = None) 
     if component not in names:
         raise ResultsError(f"no component {component!r} here (components: {', '.join(names)})")
     return names.index(component)
+
+
+def pretty(value, unit: str = "") -> str:
+    """A value with its unit as read (4 significant digits, an engineering prefix for hertz and seconds): 14 710 Hz →
+    "14.71 kHz", 0.00025 s → "250 µs", 0.0413 m → "0.0413 m"."""
+    v = float(value)
+    if unit == "Hz" and abs(v) >= 1000.0:
+        return f"{v / 1000.0:.4g} kHz"
+    if unit == "s" and v != 0.0 and abs(v) < 1.0:
+        return f"{v * 1e3:.4g} ms" if abs(v) >= 1e-3 else f"{v * 1e6:.4g} µs"
+    return f"{v:.4g} {unit}".strip()

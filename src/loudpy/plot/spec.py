@@ -43,6 +43,7 @@ from loudpy.plot import display
 from loudpy.plot.catalog import (COUPLED, QUANTITIES, TRANSFORMS, Quantity, field_at, fields,  # noqa: F401
                                  quantities, transform, transforms)
 from loudpy.plot.where import default as default_where
+from loudpy.results.quantities import pretty
 from loudpy.plot.where import PARTS, dim_of, is_scene, kinds, places, where  # noqa: F401  (re-exported)
 
 _CACHE: "collections.OrderedDict" = collections.OrderedDict()   # (id(res), what) → (res, Data): the last evaluations
@@ -130,7 +131,7 @@ class Control:
         if self.names:
             return str(self.names[k])
         v = self.values[k]
-        return (f"{v:.4g} {self.unit}".strip() if isinstance(v, (float, np.floating)) else
+        return (pretty(v, self.unit) if isinstance(v, (float, np.floating)) else
                 f"{v} {self.unit}".strip())
 
     def to_dict(self) -> dict:
@@ -413,7 +414,7 @@ class PlotSpec:
         k = _index(list(values), self.at.get(dim))
         control = _control(dim, values, k)
         if dim == "mode" and several:                                 # each mode said with its order
-            control.names = [f"{v:.4g} Hz" + (f", m = {m}" if m is not None else "")
+            control.names = [pretty(v, "Hz") + (f", m = {m}" if m is not None else "")
                              for v, m in zip(values, mode_orders(res))]
         controls.append(control)
         offered = fields(res)
@@ -432,7 +433,7 @@ class PlotSpec:
                                "drawn in layers (a cut, the air's surfaces, the drivers and the walls deformed)")
         phase = self._phase(f, style.get("show"), controls)
         if layers:                                                    # (the drivers' and walls' motion: modal)
-            what = f"{f.quantity.label} at {values[k]:.4g} {unit}"
+            what = f"{f.quantity.label} at {pretty(values[k], unit)}"
             return Resolved(f, "view3d", controls, f"{what}: a cut, the surfaces, the drivers and walls", style,
                             comp, phase, None, None, None, res)
         structure = field_at(res, "u", k) if name == COUPLED else None
@@ -456,8 +457,8 @@ class PlotSpec:
             pl = where(self.where, 3)
             normal = np.cross(pl.u, pl.v)
             cut = (normal / np.linalg.norm(normal), pl.origin + 0.5 * (pl.u + pl.v))
-        what = f"{f.quantity.label} at {values[k]:.4g} {unit}" if dim != "mode" else \
-            f"{f.quantity.label}, mode {k} ({control.names[k] if control.names else f'{values[k]:.4g} Hz'})"
+        what = f"{f.quantity.label} at {pretty(values[k], unit)}" if dim != "mode" else \
+            f"{f.quantity.label}, mode {k} ({control.names[k] if control.names else pretty(values[k], 'Hz')})"
         return Resolved(f, "field", controls, what, style, comp, phase, deform, structure, cut)
 
     # ── stepping and animations ────────────────────────────────────────────
