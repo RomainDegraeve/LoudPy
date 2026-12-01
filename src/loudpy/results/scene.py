@@ -234,7 +234,9 @@ class SceneResults(FrequencyResults):
         from loudpy.results.selection import On
         sel = as_selection(at)
         parts = self.driver_parts()
-        if not isinstance(sel, On) or sel.name not in parts:          # (a scene's modes: Results.displacement)
+        names = sel.name if isinstance(sel, On) and isinstance(sel.name, (list, tuple)) else \
+            [getattr(sel, "name", None)]                              # (several parts of one driver: their union)
+        if not isinstance(sel, On) or any(n not in parts for n in names):   # (a scene's modes: Results.displacement)
             raise ResultsError("a scene's displacement is read on a driver's part: lp.On(name), name in "
                                f"{list(parts) or '(none kept: results written before loudpy 0.3)'}")
         return evaluate(self, "u", sel.name, sel.reduce, component)
@@ -360,9 +362,10 @@ class SceneResults(FrequencyResults):
         return self._pressure_data(self._far(pts), sel)
 
     def _pressure_data(self, P, sel):
+        from loudpy.results.selection import positions                # (each point's coordinates, for exports)
         coords = {"f": self.frequencies}
         P = shaped(P, sel, coords)
-        return Data(P, coords, "p", meta=self._meta(at=sel.describe()))
+        return Data(P, coords, "p", meta=self._meta(at=sel.describe(), **positions(sel, 3)))
 
     # ── elastic walls ─────────────────────────────────────────────────────
     def _walls(self):
@@ -597,7 +600,9 @@ class SceneResults(FrequencyResults):
         sel = as_selection(at)
         if isinstance(sel, On):                                        # a named surface, a driver: the FE field there
             from loudpy.results.places import room_surfaces
-            if "p" not in self.names and sel.name not in room_surfaces(self):     # (a room's walls: its modes)
+            names = sel.name if isinstance(sel.name, (list, tuple)) else [sel.name]
+            walls = room_surfaces(self)
+            if "p" not in self.names and any(n not in walls for n in names):     # (a room's walls: its modes)
                 raise ResultsError(f"pressure on {sel.name!r}: the air's field is not kept in these results — "
                                    "solve(…, store=path) streams it to the file")
             from loudpy.results.places import evaluate

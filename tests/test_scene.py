@@ -113,6 +113,19 @@ def test_a_drivers_parts_in_a_scene(driver, mesh_dir, tmp_path):
     m = res.displacement(at=lp.On(name, reduce="mean"), component="z")
     np.testing.assert_allclose(v.values, 2j * np.pi * res.frequencies * m.values, rtol=1e-12)
     assert options(res, {"quantity": "displacement"})["where"] == ["on"]
+    a, b = [n for n, p in parts.items() if p[1] == "region"][:2]       # two parts: one place, their union
+    both = res.displacement(at=lp.On([a, b], reduce="integral"), component="z")
+    each = [res.displacement(at=lp.On(n, reduce="integral"), component="z") for n in (a, b)]
+    np.testing.assert_allclose(both.values, each[0].values + each[1].values, rtol=1e-10)
+    assert {"main wet rear", "main wet front"} <= set(parts)            # the faces coupled to the air
+
+    def area(pieces):                                                 # 2π ∫ r ds along the wet profile
+        return sum(2 * np.pi * np.sum(0.5 * (q[1:, 0] + q[:-1, 0]) * np.linalg.norm(np.diff(q, axis=0), axis=1))
+                   for q in map(np.asarray, pieces))
+    np.testing.assert_allclose(parts["main wet front"][3].sum(), area(driver.front), rtol=1e-2)
+    assert 0 < parts["main wet rear"][3].sum() <= area(driver.rear) * 1.01   # (less: a piece along the rigid frame)
+    pos = res.displacement(at=lp.On("main wet front"), component="z").meta["positions"]
+    assert pos.shape[1] == 3                                          # (in the scene's frame: x, y, z)
     modes = lp.Modes(scene).solve(f_max=1500.0)
     o = options(modes, {"quantity": "displacement"})
     assert "displacement" in o["quantity"] and name in o["places"]

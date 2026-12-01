@@ -224,6 +224,12 @@ class Driver:
         res = load(path)                                              # (read once: its modes, its coil, its source)
         modes = DriverModes.from_results(res, list(orders), f_max=f_max)
         modes.parts = parts_nodes(res.order(list(orders)[-1]), "u")    # (its parts: read in 3D, lp.On("<name> cone"))
+        rear_pts = rear.sample(geometry)
+        front_pts = front.sample(geometry) if front else None
+        for label, pieces in (("wet rear", rear_pts), ("wet front", front_pts)):    # the faces it couples to the air
+            on = wet_nodes(modes.xy, modes.tris, pieces) if pieces else None
+            if on is not None:
+                modes.parts[label] = on
         items = (res.model.get("boundaries") or []) if res.model is not None else []
         coil_items = [b for b in items if b.get("type") == "Coil"]
         if coil is None:
@@ -237,7 +243,7 @@ class Driver:
         coil_nodes = np.array([i for i, t in enumerate(modes.node_tags) if int(t) in tagset], dtype=np.int64)
         if not len(coil_nodes):
             raise ModelError(f"no node of the boundary {coil!r} on the modal mesh of {path}")
-        return cls(modes, rear.sample(geometry), front.sample(geometry) if front else None, coil_nodes,
+        return cls(modes, rear_pts, front_pts, coil_nodes,
                    name or "driver", source=dict(path=str(path), orders=list(orders), f_max=f_max,
                                                  geometry=geometry if hasattr(geometry, "signature") else str(geometry),
                                                  rear=rear, front=front, coil=coil, mesh_size=mesh_size),
@@ -301,3 +307,46 @@ class PlacedDriver:
         th = np.linspace(0, 2 * np.pi, n_theta)
         local = np.array([(r * np.cos(a), r * np.sin(a), z) for r, z in prof for a in th])
         return self.frame.to_global(local)
+
+
+def wet_nodes(xy, tris, pieces):
+    """("boundary", rows, weights 2πr ds) of the nodes of a driver's modal mesh (xy, triangles) on a wet profile
+    (pieces: polylines (k, 2) sampled on its geometry) — the mesh's boundary nodes within a quarter of a boundary
+    edge of it, in order along it — or None when none lies there."""
+    xy, tris = np.asarray(xy, float), np.asarray(tris, np.int64)
+    e = np.sort(np.vstack([tris[:, [0, 1]], tris[:, [1, 2]], tris[:, [2, 0]]]), axis=1)
+    u, n = np.unique(e, axis=0, return_counts=True)
+    edges = u[n == 1]                                                 # (the mesh's outline)
+    if not len(edges):
+        return None
+    tol = 0.25 * float(np.median(np.linalg.norm(xy[edges[:, 0]] - xy[edges[:, 1]], axis=1)))
+    nodes = np.unique(edges)
+    X = xy[nodes]
+    order, weight = [], {}
+    for P in pieces:                                                  # (each piece its own steps: the nodes it
+        P = np.asarray(P, float)                                      # shares with the next weighted by both)
+        if len(P) < 2:
+            continue
+        A, AB = P[:-1], np.diff(P, axis=0)
+        L = np.linalg.norm(AB, axis=1)
+        t = np.clip(np.einsum("mkd,kd->mk", X[:, None, :] - A[None], AB) / np.maximum(L * L, 1e-300), 0.0, 1.0)
+        d = np.linalg.norm(X[:, None, :] - (A[None] + t[..., None] * AB[None]), axis=2)
+        k = np.argmin(d, axis=1)
+        near = np.flatnonzero(d[np.arange(len(X)), k] <= tol)
+        if not len(near):
+            continue
+        along = np.r_[0.0, np.cumsum(L)][:-1][k[near]] + t[near, k[near]] * L[k[near]]
+        idx = near[np.argsort(along, kind="stable")]
+        s = np.sort(along)
+        ds = np.zeros(len(s))
+        ds[:-1] += 0.5 * np.diff(s)
+        ds[1:] += 0.5 * np.diff(s)
+        for i, w in zip(nodes[idx], ds):
+            if int(i) not in weight:
+                order.append(int(i))
+            weight[int(i)] = weight.get(int(i), 0.0) + float(w)
+    if not order:
+        return None
+    rows = np.array(order, np.int64)
+    ds = np.array([weight[i] for i in order])
+    return "boundary", rows.astype(np.int64), 2 * np.pi * xy[rows, 0] * ds

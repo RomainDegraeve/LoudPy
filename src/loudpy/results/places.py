@@ -133,7 +133,7 @@ def _region_nodes(names, mesh):
     return tags, rows, w
 
 
-def _surface_nodes(names, mesh):
+def surface_nodes(names, mesh):
     """(tags, rows, weights dA) of the face groups `names` of a 3D mesh: each node's share of the area (quadratic
     triangles: a third of each triangle's area at its mid-edge nodes — exact for quadratic fields on flat faces;
     linear ones: at its corners)."""
@@ -152,6 +152,41 @@ def _surface_nodes(names, mesh):
     return tags, mesh.rows_of(tags), np.array([weights.get(int(t), 0.0) for t in tags])
 
 
+_ITEMS: dict = {}
+
+
+def region_items(res, mesh) -> dict:
+    """{name: [mesh groups]} of the model's region items (lp.Solid, lp.Air …) on a 2D mesh: each item's domains
+    there, its selector read back from the results' model description (from_text) — the names lp.On takes for
+    regions besides the mesh's own groups ("cone" for "surface_4")."""
+    key = (id(res), id(mesh))
+    if key in _ITEMS and _ITEMS[key][0] is mesh:
+        return _ITEMS[key][1]
+    from loudpy.geometry.selectors import Domains, Group, from_text
+    out: dict = {}
+    sels: dict = {}
+    try:
+        doms = Domains.from_mesh(mesh)
+    except Exception:                                                # noqa: BLE001  (no 2D domains)
+        doms = None
+    for it in ((getattr(res, "model", None) or {}).get("regions") or []) if doms is not None else []:
+        name = it.get("name")
+        if not name:
+            continue
+        try:
+            sel = from_text(it["on"], sels) if it.get("on") not in (None, "", "None") else Group(name)
+            sels[name] = sel
+            groups = [n for n in mesh.names(2) if n in sel.domains(doms)]
+        except Exception:                                            # noqa: BLE001  (a selector of another mesh)
+            continue
+        if groups and name not in mesh.names(2):
+            out[name] = groups
+    if len(_ITEMS) > 32:
+        _ITEMS.clear()
+    _ITEMS[key] = (mesh, out)
+    return out
+
+
 def surfaces_3d(res, mesh) -> dict:
     """{name: [face groups]} a 3D scene's lp.On takes on this air mesh: its named surfaces, and each driver by its
     name (its wet faces there: "interface_driver[_j]" / "interface_front[_j]")."""
@@ -166,16 +201,48 @@ def surfaces_3d(res, mesh) -> dict:
     return out
 
 
-def _place(res, block, on, mesh):
-    """("boundary" | "region", label, tags, rows, s or None, weights, piece or None) of `on` on the mesh of a field
-    in a block (a 3D scene: a named surface of its air mesh, or a driver's wet faces — a "surface")."""
+def _place(res, block, on, mesh, curves=None, groups=None):
+    """("boundary" | "region", label, tags, rows, s or None, weights, piece or None) of `on` (a name, or several:
+    their union) on the mesh of a field in a block (a 3D scene: a named surface of its air mesh, or a driver's wet
+    faces — a "surface"); curves {name: segments}, groups {name: mesh groups}: parts the results do not store
+    (lp.On(…, curves=, groups=))."""
     from loudpy.geometry.naming import matches
+    names = [str(n) for n in on] if isinstance(on, (list, tuple)) else None
+    curves, groups = dict(curves or {}), dict(groups or {})
+    if names is not None and len(names) == 1 and not curves and not groups:
+        on, names = names[0], None
+    if (names is not None or curves or groups) and np.asarray(mesh.coords).shape[1] == 2:   # several, clicked …
+        from loudpy.results.boundaries import curve_boundary
+        names = names if names is not None else [str(on)]
+        bds = res.boundaries_of(block) or res.boundaries
+        items = region_items(res, mesh)
+        edges = [np.asarray(curve_boundary(block, curves[n])["edges"]) if n in curves else np.asarray(bds[n]["edges"])
+                 for n in names if n in curves or n in bds]
+        regions = [g for n in names if n not in curves and n not in bds
+                   for g in (groups.get(n) or items.get(n) or ([n] if n in mesh.names(2) else []))
+                   if g in mesh.names(2)]
+        unknown = [n for n in names if n not in curves and n not in bds and n not in groups and n not in items
+                   and n not in mesh.names(2)]
+        if unknown:
+            raise ResultsError(f"lp.On: no boundary or region {unknown} (boundaries: {list(bds)}; regions: "
+                               f"{[*items, *mesh.names(2)]})")
+        label = " + ".join(names)
+        if edges and regions:
+            raise ResultsError(f"lp.On({label!r}): boundaries and regions are separate places (curves, or domains)")
+        if edges:
+            k = max(e.shape[1] for e in edges)
+            tags, rows, s, w, piece = boundary_nodes({"edges": np.vstack([e[:, :k] for e in edges if e.shape[1] == k])},
+                                                     mesh)
+            return "boundary", label, tags, rows, s, w, piece
+        tags, rows, w = _region_nodes(list(dict.fromkeys(regions)), mesh)
+        return "region", label, tags, rows, None, w, None
     if np.asarray(mesh.coords).shape[1] == 3:
         named = surfaces_3d(res, mesh)
-        if not isinstance(on, str) or on not in named:
+        many = list(names) if names is not None else [on]
+        if not all(isinstance(n, str) and n in named for n in many):
             raise ResultsError(f"lp.On: no surface {on!r} on this air mesh (surfaces and drivers: {list(named)})")
-        tags, rows, w = _surface_nodes(named[on], mesh)
-        return "surface", on, tags, rows, None, w, None
+        tags, rows, w = surface_nodes(list(dict.fromkeys(g for n in many for g in named[n])), mesh)
+        return "surface", " + ".join(many), tags, rows, None, w, None
     if isinstance(on, str):
         bds = res.boundaries_of(block) or res.boundaries
         hit = [n for n in bds if n == on] or [n for n in bds if matches(on, n)]
@@ -186,7 +253,8 @@ def _place(res, block, on, mesh):
                 bd = bds[hit[0]]
             tags, rows, s, w, piece = boundary_nodes(bd, mesh)
             return "boundary", on, tags, rows, s, w, piece
-        names = [n for n in mesh.names(2) if n == on] or [n for n in mesh.names(2) if matches(on, n)]
+        items = region_items(res, mesh)                                # (an item's name: its domains)
+        names = items.get(on) or [n for n in mesh.names(2) if n == on] or [n for n in mesh.names(2) if matches(on, n)]
         if not names:
             raise ResultsError(f"lp.On: no boundary or region {on!r} (boundaries: {list(bds)}; regions: "
                                f"{mesh.names(2)})")
@@ -257,23 +325,37 @@ def _driver_u(res, driver: str, rows) -> np.ndarray:
                     axis=-1)
 
 
-def _values(res, name: str, on, reduce):
+def _values(res, name: str, on, reduce, curves=None, groups=None):
     """(kind, label, tags, s, weights, positions, values (n, nodes[, dpn])) of a field on a part, block by block:
     blocks on other meshes than the first (a sweep meshed per band) read at the first block's nodes when the values
     stay per node; a scene's room walls from its modes."""
-    parts = driver_parts(res) if name == "u" and isinstance(on, str) else {}
-    if on in parts:                               # a driver's part in a scene: its modes (u_r, u_z, u_θ at θ = 0)
-        drv, kind, rows, w = parts[on]
-        xy = np.asarray(res.attachments[next(d["modes"] for d in res.attachments["scene"]["meta"]["drivers"]
-                                             if d["name"] == drv)]["xy"], float)
-        yield kind, on, rows, None, w, xy[rows], _driver_u(res, drv, rows)
+    many = [str(n) for n in on] if isinstance(on, (list, tuple)) else [on]
+    parts = driver_parts(res) if name == "u" and all(isinstance(n, str) for n in many) else {}
+    if many and all(n in parts for n in many):    # a driver's part in a scene: its modes (u_r, u_z, u_θ at θ = 0)
+        if len({parts[n][0] for n in many}) > 1:
+            raise ResultsError(f"lp.On({many}): parts of one driver at a time")
+        drv, kind = parts[many[0]][0], parts[many[0]][1]
+        rows = np.concatenate([parts[n][2] for n in many])
+        w = np.concatenate([parts[n][3] for n in many])
+        rows, first = np.unique(rows, return_index=True)               # (a node in two parts: once, weights added)
+        w = np.bincount(np.searchsorted(rows, np.concatenate([parts[n][2] for n in many])), weights=w,
+                        minlength=len(rows)) if len(many) > 1 else w[first]
+        on = " + ".join(many)
+        from loudpy.geometry.frame import Frame
+        d = next(d for d in res.attachments["scene"]["meta"]["drivers"] if d["name"] == drv)
+        xy = np.asarray(res.attachments[d["modes"]]["xy"], float)[rows]
+        at = Frame(d["origin"], np.asarray(d["rotation"])).to_global(  # (its points in the scene, at θ = 0)
+            np.column_stack([xy[:, 0], np.zeros(len(xy)), xy[:, 1]]))
+        yield kind, on, rows, None, w, at, _driver_u(res, drv, rows)
         return
-    surfaces = room_surfaces(res) if name == "p" and isinstance(on, str) else {}
-    if on in surfaces and "p" not in (getattr(res, "names", None) or []):
+    surfaces = room_surfaces(res) if name == "p" else {}
+    if many and all(isinstance(n, str) and n in surfaces for n in many) and \
+            "p" not in (getattr(res, "names", None) or []):
         mesh = res.room_field(float(res.frequencies[0])).mesh          # (the room's nodes: tags = rows)
         from loudpy.geometry.mesh import MeshGroup
-        mesh.groups.setdefault(on, MeshGroup(on, 2, "tri6", surfaces[on]))
-        tags, rows, w = _surface_nodes([on], mesh)
+        on = " + ".join(many)
+        mesh.groups.setdefault(on, MeshGroup(on, 2, "tri6", np.vstack([surfaces[n] for n in many])))
+        tags, rows, w = surface_nodes([on], mesh)
         psi = np.asarray(res.attachments["room"]["psi"], float)[rows]
         yield "surface", on, tags, None, w, np.asarray(mesh.coords, float)[rows], res._stacked("P_room") @ psi.T
         return
@@ -282,7 +364,7 @@ def _values(res, name: str, on, reduce):
         if name not in b.fields:
             raise ResultsError(f"no field {name!r} in block {b.label!r} (fields: {list(b.fields)})")
         mesh = b.mesh_of(name)
-        kind, label, tags, rows, s, w, _ = _place(res, b, on, mesh)
+        kind, label, tags, rows, s, w, _ = _place(res, b, on, mesh, curves, groups)
         here = np.asarray(mesh.coords, float)[rows]
         if reduce is None and first is not None and (len(tags) != len(first) or not np.allclose(here, first)):
             from loudpy.results.results import at_rows                 # another mesh (a sweep remeshed per band):
@@ -293,14 +375,15 @@ def _values(res, name: str, on, reduce):
         yield kind, label, tags, s, w, here, v
 
 
-def evaluate(res, name: str, on, reduce: str | None = None, component: str | None = None):
+def evaluate(res, name: str, on, reduce: str | None = None, component: str | None = None, curves=None,
+             groups=None):
     """A field on a named part for every entry (module docstring): lp.Data."""
     from loudpy.results.data import Data
     from loudpy.results.quantities import COMPONENTS, quantity
     if reduce not in REDUCE:
         raise ResultsError(f"lp.On: reduce is one of {REDUCE}, got {reduce!r}")
     parts, kind, label, first = [], None, "", None
-    for kind, label, tags, s, w, here, v in _values(res, name, on, reduce):
+    for kind, label, tags, s, w, here, v in _values(res, name, on, reduce, curves, groups):
         if reduce is None:
             first = first or (tags, s, here)
         else:

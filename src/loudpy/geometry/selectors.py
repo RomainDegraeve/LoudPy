@@ -357,6 +357,45 @@ class _Difference(_Binary):
 # ════════════════════════════════════════════════════════════════════════════
 #  What selectors are evaluated on
 # ════════════════════════════════════════════════════════════════════════════
+def from_text(text: str, items: dict | None = None) -> Selector:
+    """The selector a text writes as its repr (a result file's model description: "Near((0.07, -0.02))",
+    "(Group('a') | Box(r=0))", "Interface(Solid('cone'), Air('air'))") — parsed, never run: Group, Box, Near,
+    Interface, BoundaryOf, an item by its type and name (items: {name: selector}), a label, and |, &, −."""
+    import ast
+    kinds = {"Group": Group, "Box": Box, "Near": Near, "Interface": Interface, "BoundaryOf": BoundaryOf}
+
+    def value(node):                                                  # a literal, or a selector in a selector
+        try:
+            return ast.literal_eval(node)
+        except ValueError:
+            return selector(node)
+
+    def selector(node):
+        if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.BitOr, ast.BitAnd, ast.Sub)):
+            a, b = selector(node.left), selector(node.right)
+            return a | b if isinstance(node.op, ast.BitOr) else a & b if isinstance(node.op, ast.BitAnd) else a - b
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+            args = [value(a) for a in node.args]
+            kw = {k.arg: value(k.value) for k in node.keywords if k.arg}
+            if node.func.id in kinds:
+                return kinds[node.func.id](*args, **kw)
+            if len(args) == 1 and isinstance(args[0], str) and items is not None and args[0] in items:
+                return items[args[0]]                                 # (an item by its name: its selector)
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            return Group(node.value)
+        if isinstance(node, ast.Name):                                # (a bare label: surface_7)
+            return Group(node.id)
+        raise SelectionError(f"not a selector: {ast.unparse(node)!r}")
+    text = str(text).strip()
+    try:
+        tree = ast.parse(text, mode="eval")
+    except SyntaxError:
+        if text and not any(c in text for c in "()|&"):               # (a label with spaces or dashes)
+            return Group(text)
+        raise SelectionError(f"not a selector: {text!r}") from None
+    return selector(tree.body)
+
+
 class Domains:
     """
     Domain groups with their outlines (segments (k, 2, dim)): what a region selector is evaluated on.

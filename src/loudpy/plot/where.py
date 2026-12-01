@@ -39,8 +39,8 @@ def where(spec_where: dict | None, dim: int):
             return Point(*[float(x) for x in w["point"]])
         if kind == "line":
             return Line(np.asarray(w["start"], float), np.asarray(w["end"], float), int(w.get("n", 100)))
-        if kind == "on":
-            return On(w["name"], w.get("reduce") or None)
+        if kind == "on":                                              # (several parts; clicked curves, selections)
+            return On(w["name"], w.get("reduce") or None, curves=w.get("curves"), groups=w.get("groups"))
         if kind == "arc":
             lo, hi, step = float(w.get("from", 0.0)), float(w.get("to", 90.0)), float(w.get("step", 2.0))
             center = w.get("center") or [0.0] * dim
@@ -161,7 +161,10 @@ def places(res, field: str | None = None) -> list[str]:
                 return False
         return True
     out = [name for name in (getattr(res, "boundaries", {}) or {}) if on_every_mesh(name)]
-    return out + [n for n in mesh.names(2) if n not in out]
+    from loudpy.results.places import region_items                    # the domains by their items' names (cone),
+    items = region_items(res, mesh)                                   # the others by the mesh's (surface_3)
+    covered = {g for groups in items.values() for g in groups}
+    return out + [n for n in items if n not in out] + [n for n in mesh.names(2) if n not in out and n not in covered]
 
 
 def kinds(res, field: str | None = None) -> list[str]:
@@ -173,6 +176,91 @@ def kinds(res, field: str | None = None) -> list[str]:
     if places(res, field):
         out.append("on")
     return out
+
+
+def parts_at(res, field: str | None, point) -> list[tuple[str, float]]:
+    """The named parts lp.On takes for a quantity read from `field` (places) at a point — (r, z) in 2D, (x, y, z) in
+    a 3D scene: the point clicked —, nearest first: [(name, distance [m])]. 2D: a boundary by its nodes, a region
+    containing the point at 0; a scene: its air's surfaces, its room's walls, its drivers' parts (the point taken in
+    each driver's frame, (r, z) at its azimuth), its walls' panels, its drivers (their centres)."""
+    p = np.asarray(point, float).ravel()
+    names = places(res, field)
+    out: list[tuple[str, float]] = []
+    if not names:
+        return out
+
+    def nearest(X) -> float:                                          # (the nearest of points (n, d) to p)
+        X = np.asarray(X, float)
+        return float(np.min(np.linalg.norm(X - p[None, :X.shape[1]], axis=1))) if len(X) else np.inf
+
+    if dim_of(res) == 2 and len(p) == 2:
+        from loudpy.results.places import nodes_on
+        mesh = _mesh(res, field)
+        bds = set(getattr(res, "boundaries", {}) or {})
+        for n in names:
+            if n in bds:
+                d = nodes_on(res, n, field)
+                out.append((n, nearest(np.column_stack([d["r"], d["z"]]))))
+            elif mesh is not None and n in mesh.groups:
+                cells = np.asarray(mesh.groups[n].cells)
+                C = np.asarray(mesh.coords, float)[mesh.rows_of(cells[:, :3].ravel())].reshape(-1, 3, 2)
+                a, b, c = C[:, 0], C[:, 1], C[:, 2]
+                det = (b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (c[:, 0] - a[:, 0]) * (b[:, 1] - a[:, 1])
+                with np.errstate(divide="ignore", invalid="ignore"):
+                    l1 = ((b[:, 0] - p[0]) * (c[:, 1] - p[1]) - (c[:, 0] - p[0]) * (b[:, 1] - p[1])) / det
+                    l2 = ((c[:, 0] - p[0]) * (a[:, 1] - p[1]) - (a[:, 0] - p[0]) * (c[:, 1] - p[1])) / det
+                inside = np.any((l1 >= -1e-9) & (l2 >= -1e-9) & (1 - l1 - l2 >= -1e-9))
+                out.append((n, 0.0 if inside else nearest(C.reshape(-1, 2))))
+        return sorted(out, key=lambda t: t[1])
+    if not is_scene(res) and field == "u" and not _driver_parts(res):  # (a scene's walls' modes: their mesh)
+        from loudpy.results.places import surface_nodes, surfaces_3d
+        mesh = _mesh(res, field)
+        for n, groups in (surfaces_3d(res, mesh) if mesh is not None else {}).items():
+            if n in names:
+                _, rows, _ = surface_nodes(groups, mesh)
+                out.append((n, nearest(np.asarray(mesh.coords, float)[rows])))
+        return sorted(out, key=lambda t: t[1])
+    from loudpy.geometry.frame import Frame
+    from loudpy.results.places import driver_parts, room_surfaces, surface_nodes, surfaces_3d
+    att = getattr(res, "attachments", None) or {}
+    drivers = ((att.get("scene") or {}).get("meta") or {}).get("drivers") or []
+    frames = {d["name"]: Frame(d["origin"], np.asarray(d["rotation"])) for d in drivers}
+    if field == "u":
+        for n, (drv, _, rows, _) in driver_parts(res).items():
+            local = frames[drv].to_local(p[None, :])[0]
+            rz = np.array([np.hypot(local[0], local[1]), local[2]])
+            xy = np.asarray(att[next(d["modes"] for d in drivers if d["name"] == drv)]["xy"], float)[rows]
+            out.append((n, float(np.min(np.linalg.norm(xy - rz, axis=1)))))
+    elif field == "p":
+        mesh = _mesh(res, "p") if "p" in (getattr(res, "names", None) or []) else None
+        if mesh is not None:
+            for n, groups in surfaces_3d(res, mesh).items():
+                if n in names:
+                    _, rows, _ = surface_nodes(groups, mesh)
+                    out.append((n, nearest(np.asarray(mesh.coords, float)[rows])))
+        room = att.get("room") or {}
+        for n, tri in room_surfaces(res).items():
+            out.append((n, nearest(np.asarray(room["nodes"], float)[np.unique(tri)])))
+    elif field in ("panel", "source") and "walls" in att:
+        w = att["walls"]
+        X = np.asarray(w["nodes"], float)
+        cells = np.asarray(w["cells"])
+        labels = np.asarray(w["panel"]).astype(str) if "panel" in w else np.full(len(cells), "walls")
+        centres = X[cells[:, :3]].mean(axis=1)
+        k = int(np.argmin(np.linalg.norm(centres - p, axis=1)))
+        d = float(np.linalg.norm(centres[k] - p))
+        for n in names:
+            if n == f"panel {labels[k]}":
+                out.append((n, d))
+            elif n == "walls":
+                out.append((n, d * (1 + 1e-9)))                       # (the panel first, then all the walls)
+    if field in ("driver", "source"):
+        for n in names:
+            if n in frames:
+                out.append((n, float(np.linalg.norm(np.asarray(frames[n].origin, float) - p))))
+            elif n == "drivers" and frames:
+                out.append((n, min(float(np.linalg.norm(np.asarray(f.origin, float) - p)) for f in frames.values())))
+    return sorted(out, key=lambda t: t[1])
 
 
 # ── defaults ─────────────────────────────────────────────────────────────────

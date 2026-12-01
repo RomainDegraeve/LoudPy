@@ -119,6 +119,29 @@ def _distance(x: np.ndarray, a: np.ndarray, b: np.ndarray) -> np.ndarray:
     return out
 
 
+def curve_boundary(block, segments) -> dict:
+    """{"node_tags", "edges"} of the cell edges of a block's meshes lying on a curve given by its segments (m, 2, 2)
+    [(r, z) pairs] — a curve of the geometry, named or not (clicked in the interface): each edge whose nodes all lie
+    within a tenth of its length of the segments."""
+    S = np.asarray(segments, float).reshape(-1, 2, 2)
+    if not len(S):
+        raise ResultsError("a curve of no segment")
+    a, b = S[:, 0], S[:, 1]
+    cand, X = _cell_edges(block)
+    seg = float(np.median(np.linalg.norm(b - a, axis=1))) or _size(next(iter(block.meshes.values())))
+    if len(cand):
+        lo, hi = S.reshape(-1, 2).min(axis=0) - seg, S.reshape(-1, 2).max(axis=0) + seg
+        near = ((X >= lo) & (X <= hi)).all(axis=(1, 2))
+        cand, X = cand[near], X[near]
+    if len(cand):                                                     # (each edge's nodes within a tenth of its own
+        own = np.linalg.norm(X[:, 1] - X[:, 0], axis=1)               # length: not an edge across a thin layer)
+        d = _distance(X.reshape(-1, 2), a, b).reshape(X.shape[:2])
+        cand = cand[(d <= 0.1 * own[:, None]).all(axis=1)]
+    if not len(cand):
+        raise ResultsError("no cell edge of this result's mesh lies on that curve")
+    return {"node_tags": np.unique(cand), "edges": cand}
+
+
 def _recover(bd: dict, ref, block) -> dict:
     """A boundary stored on the meshes of `ref`, found again on the meshes of `block`."""
     edges = np.asarray(bd.get("edges", np.zeros((0, 2), np.int64)))

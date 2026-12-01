@@ -238,6 +238,17 @@ def _axis_name(e, default: str) -> str:
     return ("r", "z")[k[0]] if len(e) == 2 else "xyz"[k[0]]
 
 
+def positions(sel, d: int) -> dict:
+    """The meta of values at a selection's points: their coordinates (meta "positions", (n, d)) and the dimensions
+    they run along ("positions_dims": a line's "s", an arc's "angle", the points', a plane's two) — what an export
+    writes beside each value (Data.to_csv layout "rows"; "columns": in its header). {} for one point."""
+    grid = getattr(sel, "grid", None)
+    dims = list(grid) if grid is not None else ([sel.dim] if sel.dim is not None else [])
+    if not dims:
+        return {}
+    return {"positions": np.asarray(sel.points(d), float), "positions_dims": dims}
+
+
 def shaped(values: np.ndarray, sel, coords: dict) -> np.ndarray:
     """Values at a selection's points (n, n_points[, …]) as its dimensions: a plane's grid (n, nu, nv[, …]) with its
     two coordinates added to `coords`; other selections as they are (their one dimension, or none)."""
@@ -258,11 +269,16 @@ class On(Selection):
     surface or volume of revolution) or "max" (the largest modulus). For res.probe / pressure / spl / displacement
     / velocity / acceleration (axisymmetric results)."""
 
-    def __init__(self, name, reduce: str | None = None):
+    def __init__(self, name, reduce: str | None = None, curves=None, groups=None):
+        """name: a part, or several (a list: their union — curves, or domains). 2D, parts the results do not store
+        (a curve clicked in the interface, a selection made after the study): curves {name: its segments (m, 2, 2),
+        (r, z) pairs — found on each block's mesh}, groups {name: [mesh groups]} (domains)."""
         from loudpy.results.places import REDUCE
         if reduce not in REDUCE:
             raise ValueError(f"lp.On: reduce is one of {REDUCE}, got {reduce!r}")
         self.name, self.reduce = name, reduce
+        self.curves = {str(k): np.asarray(v, float).reshape(-1, 2, 2) for k, v in dict(curves or {}).items()}
+        self.groups = {str(k): [str(g) for g in v] for k, v in dict(groups or {}).items()}
         self.dim = None if reduce else "s"
 
     def points(self, d):
@@ -270,7 +286,8 @@ class On(Selection):
                          f"(not a field's .at or a far field)")
 
     def describe(self):
-        return f"{self.name}" + (f" ({self.reduce})" if self.reduce else "")
+        name = " + ".join(map(str, self.name)) if isinstance(self.name, (list, tuple)) else f"{self.name}"
+        return name + (f" ({self.reduce})" if self.reduce else "")
 
     def __repr__(self):
         return f"On({self.name!r}" + (f", reduce={self.reduce!r})" if self.reduce else ")")

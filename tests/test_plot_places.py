@@ -154,3 +154,146 @@ def test_fields_offered_and_a_kept_export_in_the_document(fsi):
     problems = doc.check()
     assert [m for m in problems if "plot" in m] == ["plot 1: PlotSpec: unknown keys ['nonsense'] (keys: "
                                                     + str(sorted(PlotSpec.__dataclass_fields__)) + ")"]
+
+
+# ── several parts, a clicked curve, the model's item names, the coordinates written with the values ──────────────────
+def _solid_boundaries(res):
+    """The stored boundaries lying on the solid mesh, with their edges (sets of node pairs)."""
+    mesh = res.blocks[0].meshes["solid"]
+    out = {}
+    for name, bd in res.boundaries.items():
+        e = np.asarray(bd["edges"])
+        if len(e) > 2 and (mesh.rows_of(e.ravel(), missing="ignore") >= 0).all():
+            out[name] = {tuple(sorted(map(int, x[:2]))) for x in e}
+    return out
+
+
+def _segments(res, name):
+    """A stored boundary as the interface gives a clicked curve: its edges' end points (m, 2, 2) [(r, z)]."""
+    mesh = res.blocks[0].meshes["solid"]
+    e = np.asarray(res.boundaries[name]["edges"])[:, :2]
+    return np.asarray(mesh.coords, float)[:, :2][mesh.rows_of(e.ravel())].reshape(-1, 2, 2)
+
+
+def test_several_parts_are_one_place(fsi):
+    """lp.On([a, b]): the union of boundaries (or of regions) — its integral the sum of theirs when they share no
+    edge (no cell); a boundary with a region refused."""
+    bds = _solid_boundaries(fsi)
+    a, b = next((x, y) for x in bds for y in bds if x < y and not bds[x] & bds[y])
+    both = fsi.displacement(at=lp.On([a, b], reduce="integral"), component="z")
+    each = [fsi.displacement(at=lp.On(n, reduce="integral"), component="z") for n in (a, b)]
+    np.testing.assert_allclose(both.values, each[0].values + each[1].values, rtol=1e-10)
+    regions = fsi.blocks[0].meshes["solid"].names(2)[:2]
+    both = fsi.displacement(at=lp.On(list(regions), reduce="integral"), component="z")
+    each = [fsi.displacement(at=lp.On(n, reduce="integral"), component="z") for n in regions]
+    np.testing.assert_allclose(both.values, each[0].values + each[1].values, rtol=1e-10)
+    with pytest.raises(lp.errors.ResultsError, match="separate places"):
+        fsi.displacement(at=lp.On([a, regions[0]]), component="z")
+
+
+def test_a_clicked_curve_is_a_place(fsi):
+    """A curve given by its segments (clicked in the interface, named by no item): the cell edges on it — the same
+    nodes and values as the stored boundary it follows."""
+    name = next(n for n in _solid_boundaries(fsi)                     # (one that moves: not a clamped one)
+                if np.abs(fsi.displacement(at=lp.On(n, reduce="max"), component="z").values).min() > 0)
+    clicked = fsi.displacement(at=lp.On("clicked", curves={"clicked": _segments(fsi, name)}), component="z")
+    stored = fsi.displacement(at=lp.On(name), component="z")
+    assert clicked.shape == stored.shape
+
+    def by_place(d):                                                  # (its pieces may come in another order)
+        X = np.asarray(d.meta["positions"])
+        k = np.lexsort((X[:, 1], X[:, 0]))
+        return X[k], d.values[:, k]
+    (Xc, vc), (Xs, vs) = by_place(clicked), by_place(stored)
+    np.testing.assert_allclose(Xc, Xs, atol=1e-12)
+    np.testing.assert_allclose(vc, vs, rtol=1e-12)
+    m = fsi.displacement(at=lp.On("clicked", reduce="mean", curves={"clicked": _segments(fsi, name)}), component="z")
+    np.testing.assert_allclose(m.values, fsi.displacement(at=lp.On(name, reduce="mean"), component="z").values,
+                               rtol=1e-10)
+
+
+def test_the_model_item_names_are_places(fsi):
+    """A region item named apart from its domains ("paper" on two of them, read back from the model description
+    with from_text, never run) is a place: its values those of the union of its domains."""
+    import copy
+    from loudpy.geometry.selectors import Group, SelectionError, from_text
+    mesh = fsi.blocks[0].meshes["solid"]
+    g = mesh.names(2)[:2]
+    res = copy.copy(fsi)
+    res.model = {"regions": [{"type": "Solid", "name": "paper", "on": f"(Group({g[0]!r}) | Group({g[1]!r}))"}]}
+    assert places.region_items(res, mesh) == {"paper": list(g)}
+    np.testing.assert_allclose(res.displacement(at=lp.On("paper", reduce="integral"), component="z").values,
+                               fsi.displacement(at=lp.On(list(g), reduce="integral"), component="z").values,
+                               rtol=1e-12)
+    assert repr(from_text("surface_7")) == repr(Group("surface_7"))          # (a bare label: a group)
+    with pytest.raises(SelectionError):
+        from_text("__import__('os').system('true')")
+
+
+def test_parts_at_a_point(fsi):
+    """The named parts at a clicked point, nearest first: a boundary through one of its nodes at distance 0."""
+    from loudpy.plot.where import parts_at
+    name = _solid_boundary(fsi)
+    p = fsi.nodes_on(name)
+    hit = parts_at(fsi, "u", (p["r"][len(p["r"]) // 2], p["z"][len(p["z"]) // 2]))
+    assert hit and hit[0][1] < 1e-9 and name in [n for n, d in hit if d < 1e-9]
+
+
+def test_exports_write_the_coordinates_and_the_values_asked(fsi, tmp_path):
+    """Every point's coordinates with its values (layout rows: on each row; columns: in header lines), the complex
+    values as real and imaginary parts, modulus and phase, or dB and phase."""
+    name = _solid_boundary(fsi)
+    d = fsi.displacement(at=lp.On(name), component="z")
+    n = fsi.nodes_on(name)
+    np.testing.assert_allclose(d.meta["positions"], np.column_stack([n["r"], n["z"]]), atol=1e-12)
+    path = d.to_csv(tmp_path / "rows.csv", layout="rows", parts="abs/phase")
+    rows = np.loadtxt(path, delimiter=",", comments="#")
+    assert len(rows) == len(FREQS) * len(n["r"])
+    k = len(n["r"]) + 3                                               # (f = FREQS[1], the fourth node)
+    np.testing.assert_allclose(rows[k, -2], abs(d.values[1, 3]), rtol=1e-9)
+    np.testing.assert_allclose(rows[k, -1], np.degrees(np.angle(d.values[1, 3])), rtol=1e-6, atol=1e-6)
+    assert np.allclose(rows[k, -4:-2], (n["r"][3], n["z"][3]), atol=1e-9)
+    cols = d.to_csv(tmp_path / "cols.csv", parts="db/phase").read_text().splitlines()
+    assert any(ln.startswith("# r [m] of each column") for ln in cols)
+    assert any(ln.startswith("# z [m] of each column") for ln in cols)
+
+
+def test_every_entry_of_a_field_in_one_file(fsi, tmp_path):
+    """A field at every frequency in one CSV: rows (a row per frequency and node: its tag, its coordinates, each
+    component's real and imaginary parts) and columns (a row per node, a column per frequency and part, the
+    frequency of each column in a header line) hold the same numbers as the fields."""
+    from loudpy.plot.spec import export_spec
+    f = [fsi.field("u", index=k) for k in range(len(FREQS))]
+    nn = len(f[0].mesh.node_tags)
+    for layout in ("rows", "columns"):
+        path = export_spec(fsi, {"quantity": "field", "field": "u", "export": {
+            "format": "CSV (one file)", "file": f"u_{layout}", "entries": "every entry", "layout": layout,
+            "values": "real and imaginary"}}, tmp_path)
+        t = np.loadtxt(path, delimiter=",", comments="#")
+        if layout == "rows":
+            assert t.shape == (len(FREQS) * nn, 4 + 4)
+            row = t[nn + 7]                                           # (the second frequency, the eighth node)
+            assert row[0] == FREQS[1] and row[1] == f[1].mesh.node_tags[7]
+            np.testing.assert_allclose(row[2:4], f[1].mesh.coords[7, :2], atol=1e-9)
+            np.testing.assert_allclose(row[6] + 1j * row[7], f[1].values[7, 1], rtol=1e-8)
+        else:
+            assert t.shape == (nn, 3 + 4 * len(FREQS))
+            freq = [ln for ln in path.read_text().splitlines() if ln.startswith("# f [Hz] of each column")][0]
+            assert [float(x) for x in freq.split(":")[1].split(",")[3:]] == list(np.repeat(FREQS, 4))
+            np.testing.assert_allclose(t[7, 3 + 4 * 2 + 2] + 1j * t[7, 3 + 4 * 2 + 3], f[2].values[7, 1], rtol=1e-8)
+
+
+def test_a_data_export_writes_the_values_asked(fsi, tmp_path):
+    """export values (lp.plot.spec.VALUES): the complex values as dB and phase — not the plot's display."""
+    from loudpy.plot.spec import export_spec
+    name = _solid_boundary(fsi)
+    d = fsi.displacement(at=lp.On(name, reduce="mean"), component="z")
+    path = export_spec(fsi, {"quantity": "displacement", "component": "z", "style": {"show": "real"},
+                             "where": {"kind": "on", "name": name, "reduce": "mean"},
+                             "export": {"format": "CSV", "file": "u_db", "values": "dB and phase"}}, tmp_path)
+    t = np.loadtxt(path, delimiter=",", comments="#")
+    with np.errstate(divide="ignore"):
+        np.testing.assert_allclose(t[:, 1], 20 * np.log10(np.abs(d.values)), rtol=1e-8)
+    with pytest.raises(ValueError, match="export values"):
+        export_spec(fsi, {"quantity": "displacement", "where": {"kind": "on", "name": name, "reduce": "mean"},
+                          "export": {"format": "CSV", "values": "hex"}}, tmp_path)

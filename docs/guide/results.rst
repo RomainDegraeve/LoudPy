@@ -114,6 +114,21 @@ modes of a scene's walls (``lp.Modes(scene, physics="walls")``) are read on the 
    res.displacement(at=lp.On("woofer dustcap", reduce="mean"), component="z")   # the dust cap's mean u_z
    lp.Modes(scene).solve(f_max=1500).displacement(at=lp.On("woofer coil", reduce="mean"))   # per mode
 
+**Several parts, clicked curves, the model's names.** ``lp.On([a, b])`` is the union of several boundaries (or of
+several regions; a boundary with a region is refused): its integral is the sum of theirs when they share no edge.
+A curve no item names — clicked in the interface — is a place by its segments, ``lp.On("rim", curves={"rim":
+segments})`` with ``segments`` an ``(m, 2, 2)`` array of ``(r, z)`` end points: the cell edges lying on it, on every
+band's mesh. ``groups={"name": [mesh groups]}`` does the same for domains. A model's region items are places by
+their names (``"cone"`` for its domain ``"surface_4"``: the item's selector read back from the result file, parsed and
+never run). In a 3D scene, a driver's ``"<driver> wet rear"`` and ``"<driver> wet front"`` are the faces it couples
+to the air (their area that of the coupled profiles; the rear without the piece along the rigid frame, which does
+not move). Several air surfaces, room walls or parts of one driver form one place the same way.
+
+.. code-block:: python
+
+   res.displacement(at=lp.On(["cone", "dustcap"], reduce="integral"), component="z")
+   res.displacement(at=lp.On("woofer wet front", reduce="mean"), component="z")      # a scene: the coupled face
+
 A scene's parts are places of their own quantities too (:doc:`plotting`): the coil current, the electrical impedance
 and the coil excursion of a driver (``{"kind": "on", "name": "woofer"}``; none named: the first driver), the volume
 velocity of the drivers, the walls or one panel (``"drivers"``, ``"walls"``, ``"panel back"``), the walls' RMS
@@ -132,7 +147,13 @@ normal displacement (``"wall displacement"``, on the walls or one panel).
 
 With modes, each mode's frequency, damping ratio ζ and quality factor Q = 1/(2ζ) are written beside its values (CSV
 columns ``f [Hz]``, ``zeta``, ``Q``; MAT variables); ``layout="rows"`` writes one row per entry and node with the
-node's coordinates (r, z; x, y, z) for CSV and text — what a spreadsheet or another program reads directly.
+node's coordinates (r, z; x, y, z) for CSV and text — what a spreadsheet or another program reads directly; the
+default layout (a row per entry) writes each point's coordinates in header lines above its column. ``"values"``
+says how complex values are written: ``"as shown"`` (the plot's display), ``"real and imaginary"``, ``"modulus and
+phase"`` or ``"dB and phase"`` (phase in degrees; dB re 20 µPa RMS for a pressure). A field at every entry in one
+file: ``{"quantity": "field", "field": "u", "export": {"format": "CSV (one file)", "entries": "every entry",
+"layout": "rows" | "columns"}}`` — a row per entry and node, or a row per node with a column per entry (the entry's
+frequency, or a mode's f, ζ, Q and order m, in header lines above the columns).
 
 Derived fields
 --------------

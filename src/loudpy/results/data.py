@@ -31,6 +31,10 @@ from loudpy.errors import ResultsError, SelectionError
 P_REF = 20e-6
 
 
+PARTS = ("re/im", "abs/phase", "db/phase")        # how complex values are written: real and imaginary parts,
+#                                                   modulus and phase [°], dB (a pressure: its SPL) and phase [°]
+
+
 def spl(p, rms: bool = True) -> np.ndarray:
     """Sound pressure level [dB re 20 µPa] of complex amplitudes (RMS: |p|/√2; rms=False: |p|)."""
     a = np.abs(np.asarray(p)) / (np.sqrt(2.0) if rms else 1.0)
@@ -346,20 +350,20 @@ class Data:
         return Data(h, coords, q, self.label, {**self.meta, "fs": fs, "df": float(df)})
 
     # ── export ─────────────────────────────────────────────────────────────
-    def _columns(self):
-        """(names, 2D array) of a table: first coordinate, then the values (re/im for complex)."""
+    def _columns(self, parts: str = "re/im"):
+        """(names, 2D array) of a table: first coordinate, then the values (complex: as `parts` says)."""
         x = self.x
         vals = self.values.reshape(len(x), -1) if self.ndim else self.values.reshape(1, 1)
         if self.ndim > 1:
             other = list(self.coords)[1]
-            heads = [f"{self.quantity.column()} {other}={c}" for c in self.coords[other]]
+            tails = [f" {other}={c:.6g}" if np.asarray(c).dtype.kind in "fiu" else f" {other}={c}"
+                     for c in self.coords[other]]
         else:
-            heads = [self.quantity.column()]
-        if np.iscomplexobj(vals):
-            names = [f"{h} {p}" for h in heads for p in ("re", "im")]
-            vals = np.stack([vals.real, vals.imag], axis=2).reshape(len(x), -1)
-        else:
-            names = heads
+            tails = [""]
+        split = self._split(vals, parts)
+        names = [f"{self.quantity.column()}{t}{suffix}" if column is None else f"{column}{t}"
+                 for t in tails for suffix, column, _ in split]
+        vals = np.stack([a for _, _, a in split], axis=2).reshape(len(x), -1) if len(split) > 1 else split[0][2]
         extra = self._entries(list(self.coords)[0]) if self.ndim else {}
         if extra:                                                     # (a mode: its frequency, ζ, Q first)
             names = list(extra) + names
@@ -386,7 +390,39 @@ class Data:
 
     def _header(self) -> dict:
         return {"quantity": self.quantity.name, "label": self.quantity.label, "unit": self.quantity.unit,
-                **{k: str(v) for k, v in self.meta.items() if k not in ("positions", "entries")}}
+                **{k: str(v) for k, v in self.meta.items() if k not in ("positions", "positions_dims", "entries")}}
+
+    def _split(self, v, parts: str = "re/im"):
+        """[(column suffix or None, column name or None, real values)] of values as written: real ones as they are;
+        complex ones as PARTS says — re/im (" re", " im" after the column), abs/phase or db/phase (their own
+        columns: |u| [m], phase u [°]; the dB of a pressure is its SPL, re 20 µPa RMS)."""
+        if parts not in PARTS:
+            raise ValueError(f"complex values written as one of {PARTS}, got {parts!r}")
+        if not np.iscomplexobj(v):
+            return [(None, None, v)]
+        if parts == "re/im":
+            return [(" re", None, v.real), (" im", None, v.imag)]
+        q = self.quantity
+        if parts == "abs/phase":
+            first = (None, q.part("abs").column(), np.abs(v))
+        elif q.unit == "Pa":
+            first = (None, as_quantity("spl").column(), spl(v))
+        else:
+            with np.errstate(divide="ignore"):
+                first = (None, q.part("db").column(), 20 * np.log10(np.abs(v)))   # (an exact zero: −inf)
+        return [first, (None, q.part("phase_deg").column(), np.rad2deg(np.angle(v)))]
+
+    def _positions(self):
+        """(the place's dimensions, their points (n, 2 | 3)) when meta["positions"] gives the coordinates of the
+        points of the place (one per value of those dimensions, in C order), else (None, None)."""
+        pos = self.meta.get("positions")
+        if pos is None:
+            return None, None
+        dims = list(self.meta.get("positions_dims") or [d for d in self.coords if d in ("node", "s", "point")][:1])
+        if not dims or any(d not in self.coords for d in dims) or \
+                int(np.prod([len(self.coords[d]) for d in dims])) != len(pos):
+            return None, None
+        return dims, np.asarray(pos, float)
 
     def _entries(self, dim: str) -> dict:
         """The columns that go with each value of a coordinate (meta["entries"] = {"dim": …, columns}: a mode's
@@ -397,32 +433,41 @@ class Data:
         cols = {k: np.asarray(v) for k, v in e.items() if k != "dim"}
         return cols if all(len(v) == len(self.coords[dim]) for v in cols.values()) else {}
 
-    def to_csv(self, path, layout: str = "columns"):
+    def to_csv(self, path, layout: str = "columns", parts: str = "re/im"):
         """
         Text table: '#' header lines (quantity, unit, source…), a line of column names, then one
         row per value of the first coordinate (2D data: one column per value of the second;
         complex values: re and im columns). Read with numpy.loadtxt, pandas.read_csv(comment="#"),
         MATLAB readmatrix / readtable, Excel. layout="rows": one row per value of every coordinate (an entry and a
-        node: f, node, x, y, z, value — the places' coordinates when meta["positions"] has them).
+        node: f, node, x, y, z, value — the places' coordinates when meta["positions"] has them; "columns": the
+        coordinates of each column's point in header lines, "x [m]: …"). parts: complex values as "re/im",
+        "abs/phase" (modulus, phase [°]) or "db/phase" (dB — a pressure's SPL —, phase [°]).
         """
         if layout not in ("columns", "rows"):
             raise ValueError(f"to_csv: layout 'columns' or 'rows', got {layout!r}")
-        names, x, vals = self._rows() if layout == "rows" else self._columns()
+        names, x, vals = self._rows(parts) if layout == "rows" else self._columns(parts)
         head = "\n".join(f"{k}: {v}" for k, v in self._header().items())
+        pdims, P = self._positions()
+        if layout == "columns" and P is not None and self.ndim == 2 and pdims == [list(self.coords)[1]]:
+            lead = len(self._entries(list(self.coords)[0]))             # (a mode's f, ζ, Q columns first)
+            per = (vals.shape[1] - lead) // len(P)                       # (each point's columns: re, im …)
+            for k, axis in enumerate(("x", "y", "z") if P.shape[1] == 3 else ("r", "z")):
+                head += f"\n{axis} [m] of each column: " + ",".join([""] * (1 + lead) + [
+                    f"{c:.10g}" for c in np.repeat(P[:, k], per)])
 
         def write(tmp):
             np.savetxt(tmp, np.column_stack([x, vals]), delimiter=",", fmt="%.10g",
                        header=head + "\n" + ",".join(names), comments="# ")
         return write_atomic(path, write)
 
-    def _rows(self):
-        """(names, first column, other columns) of the "rows" layout: every coordinate a column (a place's dimension
-        followed by its positions), then the values (re / im for complex)."""
+    def _rows(self, parts: str = "re/im"):
+        """(names, first column, other columns) of the "rows" layout: every coordinate a column (after the place's
+        dimensions, the coordinates of its point), then the values (complex: as `parts` says)."""
         dims = list(self.coords)
         grids = np.meshgrid(*[np.arange(len(self.coords[d])) for d in dims], indexing="ij")
         idx = [g.ravel() for g in grids]
         names, cols = [], []
-        pos = self.meta.get("positions")
+        pdims, P = self._positions()
         for d, i in zip(dims, idx):
             c = self.coords[d]
             names.append(as_quantity(d).column())
@@ -430,24 +475,29 @@ class Data:
             for k, v in self._entries(d).items():                     # (a mode: its frequency, ζ, Q)
                 names.append(k)
                 cols.append(v[i])
-            if pos is not None and d in ("node", "s", "point") and len(pos) == len(c):
-                P = np.asarray(pos, float)
+            if P is not None and d == pdims[-1]:                      # the point of the place: its coordinates
+                at = np.ravel_multi_index([idx[dims.index(e)] for e in pdims], [len(self.coords[e]) for e in pdims])
                 for k, axis in enumerate(("x", "y", "z") if P.shape[1] == 3 else ("r", "z")):
                     names.append(f"{axis} [m]")
-                    cols.append(P[i, k])
-        v = self.values.ravel()
-        if np.iscomplexobj(v):
-            names += [f"{self.quantity.column()} re", f"{self.quantity.column()} im"]
-            cols += [v.real, v.imag]
-        else:
-            names.append(self.quantity.column())
-            cols.append(v)
+                    cols.append(P[at, k])
+        for suffix, column, a in self._split(self.values.ravel(), parts):
+            names.append(column if column is not None else f"{self.quantity.column()}{suffix or ''}")
+            cols.append(a)
         return names, cols[0], np.column_stack(cols[1:])
 
-    def to_mat(self, path):
-        """MATLAB / Octave .mat file: the values (complex kept), one variable per coordinate, the units."""
+    def to_mat(self, path, parts: str = "re/im"):
+        """MATLAB / Octave .mat file: the values (complex kept; parts "abs/phase" or "db/phase": two real variables
+        instead, <name>_abs or <name>_dB, and <name>_phase_deg), one variable per coordinate (a place's points:
+        "x", "y", "z" or "r", "z"), the units."""
         from scipy.io import savemat
-        d = {mat_name(self.quantity.name): self.values}
+        q = mat_name(self.quantity.name)
+        split = self._split(self.values, parts) if parts != "re/im" else [(None, None, self.values)]
+        d = {q: self.values} if len(split) == 1 else \
+            {f"{q}_{'abs' if parts == 'abs/phase' else 'dB'}": split[0][2], f"{q}_phase_deg": split[1][2]}
+        pdims, P = self._positions()
+        if P is not None:
+            for k, axis in enumerate(("x", "y", "z") if P.shape[1] == 3 else ("r", "z")):
+                d[axis] = P[:, k].reshape([len(self.coords[e]) for e in pdims])
         for k, c in self.coords.items():
             d[mat_name(k)] = c if c.dtype.kind in "fiuc" else c.astype(str)
             for name, v in self._entries(k).items():                  # (a mode: its frequency, ζ, Q)

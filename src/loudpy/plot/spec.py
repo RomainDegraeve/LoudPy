@@ -345,7 +345,10 @@ class PlotSpec:
         if sel is not None and self.where.get("kind") not in kinds(res, q.reads):
             raise ResultsError(f"{self.quantity}: no place of kind {self.where.get('kind')!r} here "
                                f"(places: {kinds(res, q.reads)})")
-        if self.where.get("kind") == "on" and self.where.get("name") not in places(res, q.reads):
+        own = {*(self.where.get("curves") or {}), *(self.where.get("groups") or {})}    # (clicked, selected since)
+        names = self.where.get("name")
+        names = list(names) if isinstance(names, (list, tuple)) else [names]
+        if self.where.get("kind") == "on" and any(n not in own and n not in places(res, q.reads) for n in names):
             raise ResultsError(f"{self.quantity}: {self.where.get('name')!r} is not a named part of the "
                                f"{q.reads or ''} mesh (parts: {places(res, q.reads)})")
         return self._finish(res, q.evaluate(res, sel, self))
@@ -612,6 +615,10 @@ def options(res, spec: dict | PlotSpec) -> dict:
         out["where"] = kinds(run, q.reads)
         if "on" in out["where"]:
             out["places"] = places(run, q.reads)
+            w = s.where or {}
+            if w.get("kind") == "on":                                 # (clicked curves, selections made since)
+                out["places"] += [n for n in [*(w.get("curves") or {}), *(w.get("groups") or {})]
+                                  if n not in out["places"]]
     out["transform"] = transforms(run)
     try:
         d = s.evaluate(run)
@@ -670,8 +677,10 @@ def every_spec(res, places_per_kind: int = 1):
 
 
 DATA_FILES = {"CSV": ".csv", "text": ".txt", "MAT": ".mat", "NumPy": ".npz", "netCDF": ".nc"}
+VALUES = {"as shown": None, "real and imaginary": "re/im", "modulus and phase": "abs/phase",
+          "dB and phase": "db/phase"}               # an export's values: as the plot shows them, or the complex ones
 FIELD_FILES = {"VTU (ParaView)": ".vtu", "CSV (nodes)": ".csv", "MAT": ".mat", "NumPy": ".npz", "HTML viewer": ".html"}
-SERIES_FILES = {"PVD series (ParaView)": ".pvd", "MAT": ".mat", "NumPy": ".npz"}
+SERIES_FILES = {"PVD series (ParaView)": ".pvd", "CSV (one file)": ".csv", "MAT": ".mat", "NumPy": ".npz"}
 ENTRIES = ("this one", "every entry")
 
 
@@ -694,15 +703,19 @@ def whole(res, spec):
         with np.errstate(divide="ignore", invalid="ignore"):
             q = np.where(z > 0, 1.0 / (2.0 * z), np.inf)
         d.meta["entries"] = {"dim": "mode", "f [Hz]": np.asarray(run.values, float), "zeta": z, "Q": q}
+        m = [np.nan if x is None else float(x) for x in mode_orders(run)]
+        if len(m) == len(run.values) and not np.all(np.isnan(m)):
+            d.meta["entries"]["m"] = np.asarray(m)                    # (each mode's azimuthal order)
     return d
 
 
 def export_spec(res, spec: dict, folder, name: str | None = None):
-    """Write an export (a spec with "export": {"format", "file", "entries", "layout"}) of results to
+    """Write an export (a spec with "export": {"format", "file", "entries", "layout", "values"}) of results to
     folder/<file><ext>: a quantity whole (every entry, every point of its place: DATA_FILES; a mode's frequency,
-    damping ratio and Q beside it; layout "rows": one row per entry and point, with its coordinates, for CSV and
-    text), a field at the entry its "at" names (FIELD_FILES), or at every entry (a series: SERIES_FILES; v, a computed
-    per entry). The path."""
+    damping ratio and Q beside it; each point's coordinates — layout "rows": one row per entry and point with them,
+    "columns": in the header; values (VALUES): as the plot shows them, or the complex values as real and imaginary
+    parts, modulus and phase, dB and phase — CSV, text, MAT), a field at the entry its "at" names (FIELD_FILES), or
+    at every entry (a series: SERIES_FILES; v, a computed per entry). The path."""
     import re
     from pathlib import Path
     e = dict(spec.get("export") or {})
@@ -715,6 +728,9 @@ def export_spec(res, spec: dict, folder, name: str | None = None):
         fmt = str(e.get("format")) if e.get("format") in SERIES_FILES else next(iter(SERIES_FILES))
         fname = plain.get("field") or "u"
         path = folder / f"{stem}{SERIES_FILES[fmt]}"
+        if path.suffix == ".csv":                                     # every entry in one table
+            return field_table(run, fname, path, layout="rows" if e.get("layout") == "rows" else "columns",
+                               parts=VALUES.get(str(e.get("values") or "as shown")) or "re/im")
         if fname in getattr(run, "names", ()):
             return run.export(path, fields=[fname])
         return _series(run, fname, path)
@@ -722,10 +738,103 @@ def export_spec(res, spec: dict, folder, name: str | None = None):
         fmt = str(e.get("format")) if e.get("format") in FIELD_FILES else next(iter(FIELD_FILES))
         return PlotSpec.from_dict(plain).resolve(res).data.export(folder / f"{stem}{FIELD_FILES[fmt]}")
     fmt = str(e.get("format")) if e.get("format") in DATA_FILES else next(iter(DATA_FILES))
+    parts = VALUES.get(str(e.get("values") or "as shown"))
+    if e.get("values") not in (None, "", *VALUES):
+        raise ValueError(f"export values: one of {list(VALUES)}, got {e.get('values')!r}")
+    if parts is not None:                                             # the complex values, not as shown (an SPL:
+        plain = {**plain, "style": {k: v for k, v in (plain.get("style") or {}).items() if k != "show"},   # its
+                 **({"quantity": "pressure"} if plain.get("quantity") == "spl" else {})}                   # pressure)
     d = whole(res, plain)
-    if e.get("layout") == "rows" and fmt in ("CSV", "text"):
-        return d.to_csv(folder / f"{stem}{DATA_FILES[fmt]}", layout="rows")
-    return d.export(folder / f"{stem}{DATA_FILES[fmt]}")
+    path = folder / f"{stem}{DATA_FILES[fmt]}"
+    if fmt in ("CSV", "text"):
+        return d.to_csv(path, layout="rows" if e.get("layout") == "rows" else "columns", parts=parts or "re/im")
+    if fmt == "MAT":
+        return d.to_mat(path, parts=parts or "re/im")
+    return d.export(path)                                             # (NumPy, netCDF: complex values kept)
+
+
+def field_table(res, name: str, path, layout: str = "columns", parts: str = "re/im"):
+    """A field at every entry (frequency, mode, time) in one CSV table: layout "columns" — a row per node (its tag,
+    its coordinates), a column per entry (and component, and part: re/im, abs/phase, db/phase), the entries' values
+    (a mode's frequency, damping ratio and Q) in header lines; "rows" — a row per entry and node (the entry, a
+    mode's f, ζ, Q, the node, its coordinates, the values), written entry by entry (any size, a sweep meshed per
+    band too). The path."""
+    from pathlib import Path
+    import dataclasses
+    from loudpy.plot import display
+    from loudpy.results.data import Data, write_atomic
+    from loudpy.results.quantities import quantity as as_quantity
+    path = Path(path)
+    n = len(res)
+    dim = getattr(res, "dim", "f")
+    coord = np.asarray(res.values, float)
+    extra = {}
+    if getattr(res, "kind", "") == "modes":                           # (each mode: its number, f, ζ, Q, order m)
+        z = np.real(np.asarray(res.extra("zeta"), complex))
+        with np.errstate(divide="ignore", invalid="ignore"):
+            extra = {"f [Hz]": coord, "zeta": z, "Q": np.where(z > 0, 1.0 / (2.0 * z), np.inf)}
+        m = [np.nan if x is None else float(x) for x in mode_orders(res)]
+        if len(m) == n and not np.all(np.isnan(m)):
+            extra["m"] = np.asarray(m)
+        coord = np.arange(n, dtype=float)
+    first = field_at(res, name, 0)
+    comps = display.component_names(first) or [None]
+    q = first.quantity
+
+    def columns_of(f):
+        """(names, (n_nodes, k) values) of one entry: each component, each part."""
+        v = np.asarray(f.values)
+        v = v.reshape(len(v), -1)
+        out_n, out_v = [], []
+        for j, c in enumerate(comps):
+            qc = q if c is None else dataclasses.replace(q, name=f"{q.name}_{c}", label=f"{q.label} {c}")
+            d = Data(v[:, j], {"node": np.arange(len(v))}, qc)
+            for suffix, column, a in d._split(v[:, j], parts):
+                out_n.append(column if column is not None else f"{qc.column()}{suffix or ''}")
+                out_v.append(a)
+        return out_n, np.column_stack(out_v)
+
+    def xyz(f):
+        X = np.asarray(f.mesh.coords, float)
+        return X, ["x [m]", "y [m]", "z [m]"] if X.shape[1] == 3 else ["r [m]", "z [m]"]
+    head = f"quantity: {q.name}\nlabel: {q.label}\nunit: {q.unit}\nentries: {n} ({dim})"
+    if layout == "rows":
+        def write(tmp):
+            with open(tmp, "w") as fh:
+                names, _ = columns_of(first)
+                X, axes = xyz(first)
+                cols = [as_quantity(dim).column(), *extra, "node", *axes, *names]
+                fh.write("\n".join(f"# {ln}" for ln in head.split("\n")) + "\n# " + ",".join(cols) + "\n")
+                for k in range(n):
+                    f = first if k == 0 else field_at(res, name, k)
+                    _, vals = columns_of(f)
+                    X, _ = xyz(f)
+                    lead = np.column_stack([np.full(len(X), coord[k]), *[np.full(len(X), v[k]) for v in
+                                                                          extra.values()],
+                                            np.asarray(f.mesh.node_tags, float)])
+                    np.savetxt(fh, np.column_stack([lead, X, vals]), delimiter=",", fmt="%.10g")
+        return write_atomic(path, write)
+    if layout != "columns":
+        raise ValueError(f"field_table: layout 'columns' or 'rows', got {layout!r}")
+    entries = [first] + [field_at(res, name, k) for k in range(1, n)]
+    if any(len(f.mesh.node_tags) != len(first.mesh.node_tags) or not np.array_equal(f.mesh.node_tags,
+                                                                                    first.mesh.node_tags)
+           for f in entries):
+        raise ResultsError(f"every entry of {name!r} in columns: the entries lie on different meshes (a sweep "
+                           f"meshed per band) — write layout rows")
+    X, axes = xyz(first)
+    blocks = [columns_of(f) for f in entries]
+    names = [f"{nm} {dim}={coord[k]:.6g}" for k, (nms, _) in enumerate(blocks) for nm in nms]
+    per = len(blocks[0][0])
+    for key, v in {dim: coord, **extra}.items():                     # the entries' values above their columns
+        head += f"\n{as_quantity(key).column() if key == dim else key} of each column: " + \
+            ",".join([""] * (1 + len(axes)) + [f"{x:.10g}" for x in np.repeat(np.asarray(v, float), per)])
+    table = np.column_stack([np.asarray(first.mesh.node_tags, float), X, *[b[1] for b in blocks]])
+
+    def write(tmp):
+        np.savetxt(tmp, table, delimiter=",", fmt="%.10g", header=head + "\n" + ",".join(["node", *axes, *names]),
+                   comments="# ")
+    return write_atomic(path, write)
 
 
 def _series(res, name: str, path):

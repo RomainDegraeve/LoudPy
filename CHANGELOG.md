@@ -5,6 +5,16 @@ versions follow [Semantic Versioning](https://semver.org/) (0.x: the API may sti
 
 ## [Unreleased]
 
+- **Several parts as one place, clicked curves, the model's names.** `lp.On([a, b])`: the union of boundaries (or of
+  regions), in 2D and in a 3D scene (air surfaces, room walls, parts of one driver). `lp.On(name, curves={name:
+  segments})`: a curve no item names (clicked), the cell edges on it, on every band's mesh; `groups=` for domains.
+  A model's region items are places by their names ("cone" for "surface_4": the selector read back from the result
+  file, parsed and never run). A scene's drivers keep their coupled faces, "<driver> wet rear" and "<driver> wet
+  front". `lp.plot.where.parts_at(res, field, point)`: the parts at a clicked point, nearest first.
+- **Exports: the values and the coordinates asked.** An export's `"values"`: as shown, real and imaginary parts,
+  modulus and phase, dB and phase (CSV, text, MAT); each point's coordinates written (on each row in the "rows"
+  layout, in header lines above the columns otherwise); a field at every frequency, mode or time in one CSV ("CSV
+  (one file)", rows or columns: a mode's f, ζ, Q and order m with it).
 - **Any part of any study, plotted and exported.** A sweep meshed per frequency band is read node by node on a part
   (each band at the first band's nodes; it was refused); a scene in a room offers its walls ("room walls", "room
   floor" …: the pressure from the room's modes, the walls kept with the results); a scene keeps its drivers' parts

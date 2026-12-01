@@ -299,7 +299,7 @@ class Results:
         from loudpy.results.selection import On
         if isinstance(sel, On):                                          # a named boundary or region
             from loudpy.results.places import evaluate
-            return evaluate(self, name, sel.name, sel.reduce, component)
+            return evaluate(self, name, sel.name, sel.reduce, component, curves=sel.curves, groups=sel.groups)
         out = []
         for b in self.blocks:
             if name not in b.fields:
@@ -321,7 +321,9 @@ class Results:
         v = shaped(v, sel, coords)
         if v.ndim == len(coords) + 1:
             coords["component"] = np.array(["r", "z", "theta"][:v.shape[-1]])
-        return Data(v, coords, q, meta=self._meta(at=sel.describe()))
+        from loudpy.results.selection import positions                # (each point's coordinates, for exports)
+        return Data(v, coords, q, meta=self._meta(at=sel.describe(),
+                                                  **positions(sel, self.blocks[0].mesh_of(name).dim)))
 
     def pressure(self, at) -> Data:
         """Pressure p at `at` over the entries (complex amplitude [Pa])."""
