@@ -672,14 +672,6 @@ def every_spec(res, places_per_kind: int = 1):
                                    "style": {"show": sh}}
 
 
-DATA_FILES = {"CSV": ".csv", "text": ".txt", "MAT": ".mat", "NumPy": ".npz", "netCDF": ".nc"}
-VALUES = {"as shown": None, "real and imaginary": "re/im", "modulus and phase": "abs/phase",
-          "dB and phase": "db/phase"}               # an export's values: as the plot shows them, or the complex ones
-FIELD_FILES = {"VTU (ParaView)": ".vtu", "CSV (nodes)": ".csv", "MAT": ".mat", "NumPy": ".npz", "HTML viewer": ".html"}
-SERIES_FILES = {"PVD series (ParaView)": ".pvd", "CSV (one file)": ".csv", "MAT": ".mat", "NumPy": ".npz"}
-ENTRIES = ("this one", "every entry")
-
-
 def whole(res, spec):
     """The data of a spec over all its dimensions (no slider): what a data export writes — as evaluated (complex
     values: real and imaginary parts), or as its style shows it (show: modulus, real, dB …)."""
@@ -709,90 +701,11 @@ def whole(res, spec):
 
 
 def export_spec(res, spec: dict, folder, name: str | None = None):
-    """Write an export (a spec with "export": {"format", "file", "entries", "layout", "values"}) of results to
-    folder/<file><ext>: a quantity whole (every entry, every point of its place: DATA_FILES; a mode's frequency,
-    damping ratio and Q beside it; each point's coordinates — layout "rows": one row per entry and point with them,
-    "columns": in the header; values (VALUES): as the plot shows them, or the complex values as real and imaginary
-    parts, modulus and phase, dB and phase — CSV, text, MAT), a field at the entry its "at" names (FIELD_FILES), or
-    at every entry (a series: SERIES_FILES; v, a computed per entry). The path."""
-    import re
-    from pathlib import Path
-    e = dict(spec.get("export") or {})
-    folder = Path(folder)
-    folder.mkdir(parents=True, exist_ok=True)
-    stem = re.sub(r"[^\w\-.]+", "_", str(e.get("file") or name or spec.get("name") or "export")).strip("_.") or "export"
-    run = res.results[0] if getattr(res, "is_sweep", False) and len(res) else res
-    plain = {k: v for k, v in spec.items() if k not in ("result", "export", "study", "overlay")}
-    if plain.get("quantity") == "field" and e.get("entries") == ENTRIES[1]:
-        fmt = str(e.get("format")) if e.get("format") in SERIES_FILES else next(iter(SERIES_FILES))
-        fname = plain.get("field") or "u"
-        path = folder / f"{stem}{SERIES_FILES[fmt]}"
-        if path.suffix == ".csv":                                     # every entry in one table
-            return field_table(run, fname, path, layout="rows" if e.get("layout") == "rows" else "columns",
-                               parts=VALUES.get(str(e.get("values") or "as shown")) or "re/im")
-        if fname in getattr(run, "names", ()):
-            return run.export(path, fields=[fname])
-        return _series(run, fname, path)
-    if plain.get("quantity") == "field":
-        fmt = str(e.get("format")) if e.get("format") in FIELD_FILES else next(iter(FIELD_FILES))
-        return PlotSpec.from_dict(plain).resolve(res).data.export(folder / f"{stem}{FIELD_FILES[fmt]}")
-    fmt = str(e.get("format")) if e.get("format") in DATA_FILES else next(iter(DATA_FILES))
-    parts = VALUES.get(str(e.get("values") or "as shown"))
-    if e.get("values") not in (None, "", *VALUES):
-        raise ValueError(f"export values: one of {list(VALUES)}, got {e.get('values')!r}")
-    if parts is not None:                                             # the complex values, not as shown (an SPL:
-        plain = {**plain, "style": {k: v for k, v in (plain.get("style") or {}).items() if k != "show"},   # its
-                 **({"quantity": "pressure"} if plain.get("quantity") == "spl" else {})}                   # pressure)
-    d = whole(res, plain)
-    path = folder / f"{stem}{DATA_FILES[fmt]}"
-    if fmt in ("CSV", "text"):
-        return d.to_csv(path, layout="rows" if e.get("layout") == "rows" else "columns", parts=parts or "re/im")
-    if fmt == "MAT":
-        return d.to_mat(path, parts=parts or "re/im")
-    return d.export(path)                                             # (NumPy, netCDF: complex values kept)
-
-
-def field_table(res, name: str, path, layout: str = "columns", parts: str = "re/im"):
-    """A field at every entry (frequency, mode, time) in one CSV table (lp.Table: field_series): layout "columns" —
-    a row per node (its tag, its coordinates), a column per entry (and component, and part: re/im, abs/phase,
-    db/phase), the entries' values (a mode's number, f, ζ, Q, m) in header lines; "rows" — a row per entry and node,
-    written entry by entry (any size; a sweep meshed per band: each entry on its band's mesh). The path."""
-    from loudpy.results.table import Shape, field_series
-    if layout not in ("columns", "rows"):
-        raise ValueError(f"field_table: layout 'columns' or 'rows', got {layout!r}")
-    table = field_series(res, name, lambda k: field_at(res, name, k))
-    return table.write(path, Shape(values=parts, layout="long" if layout == "rows" else "by point"), "CSV")
-
-
-def _series(res, name: str, path):
-    """A computed field (v, a, p+u's p) at every entry: a ParaView series (one .vtu per entry in <stem>/, the
-    entry's value as the time step) or one array (entries × nodes [× components]) with the coordinates."""
-    from pathlib import Path
-    from loudpy.results.data import write_atomic
-    path = Path(path)
-    entries = [field_at(res, name, k) for k in range(len(res))]
-    coord = np.array([float(f.coordinate) for f in entries])
-    if path.suffix == ".pvd":
-        sub = path.with_suffix("")
-        sub.mkdir(parents=True, exist_ok=True)
-        rows = []
-        for k, f in enumerate(entries):
-            f.export(sub / f"{path.stem}_{k:04d}.vtu")
-            rows.append(f'    <DataSet timestep="{coord[k]:.10g}" file="{sub.name}/{path.stem}_{k:04d}.vtu"/>')
-        text = ('<?xml version="1.0"?>\n<VTKFile type="Collection" version="0.1">\n  <Collection>\n' +
-                "\n".join(rows) + "\n  </Collection>\n</VTKFile>\n")
-        return write_atomic(path, lambda tmp: Path(tmp).write_text(text))
-    if any(len(f.mesh.node_tags) != len(entries[0].mesh.node_tags) or
-           not np.array_equal(f.mesh.node_tags, entries[0].mesh.node_tags) for f in entries):
-        raise ResultsError(f"every entry of {name!r}: the entries lie on different meshes (a remeshed sweep) — "
-                           f"write the PVD series")
-    mesh = entries[0].mesh
-    data = {"values": np.stack([np.asarray(f.values) for f in entries]), getattr(res, "dim", "f"): coord,
-            "coords": np.asarray(mesh.coords), "node_tags": mesh.node_tags}
-    if path.suffix == ".mat":
-        from scipy.io import savemat
-        return write_atomic(path, lambda tmp: savemat(tmp, data))
-    return write_atomic(path, lambda tmp: np.savez(tmp, **data))
+    """Write an export of results to folder: an lp.ExportSpec dict, or a plot kept with "export" (read as one,
+    lp.ExportSpec.from_dict); name: the file's name when the export gives none (lp.exports.write_kept). The path
+    (several: their list)."""
+    from loudpy import hooks
+    return hooks.call("export_spec", res, spec, folder, name)
 
 
 def _figure(r):
@@ -876,9 +789,9 @@ def export_figure(res, spec: dict, folder, name: str | None = None, result=None)
 
 def save_plots(res, specs, folder, fmt: str = "png", exports=None) -> list:
     """Draw plots (PlotSpec dicts, e.g. a study's kept plots) of results and save each to folder/<name>.<fmt>
-    (its name, else its quantity and position); an export (a spec with "export") is written instead, in `exports`
-    (default: folder; export_spec). The paths. A plot that cannot be drawn on these results is said and skipped, the others are
-    saved."""
+    (its name, else its quantity and position); an export (an lp.ExportSpec dict, or a plot with "export") is
+    written instead, in `exports` (default: folder; export_spec). The paths. A plot that cannot be drawn on these
+    results is said and skipped, the others are saved."""
     import re
     from pathlib import Path
 
@@ -892,7 +805,7 @@ def save_plots(res, specs, folder, fmt: str = "png", exports=None) -> list:
     for i, spec in enumerate(specs):
         d = {k: v for k, v in dict(spec).items() if k not in ("result", "export", "study", "overlay")}
         name = re.sub(r"[^\w\-.]+", "_", str(d.get("name") or f"{d.get('quantity', 'plot')}_{i}")).strip("_.")
-        if isinstance(spec.get("export"), dict):                     # an export: its file written again
+        if isinstance(spec.get("export"), dict) or "items" in spec:    # an export: its file(s) written again
             try:
                 out.append(export_spec(res, spec, folder if exports is None else exports, name))
             except Exception as e:                                   # noqa: BLE001  (said; the next one is written)
@@ -909,5 +822,5 @@ def save_plots(res, specs, folder, fmt: str = "png", exports=None) -> list:
     return out
 
 
-__all__ = ["save_plots", "export_spec", "export_figure", "whole", "DATA_FILES", "FIELD_FILES", "SERIES_FILES", "ENTRIES", "PlotSpec", "Resolved", "Control", "Quantity", "QUANTITIES", "VIEWS", "PHASES", "TRANSFORMS",
+__all__ = ["save_plots", "export_spec", "export_figure", "whole", "PlotSpec", "Resolved", "Control", "Quantity", "QUANTITIES", "VIEWS", "PHASES", "TRANSFORMS",
            "quantities", "fields", "where", "options", "every_spec", "views_for", "shows_for"]

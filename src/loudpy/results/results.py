@@ -33,11 +33,12 @@ from __future__ import annotations
 from typing import Self
 
 from dataclasses import dataclass, field as dc_field
+from pathlib import Path
 
 import numpy as np
 
 from loudpy.geometry.mesh import Mesh
-from loudpy.results.data import Data, Field, spl  # noqa: F401  (spl re-exported)
+from loudpy.results.data import Data, Field, mat_name, spl  # noqa: F401  (spl re-exported)
 from loudpy.results.quantities import component_index, component_names, quantity
 from loudpy.results.selection import as_selection, shaped
 from loudpy.errors import ResultsError
@@ -367,13 +368,11 @@ class Results:
         """
         The results as plain NumPy arrays, per block: {coordinate: (n,), field: (n, n_nodes[, dpn]),
         f"{field}_mesh": {"coords", "triangles" (2D, linear sub-triangles), "node_tags"}, per-entry quantities}.
-        block: one block's dict (default: a list over the blocks; one block → its dict). This is what
-        res.export writes (.mat / .npz).
+        block: one block's dict (default: a list over the blocks; one block → its dict).
         """
-        from loudpy.results.export import block_arrays
         if block is not None:
-            return block_arrays(self, self.blocks[block], fields)
-        out = [block_arrays(self, b, fields) for b in self.blocks]
+            return _block_arrays(self, self.blocks[block], fields)
+        out = [_block_arrays(self, b, fields) for b in self.blocks]
         return out[0] if len(out) == 1 else out
 
     # ── files ──────────────────────────────────────────────────────────────
@@ -391,14 +390,33 @@ class Results:
 
     def export(self, path, fields=None):
         """
-        Every block (meshes, fields, per-entry quantities) to a file read outside loudpy:
-        .mat (MATLAB / Octave: one struct per block), .npz (NumPy: keys block<i>_<name>) or .pvd (ParaView
-        series: one .vtu per entry and mesh, the frequency / time / mode as the time step).
-        fields: the fields to write (default: all).
+        Every field (or those named in `fields`) at every entry, on its meshes, to a file read outside loudpy — by
+        its suffix, through lp.exports.whole (an lp.ExportSpec): .mat (MATLAB / Octave), .npz (NumPy), .csv, .nc,
+        .pvd (ParaView series: a .vtu per entry and mesh, the frequency / time / mode frequency as the time step),
+        .vtkhdf (VTKHDF series: a file per mesh); .h5: loudpy's own result file (res.save). lp.read_table reads
+        each back. The path (several files: their list).
         """
-        from loudpy.results.exporters import export
-        return export(self, path) if fields is None else export(self, path, fields=fields)
+        if Path(path).suffix.lower() in (".h5", ".hdf5"):
+            return self.save(path)
+        from loudpy import hooks                                      # (loudpy.exports: lp.exports.write_whole)
+        return hooks.call("whole_export", self, path, fields)
 
+
+
+def _block_arrays(res, b, fields):
+    """Plain arrays of one block: the coordinate, and per field its values, node coordinates and cells."""
+    out = {res.coordinate: np.asarray(b.values)}
+    for name, arr in b.fields.items():
+        if fields is not None and name not in fields:
+            continue
+        mesh = b.mesh_of(name)
+        out[name] = np.asarray(arr)
+        tri = mesh.triangles(refine=True) if mesh.dim == 2 else np.zeros((0, 3), np.int64)
+        out[f"{name}_mesh"] = {"coords": mesh.coords, "triangles": tri, "node_tags": np.asarray(mesh.node_tags)}
+    for k, v in b.extra.items():
+        if np.ndim(v) >= 1:
+            out[mat_name(k)] = np.asarray(v)
+    return out
 
 class FrequencyResults(Results):
     """Harmonic responses: one entry per frequency (blocks: one per mesh of a remeshed sweep)."""

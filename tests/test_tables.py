@@ -163,3 +163,42 @@ def test_frd_and_zma_for_crossover_tools(tmp_path):
     assert "frequency" in fmt.why_not(TABLES["modes"], fmt.fit(Shape()))
     assert "impedance" in formats.FORMATS["ZMA"].why_not(Table.of(p), formats.FORMATS["ZMA"].fit(Shape()))
     assert fmt.fit(Shape(values="re/im", layout="long")) == Shape(values="db/phase", layout="by entry")
+
+
+def _p2_field(n_entries=3):
+    """A field on a real P2 mesh (two TRI6 triangles), at n entries, as a Table (field_series)."""
+    from loudpy.geometry.mesh import Mesh, MeshGroup
+    xy = np.array([[0, 0], [1, 0], [1, 1], [0, 1], [0.5, 0], [1, 0.5], [0.5, 0.5], [0.5, 1], [0, 0.5]], float)
+    mesh = Mesh(np.arange(1, 10), xy, {"cone": MeshGroup("cone", 2, "tri6", np.array([[1, 2, 3, 5, 6, 7],
+                                                                                       [1, 3, 4, 7, 8, 9]]))})
+    vals = [cx(9, 2) for _ in range(n_entries)]
+    res = _Res([n_entries], np.array([100.0, 200.0, 400.0][:n_entries]))
+    return field_series(res, "u", lambda k: Field("u", mesh, vals[k], res.values[k], "f")), vals
+
+
+@pytest.mark.parametrize("fmt", ["PVD", "VTKHDF"])
+@pytest.mark.parametrize("values", ["re/im", "abs/phase", "db/phase"])
+def test_paraview_series_read_back(fmt, values, tmp_path):
+    """A field at every entry as a ParaView series (PVD: a .vtu per entry; VTKHDF: one file): a step per entry (its
+    frequency), each component's point data (u_z_re, u_z_im …), the nodes' coordinates; lp.read_table reads it back."""
+    pytest.importorskip("pyvista")
+    t, vals = _p2_field()
+    path = t.write(tmp_path / "u", Shape(values=values), fmt)
+    back = lp.read_table(path)
+    assert t.allclose(back, rtol=1e-8 if values == "re/im" else 1e-7, atol=1e-12)
+    if fmt == "PVD":
+        import pyvista as pv
+        text = path.read_text()
+        assert text.count("<DataSet") == 3 and 'timestep="200"' in text
+        g = pv.read(path.parent / "u_files" / "u_00001_0.vtu")
+        if values == "re/im":
+            np.testing.assert_allclose(g.point_data["u_z_re"], vals[1][:, 1].real)
+    why = formats.FORMATS[fmt].why_not(TABLES["f s"], Shape())
+    assert "fields on their meshes" in why
+
+
+def test_the_entries_alone_and_no_points():
+    """A table of the entries alone (a mode table): a row per entry in any table format; a row per point refused."""
+    t = Table(Entries({"mode": np.arange(3), "f [Hz]": np.array([50.0, 80.0, 120.0])}, ("mode",)), [])
+    assert "no points" in formats.FORMATS["CSV"].why_not(t, Shape(layout="by point"))
+    assert formats.FORMATS["CSV"].why_not(t, Shape(layout="by entry")) is None

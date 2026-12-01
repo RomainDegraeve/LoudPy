@@ -181,10 +181,12 @@ Ready-made plots and exports
 directivity (polar, map), SPL and instant pressure maps on a plane, the pressure field (rolling phase), pressure and
 structure, the structure deformed (with arrows), displacement / velocity / acceleration at a point and along the
 radiating surface, the impedance (Bode, Nyquist, impulse response), impulse responses, a transient's spectrum, mode
-shapes … — those that apply, as PlotSpec dicts (a starting point: every setting can be changed). An export is a
-spec with ``"export": {"format", "file", "entries"}``: :func:`lp.plot.export_spec(res, spec, folder)
-<loudpy.plot.spec.export_spec>` writes a quantity whole (every entry, every point of its place: CSV, text, MAT,
-NumPy, netCDF) or a field at one entry (VTU, CSV, MAT, NumPy, HTML) or at every entry (a PVD series, MAT, NumPy).
+shapes … — those that apply, as PlotSpec dicts (a starting point: every setting can be changed). An export is an
+``lp.ExportSpec`` (:doc:`results`, "Exports"); a plot's data is ``lp.ExportSpec.from_plot(spec)``, and
+:func:`lp.plot.export_spec(res, spec, folder) <loudpy.plot.spec.export_spec>` writes either (a plot kept with
+``"export": {"format", "file", "entries"}`` is read as an ExportSpec). ``lp.exports.presets(res)`` gives the
+ready-made exports: a frequency response (FRD), an impedance (ZMA), a directivity table, a mode table, every mode
+shape (ParaView), the whole result.
 
 Plots kept with a study
 ~~~~~~~~~~~~~~~~~~~~~~~

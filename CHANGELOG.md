@@ -5,6 +5,17 @@ versions follow [Semantic Versioning](https://semver.org/) (0.x: the API may sti
 
 ## [Unreleased]
 
+- **Exports, part 3: ParaView, presets, one export path.** PVD (a .vtu per entry and mesh, written one entry at a
+  time) and VTKHDF (one file per mesh) are formats like the others (results.formats.mesh: fields on their meshes,
+  every entry a time step, read back by lp.read_table); `Mesh.grid()` gives a mesh as linear VTK cells (exports,
+  Field.to_pyvista, views). `lp.exports.presets(res)`: a frequency response (FRD), an impedance (ZMA), a directivity
+  table, a mode table, every mode shape (ParaView), the whole result; `lp.exports.whole(res, format)`; an item
+  `{"quantity": "entries"}` (each entry's keys alone: a mode table, a sweep's runs). `res.export(path)` writes every
+  field at every entry through it (.mat / .npz: the entries, each mesh's nodes and coordinates, each component —
+  no longer a struct per block; .pvd; .vtkhdf; .nc; .h5: res.save); every export's header says the result, its kind
+  and study. The old export code is gone (results/export.py; plot.spec DATA_FILES, FIELD_FILES, SERIES_FILES,
+  VALUES, ENTRIES, field_table): `lp.plot.export_spec` and `save_plots` write ExportSpecs (a plot kept with "export"
+  is read as one; its former format names map to these).
 - **No silent answers, part 2 (numbers).** Each fix has a test that failed before it (tests/test_no_silent_answers.py):
   a 3D vector field's components are x, y, z on every path (component "z" read u_y on a part or at a point, "x"
   raised; one helper names the components, 2D r, z, theta); a scene's exterior air uses the scene's speed of sound

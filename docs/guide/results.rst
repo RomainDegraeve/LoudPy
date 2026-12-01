@@ -134,8 +134,9 @@ and the coil excursion of a driver (``{"kind": "on", "name": "woofer"}``; none n
 velocity of the drivers, the walls or one panel (``"drivers"``, ``"walls"``, ``"panel back"``), the walls' RMS
 normal displacement (``"wall displacement"``, on the walls or one panel).
 
-**Exporting only what is chosen.** An export spec writes one quantity, on one place, nothing else —
-``lp.plot.export_spec(res, spec, folder)`` (the interface's Results ▸ Exports):
+**Exporting only what is chosen.** An export writes what it names, nothing else — an ``lp.ExportSpec`` (below,
+"Exports"), or a plot kept with ``"export"`` (read as one) — ``lp.plot.export_spec(res, spec, folder)`` (the
+interface's Results ▸ Exports):
 
 .. code-block:: python
 
@@ -284,7 +285,7 @@ azimuthal order: only entries the study computed, never interpolated) — and ho
        entries={"f": {"from": 100, "to": 2000}},
        values="db/phase",          # "as shown" · "re/im" · "abs/phase" · "db/phase" · "complex" (MAT, NumPy, HDF5)
        layout="long",              # a row per entry and point · "by point" · "by entry"
-       format="CSV",               # CSV · TSV · MAT · NumPy · HDF5 · netCDF · FRD · ZMA
+       format="CSV",               # CSV · TSV · MAT · NumPy · HDF5 · netCDF · FRD · ZMA · PVD · VTKHDF
        file="{result}_motion", split=[])          # split=["place"] · ["entry"] · ["item"]: a file each
    spec.write(res, "exports")      # the files
    spec.gather(res)                # what they hold: lp.Table(s)
@@ -304,6 +305,17 @@ from its pressure: dB and phase gives the SPL and the pressure's phase; "as show
 20 µPa RMS), phase [°]; f [Hz], \|Z\| [Ω], phase [°]. One curve per file (one quantity at one point, a part reduced,
 or an impedance): their values and layout are fixed, several places are split into a file each. Their ``*`` lines
 are comments those tools skip; ``lp.read_table`` reads the file back.
+
+**Fields and ParaView.** An item ``{"quantity": "field", "field": "u"}`` is the field on its whole mesh at every
+entry (each component a column; fields on one mesh share a sheet, named by the mesh). PVD (a ``.vtu`` per entry and
+mesh, listed by a ``.pvd``) and VTKHDF (one file per mesh) write it for ParaView, every entry a time step; values on a
+line or at a point have no cells, and these formats say so. ``{"quantity": "entries"}`` is the entries alone: a mode
+table (number, f, ζ, Q, m), the frequencies, a sweep's runs.
+
+**Presets.** ``lp.exports.presets(res)`` — "Frequency response (FRD)", "Impedance (ZMA)", "Directivity (angle ×
+frequency)", "Mode table", "Every mode shape (ParaView)", "Whole result (HDF5)" — are ExportSpecs with a name, those
+that apply; ``lp.exports.whole(res, format)`` is every field at every entry, what ``res.export(path)`` writes by the
+path's suffix (.mat, .npz, .nc, .pvd, .vtkhdf; .h5: ``res.save``).
 
 **The layouts.** ``"long"``: a row per entry and point (the entry, its info, the place, the point's ids and
 coordinates, the values) — any number of places, items and meshes. ``"by point"``: a row per point, a column per

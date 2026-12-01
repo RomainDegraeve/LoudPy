@@ -6,10 +6,12 @@ one table (a sheet per place and point set).
 """
 from __future__ import annotations
 
+from pathlib import Path
+
 import numpy as np
 
 from loudpy.errors import ResultsError
-from loudpy.results.table import Column, Entries, Sheet, Table, field_series
+from loudpy.results.table import Column, Entries, Sheet, Table, entries_of, field_series
 
 ENTRY_SELECTORS = ("index", "every", "order")
 
@@ -45,6 +47,10 @@ def _one(run, item: dict, place, values: str) -> Table:
     """One item on one place of one result, as a Table."""
     from loudpy.plot.catalog import field_at, fields
     from loudpy.plot.spec import whole
+    if item.get("quantity") == "entries":                             # (each entry's keys alone: a mode table …)
+        if place:
+            raise ResultsError("the entries (a mode table, the frequencies) have no place")
+        return Table(entries_of(run), [], {"quantity": "entries"})
     if item.get("quantity") == "field":
         if place:
             raise ResultsError("a field is written on its whole mesh; on a part, write its quantity "
@@ -235,9 +241,12 @@ def gather(res, spec) -> list:
             tables.append(runs(per_run, list(res.runs)) if sweep else per_run[0])
     if not tables:
         raise ResultsError("nothing to export: " + "; ".join(skipped))
+    about = {"result": Path(str(getattr(res, "source", "") or "")).name, "kind": getattr(results[0], "kind", ""),
+             "study": str((getattr(results[0], "meta", None) or {}).get("study", ""))}
     out = []
     for t in merge(tables):
         t = choose(t, spec.entries)
+        t.meta = {**{k: v for k, v in about.items() if v}, **t.meta}  # (what the file comes from, in its header)
         t.skipped += skipped
         out.append(t)
     return out

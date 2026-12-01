@@ -12,8 +12,8 @@ which file(s). Kept in a document, written in its script, resolved on results by
                   entries={"f": {"from": 100, "to": 2000}}, values="db/phase", layout="long", format="CSV")
 
     items     [{"quantity", "component", "field", "transform", "show"}]: a PlotSpec's "what" each (quantity
-              "field": an FE field on its whole mesh, at every entry); "show": its display when values is
-              "as shown"
+              "field": an FE field on its whole mesh, at every entry; "entries": each entry's keys alone — a mode
+              table, the frequencies, a sweep's runs); "show": its display when values is "as shown"
     places    [a PlotSpec's "where"]: a point, points, a line, an arc, a plane, a named part or several
               (lp.On), a clicked curve; [] — each item's own (a field: its mesh)
     entries   {} every entry · {"f": [100, 1000]} those (only computed entries: never interpolated) · {"f":
@@ -43,7 +43,8 @@ from loudpy.results.table import INCLUDE, LAYOUTS, VALUES, Entries, Shape, Table
 EXPORT_VALUES = ("as shown",) + VALUES
 SPLITS = ("place", "entry", "item")
 ITEM_KEYS = ("quantity", "component", "field", "transform", "show")
-OLD_FORMATS = {"text": "CSV", "CSV (one file)": "CSV"}            # (the names of exports saved before ExportSpec)
+OLD_FORMATS = {"text": "CSV", "CSV (one file)": "CSV", "CSV (nodes)": "CSV", "VTU (ParaView)": "PVD",
+               "PVD series (ParaView)": "PVD", "HTML viewer": "PVD"}  # (the names of exports saved before ExportSpec)
 
 
 @dataclass
@@ -110,8 +111,12 @@ class ExportSpec:
         show = (p.get("style") or {}).get("show")
         if show:
             item["show"] = show
-        values = {"real and imaginary": "re/im", "modulus and phase": "abs/phase", "dB and phase": "db/phase"}.get(
-            str(e.get("values") or ""), "as shown")
+        old = {"as shown": "as shown", "real and imaginary": "re/im", "modulus and phase": "abs/phase",
+               "dB and phase": "db/phase"}
+        given = str(e.get("values") or "as shown")
+        if given not in old and given not in EXPORT_VALUES:
+            raise ResultsError(f"export values: one of {list(old)}, got {given!r}")
+        values = old.get(given, given)
         entries: dict = {}
         if p.get("quantity") == "field" and e.get("entries") != "every entry":
             at = p.get("at") or {}
@@ -141,7 +146,10 @@ class ExportSpec:
         out = []
         tables = self.gather(res)
         for ti, table in enumerate(tables):
-            for labels, piece in self.pieces(table):
+            pieces = self.pieces(table)
+            for labels, piece in pieces:
+                if len(pieces) == 1 and len(tables) == 1:
+                    labels = {}                                       # (one file: its name as given)
                 if len(tables) > 1:
                     labels.setdefault("item", _slug(piece.columns[0] if piece.columns else f"table{ti + 1}"))
                 path = folder / (self.file_name(res, labels) + fmt.suffixes[0])
@@ -185,6 +193,16 @@ class ExportSpec:
             if k in labels and "{" + k + "}" not in base:
                 text += f"_{labels[k]}"
         return _slug(text) or "export"
+
+
+def write_kept(res, spec: dict, folder, name: str | None = None):
+    """Write an export kept as a dict (an ExportSpec's, or a plot's with "export") to folder; name: the file's name
+    when it gives none (lp.plot.export_spec, save_plots). The path (several: their list)."""
+    e = ExportSpec.from_dict({k: v for k, v in dict(spec).items() if k not in ("result", "study", "overlay")})
+    if name and not e.file:
+        e.file = name
+    out = e.write(res, folder)
+    return out[0] if len(out) == 1 else out
 
 
 def _slug(text) -> str:

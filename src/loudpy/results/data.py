@@ -606,15 +606,7 @@ class Field:
 
     def to_pyvista(self):
         """pyvista mesh (linear sub-cells through the mid-side nodes) with the values as point data."""
-        import pyvista as pv
-        mesh = self.mesh
-        if mesh.dim == 2:
-            tri = mesh.triangles(refine=True)
-            pts = np.column_stack([mesh.coords, np.zeros(mesh.n_nodes)])
-            grid = pv.PolyData(pts, np.hstack([np.full((len(tri), 1), 3), tri]).ravel())
-        else:
-            from loudpy.plot.view3d import tet_grid
-            grid = tet_grid(mesh)
+        grid = self.mesh.grid()
         for k, v in self.table().items():
             if k not in ("r", "z", "x", "y"):
                 grid.point_data[k] = v

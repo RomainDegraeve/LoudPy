@@ -24,8 +24,8 @@ from loudpy.results.formats.text import quantity_of, structure
 from loudpy.results.table import Column, Entries, Points, Sheet, Table, joined, parts
 
 
-def _var(text: str) -> str:
-    """A valid variable name (MATLAB, netCDF) from any text."""
+def var(text: str) -> str:
+    """A valid variable name (MATLAB, netCDF, VTK arrays) from any text."""
     s = re.sub(r"\W+", "_", str(text)).strip("_") or "x"
     return s if s[0].isalpha() else "x_" + s
 
@@ -40,7 +40,7 @@ def _columns(table: Table, s: Sheet, values: str, keep_complex: bool) -> dict:
     n, shp = len(table), _shape(table, s)
     for c in s.columns:
         v = s.every(c, n)
-        base = _var(c.quantity.name)
+        base = var(c.quantity.name)
         if not c.complex or (keep_complex and values in ("re/im", "complex")):
             out[base] = v.reshape(shp or (1,))
         elif values == "re/im":
@@ -57,7 +57,7 @@ def _points(s: Sheet, shape) -> dict:
     shp = s.points.shape or (1,)
     if shape.has("ids"):
         for k, v in s.points.ids.items():
-            out[_var(k)] = v.reshape(shp)
+            out[var(k)] = v.reshape(shp)
     if shape.has("coordinates") and s.points.positions is not None:
         for i, a in enumerate(s.points.axes):
             out[a] = s.points.positions[:, i].reshape(shp)
@@ -66,7 +66,7 @@ def _points(s: Sheet, shape) -> dict:
 
 def _entry_arrays(table: Table, shape) -> dict:
     e = table.entries
-    return {_var(k): np.asarray(e.keys[k]) for k in e.names(shape.has("entry info"))}
+    return {var(k): np.asarray(e.keys[k]) for k in e.names(shape.has("entry info"))}
 
 
 def _unique(names: list) -> list:
@@ -90,16 +90,16 @@ def _back(st: dict, entry: dict, sheets: list) -> Table:
     n, values = st["n"], st["values"]
     keep = st["arrays"]["complex"]
     keys, dims = st["entries"]["keys"], st["entries"]["dims"]
-    entries = {k: np.asarray(entry[_var(k)]).reshape(-1) for k in keys}
+    entries = {k: np.asarray(entry[var(k)]).reshape(-1) for k in keys}
     out = []
     for s, d in zip(st["sheets"], sheets):
         m = s["n"]
-        ids = {k: np.asarray(d[_var(k)]).reshape(-1) for k in s["ids"]}
+        ids = {k: np.asarray(d[var(k)]).reshape(-1) for k in s["ids"]}
         P = np.column_stack([np.asarray(d[a], float).reshape(-1) for a in s["axes"]]) if s["axes"] else None
         columns = []
         for c in s["columns"]:
             q = quantity_of(c)
-            base = _var(c["quantity"])
+            base = var(c["quantity"])
             if not c["complex"] or (keep and values in ("re/im", "complex")):
                 pieces = [d[base]]
             elif values == "re/im":
@@ -120,14 +120,14 @@ def write_mat(table: Table, path, shape):
     from scipy.io import savemat
     from loudpy.results.data import write_atomic
     d = _entry_arrays(table, shape)
-    names = _unique([_var(s.name) for s in table.sheets])
+    names = _unique([var(s.name) for s in table.sheets])
     for name, s in zip(names, table.sheets):
         arrays = {**_points(s, shape), **_columns(table, s, shape.values, True)}
         if len(table.sheets) == 1:
             d.update(arrays)
         else:
             d[name] = arrays
-    d["info"] = {**{_var(k): str(v) for k, v in table.meta.items()},
+    d["info"] = {**{var(k): str(v) for k, v in table.meta.items()},
                  "table": json.dumps(_st(table, shape, True), separators=(",", ":"))}
     return write_atomic(Path(path), lambda tmp: savemat(tmp, d, do_compression=True))
 
@@ -140,7 +140,7 @@ def read_mat(path) -> Table:
     st = json.loads(str(getattr(info, "table", ""))) if info is not None and hasattr(info, "table") else None
     if st is None:
         raise ResultsError(f"{path}: not a table loudpy wrote (no info.table)")
-    names = _unique([_var(s["name"]) for s in st["sheets"]])
+    names = _unique([var(s["name"]) for s in st["sheets"]])
     if len(st["sheets"]) == 1:
         sheets = [m]
     else:
@@ -153,11 +153,11 @@ def write_npz(table: Table, path, shape):
     """A Table as a NumPy .npz archive (module docstring)."""
     from loudpy.results.data import write_atomic
     d = {f"coord_{k}": v for k, v in _entry_arrays(table, shape).items()}
-    names = _unique([_var(s.name) for s in table.sheets])
+    names = _unique([var(s.name) for s in table.sheets])
     for name, s in zip(names, table.sheets):
         pre = "" if len(table.sheets) == 1 else f"{name}/"
         for k, v in _points(s, shape).items():
-            d[f"{pre}{'coord_' if k in map(_var, s.points.ids) else ''}{k}"] = v
+            d[f"{pre}{'coord_' if k in map(var, s.points.ids) else ''}{k}"] = v
         cols = _columns(table, s, shape.values, True)
         if len(table.sheets) == 1 and len(cols) == 1:
             d["values"] = next(iter(cols.values()))                   # (one quantity: "values", as loudpy wrote)
@@ -175,7 +175,7 @@ def read_npz(path) -> Table:
     st = head.get("table")
     if st is None:
         raise ResultsError(f"{path}: not a table loudpy wrote (no header table)")
-    names = _unique([_var(s["name"]) for s in st["sheets"]])
+    names = _unique([var(s["name"]) for s in st["sheets"]])
     entry = {k[len("coord_"):]: z[k] for k in z.files if k.startswith("coord_")}
     sheets = []
     for name, s in zip(names, st["sheets"]):
@@ -207,7 +207,7 @@ def write_h5(table: Table, path, shape):
                     gs[k] = v if v.dtype.kind in "fiub" else v.astype("S")
                 m = len(s.points)
                 for c in s.columns:
-                    base = _var(c.quantity.name)
+                    base = var(c.quantity.name)
                     dtype = complex if c.complex else float
                     if not c.complex or shape.values in ("re/im", "complex"):
                         ds = {base: gs.create_dataset(base, (n, m), dtype=dtype, chunks=(1, m) if m else None)}
@@ -257,7 +257,7 @@ def write_nc(table: Table, path, shape):
     from loudpy.results.netcdf import attr
     s = table.sheets[0] if table.sheets else None
     e = table.entries
-    edim = _var(e.dims[0]) if len(e.dims) == 1 else "entry"
+    edim = var(e.dims[0]) if len(e.dims) == 1 else "entry"
 
     def go(tmp):
         f = netcdf_file(str(tmp), "w", version=2)

@@ -22,7 +22,7 @@ KNOWN = {
 }
 
 
-CORE = ("ui", "errors", "checks", "progress", "units", "atomic", "__version__")   # imported by all, importing none
+CORE = ("ui", "errors", "checks", "progress", "units", "atomic", "hooks", "__version__")   # imported by all, importing none
 
 
 def _package(module: str):

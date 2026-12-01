@@ -38,7 +38,7 @@ def options(res, spec) -> dict:
     from loudpy.plot.spec import options as plot_options, orders_of
     s = _spec(spec)
     run = res.results[0] if getattr(res, "is_sweep", False) and len(res) else res
-    out: dict = {"quantity": quantities(run), "values": list(EXPORT_VALUES), "include": list(INCLUDE),
+    out: dict = {"quantity": quantities(run) + ["entries"], "values": list(EXPORT_VALUES), "include": list(INCLUDE),
                  "split": list(SPLITS)}
     out["items"] = []
     for item in s.items:
@@ -135,6 +135,7 @@ def every_export(res, places_per_kind: int = 1) -> list:
     run = res.results[0] if getattr(res, "is_sweep", False) and len(res) else res
     for f in fields(run):
         specs.append({"items": [{"quantity": "field", "field": f}]})
+    specs.append({"items": [{"quantity": "entries"}]})                 # (a mode table, the frequencies, the runs)
     on = [s for s in specs if s.get("places") and s["places"][0].get("kind") == "on"]
     if len(specs) >= 2:
         two: dict = {"items": specs[0]["items"] + specs[1]["items"], "places": specs[0].get("places", []) +

@@ -157,13 +157,19 @@ def test_field_views_and_exports(tmp_path):
 
 
 def test_results_export(tmp_path):
+    """Every field at every entry (res.export: lp.exports.whole): MAT and NumPy hold the frequencies, the nodes'
+    coordinates and each component (entries × nodes), complex kept; lp.read_table reads them back."""
     from scipy.io import loadmat
     r = lp.load(_legacy("freq_meca.h5"))
+    u = np.asarray(r.blocks[0].fields["u"])
     m = loadmat(r.export(tmp_path / "all.mat"), simplify_cells=True)
-    np.testing.assert_allclose(m["block1"]["frequency"], r.frequencies)
-    assert m["block1"]["u"].shape == r.blocks[0].fields["u"].shape
-    z = np.load(r.export(tmp_path / "all.npz"))
-    np.testing.assert_allclose(z["block0/u"], r.blocks[0].fields["u"])
+    np.testing.assert_allclose(m["f"], r.frequencies)
+    np.testing.assert_allclose(m["u_z"], u[:, :, 1])
+    np.testing.assert_allclose(np.column_stack([m["r"], m["z"]]), r.blocks[0].mesh_of("u").coords)
+    for suffix in (".mat", ".npz"):
+        t = lp.read_table(r.export(tmp_path / f"all{suffix}"))
+        assert [c.name for c in t.sheets[0].columns][:2] == ["u_r [m]", "u_z [m]"]
+        np.testing.assert_allclose(t.sheets[0].columns[1].values, u[:, :, 1])
 
 
 def test_plots(tmp_path):

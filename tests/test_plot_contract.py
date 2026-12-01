@@ -278,9 +278,10 @@ def test_exports_of_any_data_and_field(kinds, tmp_path):
                                                                             "file": "u"}}, tmp_path)
     series = lp.plot.export_spec(v, {"quantity": "field", "field": "v", "export": {
         "format": "NumPy", "file": "v", "entries": "every entry"}}, tmp_path)
-    z = np.load(series)
-    np.testing.assert_allclose(z["values"][1], 2j * np.pi * FREQS[1] * v.field("u", index=1).values)
-    assert one.suffix == ".vtu"
+    back = lp.read_table(series)
+    vz = next(c for c in back.sheets[0].columns if c.name.startswith("v_z"))
+    np.testing.assert_allclose(vz.values[1], 2j * np.pi * FREQS[1] * v.field("u", index=1).values[:, 1], rtol=1e-6)
+    assert one.suffix == ".pvd"                                       # (a field: a ParaView series, lp.ExportSpec)
     out = lp.plot.save_plots(v, [{"quantity": "spl", "where": lp.plot.where.default(v, "point", "p"), "name": "s"},
                                  {"quantity": "impedance", "name": "z", "export": {"format": "MAT", "file": "z"}}],
                              tmp_path / "plots", exports=tmp_path / "exports")

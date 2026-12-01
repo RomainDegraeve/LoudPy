@@ -26,6 +26,8 @@ _SUB_CELLS = {
                  [8, 2, 6]]),                                        # QUAD9 → 8
 }
 _CORNERS = {3: 3, 6: 3, 10: 3, 4: 4, 9: 4}
+SUB_TET10 = np.array([[0, 4, 6, 7], [4, 1, 5, 9], [6, 5, 2, 8], [7, 9, 8, 3],
+                      [4, 8, 5, 6], [4, 8, 6, 7], [4, 8, 7, 9], [4, 8, 9, 5]])   # gmsh TET10 → 8 linear tetrahedra
 
 
 @dataclass(frozen=True)
@@ -75,6 +77,20 @@ class Mesh:
         MeshError (listing a few of them); missing="ignore" gives −1 for them instead (when the caller means it).
         """
         return self._rows(tags, missing)
+
+    def grid(self):
+        """The mesh as a pyvista UnstructuredGrid of linear cells through every node — a TET10 as 8 tetrahedra, a P2
+        triangle as 4 —, the volume cells when it has some, else its surfaces; 2D coordinates at z = 0. No data: VTK
+        files and views add theirs (point data in the order of the nodes)."""
+        import pyvista as pv
+        pts = np.asarray(self.coords, float)
+        if pts.shape[1] == 2:
+            pts = np.column_stack([pts, np.zeros(len(pts))])
+        tets = [g.cells for g in self.groups.values() if g.cell_type == "tet10"]
+        if tets:
+            rows = self.rows_of(np.vstack(tets))[:, SUB_TET10].reshape(-1, 4)
+            return pv.UnstructuredGrid({pv.CellType.TETRA: rows}, pts)
+        return pv.UnstructuredGrid({pv.CellType.TRIANGLE: self.triangles(refine=True)}, pts)
 
     def triangles(self, groups=None, refine: bool = False) -> np.ndarray:
         """

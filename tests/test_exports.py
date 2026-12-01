@@ -79,7 +79,7 @@ def test_every_offered_export_reads_back(kinds, kind, tmp_path):
         item, place = s.items[0], (s.places or [None])[0]
         if item.get("quantity") == "spl" and s.values != "as shown":   # (an SPL's complex values: its pressure)
             item = {**item, "quantity": "pressure"}
-        if kind != "sweep" and len(s.items) == 1 and item.get("quantity") != "field" and \
+        if kind != "sweep" and len(s.items) == 1 and item.get("quantity") not in ("field", "entries") and \
                 (item.get("component") or "component" not in o["items"][0]):
             t = tables[0]
             for k in (0, len(t) - 1):
@@ -205,3 +205,36 @@ def test_options_preview_and_an_old_export(fsi):
     doc.plots = [{**e.to_dict(), "result": "fr"}, {**e.to_dict(), "values": "hex"}]
     assert [m for m in doc.check() if "plot" in m] == [
         "plot 1: ExportSpec values: one of ['as shown', 're/im', 'abs/phase', 'db/phase', 'complex'], got 'hex'"]
+
+
+def test_presets_of_each_kind_of_result(kinds, tmp_path):
+    """The ready-made exports offered on each kind of result are written and read back: a frequency response to an
+    FRD file, an impedance to a ZMA file, a mode table, every mode shape as a ParaView series, the whole result."""
+    from loudpy.exports import presets
+    want = {"voltage": {"Frequency response (FRD)", "Impedance (ZMA)", "Whole result (HDF5)"},
+            "modes": {"Mode table", "Every mode shape (ParaView)", "Whole result (HDF5)"},
+            "time": {"Whole result (HDF5)"}}
+    for kind, names in want.items():
+        res = kinds[kind]
+        offered = presets(res)
+        assert names <= set(offered), (kind, sorted(offered))
+        for name, spec in offered.items():
+            paths = spec.write(res, tmp_path / kind)
+            for t, p in zip(spec.gather(res), paths):
+                assert t.allclose(lp.read_table(p), rtol=1e-7, atol=1e-12), (kind, name)
+    table = presets(kinds["modes"])["Mode table"].gather(kinds["modes"])[0]
+    assert list(table.entries.keys) == ["mode", "f [Hz]", "zeta", "Q", "m"] and not table.sheets
+    frd = presets(kinds["voltage"])["Frequency response (FRD)"].write(kinds["voltage"], tmp_path / "frd")[0]
+    rows = [ln.split() for ln in frd.read_text().splitlines() if not ln.startswith("*")]
+    assert [float(r[0]) for r in rows] == FREQS and len(rows[0]) == 3
+
+
+def test_whole_result_by_suffix(kinds, tmp_path):
+    """res.export(path) writes every field at every entry by the path's suffix (lp.exports.whole): .pvd a ParaView
+    series of each mesh, .vtkhdf a file per mesh, .mat, .npz; each read back."""
+    res = kinds["voltage"]
+    for suffix in (".pvd", ".mat", ".npz"):
+        path = res.export(tmp_path / f"all{suffix}")
+        assert lp.read_table(path).sheets, suffix
+    paths = res.export(tmp_path / "all.vtkhdf")
+    assert isinstance(paths, list) and len(paths) == 2                # (the structure's mesh, the air's)

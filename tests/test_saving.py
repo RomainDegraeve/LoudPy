@@ -107,5 +107,4 @@ def test_exports_by_suffix(tmp_path, mesh_dir):
     plt.close(ax.figure)
     with pytest.raises(ValueError, match="offered: .csv"):
         lp.export(d, tmp_path / "u.docx")
-    assert json.loads(np.load(tmp_path / "all.npz")["info"].item())["kind"] \
-        == "frequency"
+    assert json.loads(np.load(tmp_path / "all.npz")["header"].item())["kind"] == "frequency"

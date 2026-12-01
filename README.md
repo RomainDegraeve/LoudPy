@@ -170,6 +170,9 @@ geometry → selections → materials and physics → mesh → studies → resul
 - `.to_pandas()`, `np.asarray(…)`, `.export("x.csv" | "x.mat" | "x.npz" | "x.vtu" | "x.html")`, `res.export("x.pvd")`
   (ParaView series), `res.export("x.vtkhdf")` (one-file series), `data.export("x.nc")` (netCDF, read back with
   `lp.load_data`), `lp.read_reference` / `lp.compare` for comparisons with reference results (text exports of commercial FE software)
+- `lp.ExportSpec`: any quantities or fields, on any places (several parts, clicked curves), at any entries, written as
+  re/im, modulus and phase or dB and phase, in CSV, TSV, MAT, NumPy, HDF5, netCDF, FRD / ZMA (crossover tools) or
+  ParaView (PVD, VTKHDF), into one file or several; `lp.exports.presets(res)`, `lp.read_table(path)`
 
 ### Verification
 

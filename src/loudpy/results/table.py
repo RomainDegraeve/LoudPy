@@ -31,7 +31,7 @@ from __future__ import annotations
 
 import dataclasses
 from dataclasses import dataclass, field
-from typing import Callable
+from typing import Any, Callable
 
 import numpy as np
 
@@ -114,6 +114,7 @@ class Points:
     axes: tuple = ()
     shape: tuple = ()
     cells: np.ndarray | None = None
+    mesh: Any = field(default=None, compare=False, repr=False)      # (a field's: its cells for VTK files)
 
     def __post_init__(self):
         self.ids = {k: np.asarray(v) for k, v in self.ids.items()}
@@ -454,7 +455,7 @@ def of_field(f) -> Table:
     keys = {f.coord: np.array([f.coordinate])}
     keys.update({k: np.array([float(np.real(x))]) for k, x in f.extra.items() if np.ndim(x) == 0})
     tri = mesh.triangles(refine=True) if getattr(mesh, "dim", 2) == 2 else None
-    points = Points({"node": np.asarray(mesh.node_tags)}, np.asarray(mesh.coords, float), cells=tri)
+    points = Points({"node": np.asarray(mesh.node_tags)}, np.asarray(mesh.coords, float), cells=tri, mesh=mesh)
     v = np.asarray(f.values)
     names = [] if v.ndim == 1 else _components(f)
     if names:
@@ -527,6 +528,15 @@ def _has_extra(res, name) -> bool:
         return False
 
 
+def mesh_name(res, mesh) -> str:
+    """The name results give a mesh (a block's "solid", "air" …), "" when none of theirs."""
+    for b in getattr(res, "blocks", None) or []:
+        for k, m in getattr(b, "meshes", {}).items():
+            if m is mesh:
+                return str(k)
+    return ""
+
+
 def field_series(res, name: str, at) -> Table:
     """A field at every entry of results as a Table: at(k) gives entry k's lp.Field (read when written, one at a
     time); a sheet per mesh the entries lie on (a sweep meshed per band: a sheet per band's mesh, holding its
@@ -568,9 +578,10 @@ def field_series(res, name: str, at) -> Table:
         else:
             columns = [Column(f0.quantity, source=lambda k: np.asarray(field(k).values), complex=cx)]
         tri = mesh.triangles(refine=True) if getattr(mesh, "dim", 2) == 2 else None
-        label = name if len(groups) == 1 else f"{name}, mesh {i + 1}"
+        place = mesh_name(res, mesh) or name                          # (its mesh: fields on one mesh share a sheet)
+        label = place if len(groups) == 1 else f"{place}, mesh {i + 1}"
         sheets.append(Sheet(label, Points({"node": np.asarray(mesh.node_tags)}, np.asarray(mesh.coords, float),
-                                          cells=tri), columns, None if len(groups) == 1 else ks))
+                                          cells=tri, mesh=mesh), columns, None if len(groups) == 1 else ks))
     meta = {"quantity": first.quantity.name, "label": first.quantity.label, "unit": first.quantity.unit,
             "entries": f"{n} ({'mode' if getattr(res, 'kind', '') == 'modes' else first.coord})"}
     return Table(entries_of(res), sheets, meta)

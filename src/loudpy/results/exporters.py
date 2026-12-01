@@ -182,26 +182,11 @@ def write_animation(obj, path, **kwargs):
 
 
 # ── Results ────────────────────────────────────────────────────────────────────────────────────────────────────────
-@register((".mat", ".npz"), lambda r: _results(r) and not _sweep(r), "every block (arrays)")
+@register((".mat", ".npz", ".nc", ".pvd", ".vtkhdf"), lambda r: _results(r) and not _sweep(r),
+          "every field at every entry (lp.exports.whole: MAT, NumPy, netCDF, ParaView PVD / VTKHDF)")
 def write_results(res, path, fields=None):
-    """Every block of a result (meshes, fields, per-entry quantities)."""
-    from loudpy.results.export import export_results
-    return export_results(res, path, fields)
-
-
-@register((".pvd",), lambda r: _results(r) and not _sweep(r), "ParaView series (.vtu per entry)")
-def write_series(res, path, fields=None):
-    """A ParaView series: one .vtu per entry and mesh, the frequency / time / mode as the time step."""
-    from loudpy.results.export import export_series
-    return export_series(res, path, fields)
-
-
-@register((".vtkhdf", ".hdf"), lambda r: _results(r) and not _sweep(r) and getattr(r, "kind", "") != "modes",
-          "VTKHDF series (ParaView)")
-def write_vtkhdf(res, path, fields=None):
-    """A VTKHDF time / frequency series (one file per block and mesh when several)."""
-    from loudpy.results.export import export_vtkhdf
-    return export_vtkhdf(res, path, fields)
+    """Every field of a result at every entry, on its meshes (Results.export)."""
+    return res.export(path, fields)
 
 
 @register((".h5",), lambda r: _results(r) or _sweep(r), "loudpy's own result file")

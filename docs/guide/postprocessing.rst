@@ -62,16 +62,18 @@ Files for other software
      - coordinates, triangles (1-based), node tags, values
    * - ``modes.to_csv("modes.csv")``
      - the mode table
-   * - ``res.export("sweep.mat")``
-     - every block: coordinate, fields (entries × nodes [× components]), meshes, per-entry quantities
-   * - ``res.export("sweep.npz")``
-     - the same as NumPy arrays (keys ``block<i>/<name>``)
+   * - ``res.export("all.mat")``
+     - every field at every entry (``lp.exports.whole``, an ``lp.ExportSpec``): the entries (``f``, a mode's
+       ``f_Hz``, ``zeta``, ``Q``, ``m``), each mesh's node tags and coordinates, each component (entries × nodes,
+       complex kept) — a struct per mesh when there are several; ``lp.read_table`` reads it back
+   * - ``res.export("all.npz")``
+     - the same as NumPy arrays (keys ``<mesh>/<name>`` when there are several meshes)
    * - ``res.export("u.vtkhdf")``
      - **VTKHDF** time series (one HDF5 file): every entry is a time step (time, frequency or mode frequency) on
-       the mesh stored once; opens in ParaView ≥ 5.12 (play the steps), VTK and pyvista. One file per block and
-       mesh (``u_<block>_<mesh>.vtkhdf``) when there are several
+       the mesh stored once; opens in ParaView ≥ 5.12 (play the steps), VTK and pyvista. One file per mesh
+       (``u_<mesh>.vtkhdf``) when there are several
    * - ``res.export("u.pvd")``
-     - ParaView series of one ``.vtu`` per entry (older ParaView)
+     - ParaView series: a ``.vtu`` per entry and mesh in ``u_files/`` (each mesh a part), written one entry at a time
 
 The HDF5 result file itself (``res.save``, :doc:`file_format`) is self-describing and opens in
 HDFView, MATLAB (``h5read``) or h5py.

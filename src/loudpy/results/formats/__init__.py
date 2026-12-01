@@ -2,7 +2,8 @@
 The file formats a Table is written in (lp.Table.write, lp.ExportSpec) and read back from (lp.read_table). Each
 one declares what it can take, so the choices offered are read from here and never listed elsewhere:
 
-    family    "table" (rows and columns: CSV, TSV) · "array" (named arrays: MAT, NumPy, netCDF, HDF5)
+    family    "table" (rows and columns: CSV, TSV, FRD, ZMA) · "array" (named arrays: MAT, NumPy, netCDF, HDF5) ·
+              "mesh" (fields on their meshes: PVD, VTKHDF for ParaView)
     complex   it keeps complex numbers (the "complex" values offered)
     sheets    several places in one file (a struct, group or key prefix each; tables: the long layout)
     layouts   the table layouts it writes (Shape.layout)
@@ -57,6 +58,8 @@ class Format:
         if self.family == "table":
             if shape.layout not in self.layouts:
                 return f"{self.name}: layouts {', '.join(self.layouts)}"
+            if shape.layout == "by point" and not table.sheets:
+                return "a row per point: there are no points, only the entries (a row per entry)"
             if shape.layout == "by point" and any(s.only is not None for s in table.sheets):
                 return "a row per point: the entries lie on different meshes (a row per entry and point)"
             if shape.layout == "by point" and len(table.sheets) > 1:
@@ -121,6 +124,6 @@ def read(path):
     return fmt.read(Path(path))
 
 
-from loudpy.results.formats import arrays, loudspeaker, text  # noqa: E402,F401  (they register their formats)
+from loudpy.results.formats import arrays, loudspeaker, mesh, text  # noqa: E402,F401  (they register their formats)
 
 __all__ = ["Format", "FORMATS", "register", "format_of", "why_not", "write", "read"]

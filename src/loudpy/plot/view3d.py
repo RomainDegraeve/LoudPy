@@ -33,11 +33,10 @@ from pathlib import Path
 
 import numpy as np
 
+from loudpy.geometry.mesh import SUB_TET10 as _SUB_TET                                 # gmsh TET10 → 8 tetrahedra
 from loudpy.plot import style
 from loudpy.results.quantities import quantity as as_quantity
 
-_SUB_TET = np.array([[0, 4, 6, 7], [4, 1, 5, 9], [6, 5, 2, 8], [7, 9, 8, 3],
-                     [4, 8, 5, 6], [4, 8, 6, 7], [4, 8, 7, 9], [4, 8, 9, 5]])        # gmsh TET10 → 8 tetrahedra
 _SUB_TRI = np.array([[0, 3, 5], [3, 1, 4], [5, 4, 2], [3, 4, 5]])                    # gmsh TRI6 → 4 triangles
 
 
