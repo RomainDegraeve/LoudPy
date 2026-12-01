@@ -88,6 +88,9 @@ def test_thiele_small_of_a_remeshed_sweep(mesh_dir, tmp_path):
     assert res.model.groups                                          # physical data from a meshed copy
 
     back = lp.load(res.save(tmp_path / "remeshed.h5"))
+    on = back.pressure(at=lp.On(FRONT))                               # node by node across the bands: each band read
+    assert on.dims == ("f", "s") and np.all(np.isfinite(on.values))   # at the first band's nodes
+    np.testing.assert_allclose(on.values, back.pressure(at=lp.Points(on.meta["positions"])).values, rtol=1e-10)
     for a, b in zip(res.blocks, back.blocks):
         for name, bd in a.boundaries.items():
             np.testing.assert_array_equal(b.boundaries[name]["edges"], bd["edges"])

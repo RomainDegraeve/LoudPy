@@ -60,12 +60,61 @@ def default_cameras(bounds, drivers=(), view_angle: float = 25.0) -> dict:
     return cams
 
 
+def _air(res, f=None) -> dict:
+    """The air a scene view draws at the frequency nearest f (default the first): the FE air kept with the results
+    (its named surfaces), else the room's modes (the room's walls, "room", and the cabinet's faces in it, "walls"),
+    else the cavity's (its walls) — {"field", "spl", "grid" (the air's cells, "spl"), "faces" {name: surface with
+    "spl"}, "cabinet" [the cabinet's surfaces], "modal": the air is modes}."""
+    from loudpy.errors import ResultsError
+    f = float(res.frequencies[0]) if f is None else f
+    att = getattr(res, "attachments", None) or {}
+    if "p" in (res.names or []):
+        p = res.field("p", f=f)
+        L = p.spl().values
+        mesh = p.mesh
+        faces = {k: view3d.tri_surface(mesh, k, L, "spl") for k, g in mesh.groups.items()
+                 if g.cell_type in ("tri6", "tri3") and len(g.cells)}
+        return dict(field=p, spl=L, grid=view3d.tet_grid(mesh, L, "spl"), faces=faces, modal=False,
+                    cabinet=[faces[k].clean() for k in ("walls", "openings") if k in faces])   # (their own points)
+    if att.get("room") is None and att.get("cavity") is None:
+        raise ResultsError("these results keep no air to draw (solve(…, store=) keeps the FE air's field)")
+    p = res.room_field(f) if att.get("room") is not None else res.cavity_field(f)
+    L = p.spl().values
+    grid = view3d.tet_grid(p.mesh, L, "spl")
+    skin = grid.extract_surface(algorithm="dataset_surface")
+    if att.get("room") is None:                                       # the cavity: its walls all round
+        return dict(field=p, spl=L, grid=grid, faces={"walls": skin}, cabinet=[skin], modal=True)
+    tri = np.asarray(att["room"].get("walls_tri", np.zeros((0, 6), int)))
+    if len(tri):                                  # the room's walls kept: the rest of the air's skin is the cabinet
+        on_walls = np.zeros(p.mesh.n_nodes, bool)
+        on_walls[tri.ravel()] = True
+        ids = np.asarray(skin.point_data["vtkOriginalPointIds"])
+        corners = skin.faces.reshape(-1, 4)[:, 1:] if skin.n_cells else np.zeros((0, 3), int)
+        mine = ~on_walls[ids[corners]].all(axis=1)
+        cabinet = skin.extract_cells(np.flatnonzero(mine)).extract_surface(algorithm="dataset_surface") \
+            if mine.any() else None
+        faces = {"room": view3d.tri_surface(p.mesh.coords, tri, L, "spl"),
+                 **({"walls": cabinet} if cabinet is not None else {})}
+        return dict(field=p, spl=L, grid=grid, faces=faces, cabinet=[cabinet] if cabinet is not None else [],
+                    modal=True)
+    bodies = [b.extract_surface(algorithm="dataset_surface") for b in skin.split_bodies()]   # (older files)
+    size = [float(np.linalg.norm(np.ptp(np.asarray(b.points), axis=0))) for b in bodies]
+    outer = int(np.argmax(size))                                     # the room's walls: the largest skin
+    import pyvista as pv
+    inner = [b for k, b in enumerate(bodies) if k != outer]
+    cabinet = pv.merge(inner) if inner else None
+    faces = {"room": bodies[outer], **({"walls": cabinet} if cabinet is not None else {})}
+    return dict(field=p, spl=L, grid=grid, faces=faces, cabinet=[cabinet] if cabinet is not None else [], modal=True)
+
+
 def scene_bounds(res) -> np.ndarray:
-    """(2, 3) bounds of a scene result's structure: its walls (or the whole air mesh) and its drivers."""
-    mesh = res.field("p", index=0).mesh
-    groups = [g for g in ("walls", "openings") if g in mesh.groups and len(mesh.groups[g].cells)]
-    pts = mesh.coords[mesh.rows_of(np.unique(np.concatenate([mesh.groups[g].cells.ravel() for g in groups])))] \
-        if groups else mesh.coords
+    """(2, 3) bounds of a scene result's structure: its walls (the cabinet's faces in its air) and its drivers — and
+    the room's walls when it is in a room (the cameras frame the room)."""
+    a = _air(res)
+    pts = np.vstack([np.asarray(c.points) for c in a["cabinet"]]) if a["cabinet"] else \
+        np.asarray(a["field"].mesh.coords)
+    if "room" in a["faces"]:
+        pts = np.vstack([pts, np.asarray(a["faces"]["room"].points)])
     pts = np.vstack([pts, _driver_centres(res)])
     return np.array([pts.min(axis=0), pts.max(axis=0)])
 
@@ -86,8 +135,7 @@ def _outline(res, cut, dash: float = 0.008, angle: float = 35.0):
     """The dashed outline of the part of the cabinet removed by the cut plane (normal, origin): the wall
     corners (folds sharper than `angle`) on the side the normal points to, as one pyvista line set."""
     import pyvista as pv
-    mesh = res.field("p", index=0).mesh
-    walls = [view3d.tri_surface(mesh, g) for g in ("walls", "openings") if g in mesh.groups and len(mesh.groups[g].cells)]
+    walls = _air(res)["cabinet"]
     if not walls:
         return None
     normal, origin = np.asarray(cut[0], float), np.asarray(cut[1], float)
@@ -116,30 +164,40 @@ def scene_surfaces(res, f, cut=None, keep=None, near_field: float = 0.08, groups
                    cavity=None, wall_offset: float = 0.002):
     """
     SPL surfaces of a scene result at the frequency nearest f: dict with "cut" and "full" (lists of
-    pyvista surfaces with point data "spl"), "edges_cut" / "edges_full" (wall corners), "top" (the
-    maximum SPL beyond near_field from the drivers) and "f". cavity: a CavityModes (or True when the
+    pyvista surfaces with point data "spl"), "edges_cut" / "edges_full" (wall corners), "room_cut" / "room_full"
+    (a room's walls, outward: drawn from inside), "room_edges" (its corners), "top" (the maximum SPL beyond
+    near_field from the drivers) and "f". cavity: a CavityModes (or True when the
     results store the cavity cells) adds the pressure inside the enclosure (cavity modes) on the cut
     and on its walls, drawn `wall_offset` inside.
     """
-    p = res.field("p", f=f)
-    L = p.spl().values
+    a = _air(res, f)
+    p, L = a["field"], a["spl"]
     mesh = p.mesh
     centres = _driver_centres(res)
     far = np.min([np.linalg.norm(mesh.coords - c, axis=1) for c in centres], axis=0) > near_field \
         if len(centres) else np.ones(len(L), bool)
-    faces = {k: view3d.tri_surface(mesh, k, L, "spl") for k in groups if k in mesh.groups and len(mesh.groups[k].cells)}
+    faces = {k: s for k, s in a["faces"].items() if k in groups or (a["modal"] and k == "walls")}
+    room = a["faces"].get("room")
+    if room is not None:                          # the room's walls, outward (those facing the camera culled)
+        room = room.compute_normals(cell_normals=True, point_normals=False, consistent_normals=True,
+                                    auto_orient_normals=True)
     walls = [s for k, s in faces.items() if k != "ground"]
-    out = dict(full=list(faces.values()), edges_full=view3d.edges(walls) if walls else None,
-               top=float(L[far].max()), f=p.coordinate)
+    edges = [s for k, s in faces.items() if k != "ground"]            # (the cabinet's folds)
+    out = dict(full=list(faces.values()), edges_full=view3d.edges(edges) if edges else None,
+               top=float(L[far].max() if far.any() else L.max()), f=p.coordinate,
+               room_full=[room] if room is not None else [],
+               room_edges=view3d.edges([room]) if room is not None else None)
     if cut is not None:
         normal, origin = np.asarray(cut[0], float), np.asarray(cut[1], float)
-        plane = view3d.tet_grid(mesh, L, "spl").slice(normal=normal, origin=origin)
+        plane = a["grid"].slice(normal=normal, origin=origin)
         if keep is not None:
             plane["keep"] = np.asarray(keep(plane.points), float)
             plane = plane.clip_scalar(scalars="keep", value=0.5, invert=False)
         walls_cut = [s.clip(normal=normal, origin=origin) for s in walls]
         out["cut"] = ([faces["ground"]] if "ground" in faces else []) + walls_cut + [plane]
-        out["edges_cut"] = view3d.edges(walls_cut) if walls_cut else None
+        out["room_cut"] = [room.clip(normal=normal, origin=origin)] if room is not None else []
+        edges_cut = [s.clip(normal=normal, origin=origin) for s in edges]
+        out["edges_cut"] = view3d.edges(edges_cut) if edges_cut else None
     if cavity is not None:
         inside = res.cavity_field(f, cavity=None if cavity is True else cavity)
         Li = inside.spl().values
@@ -154,11 +212,18 @@ def scene_surfaces(res, f, cut=None, keep=None, near_field: float = 0.08, groups
 
 
 def _panel(sc, drivers, cam, clim, levels, ground, outline, size) -> view3d.View3D:
-    """The View3D of one camera of scene_figure."""
-    parts = sc["cut"] if (cam.cut and "cut" in sc) else sc["full"]
+    """The View3D of one camera of scene_figure: a room's walls drawn from inside only (the walls between the camera
+    and the scene culled, whichever way it is turned), its corners as thin lines."""
+    cutting = bool(cam.cut and "cut" in sc)
+    parts = sc["cut"] if cutting else sc["full"]
     v = view3d.View3D(size)
     if ground is not None:
         v.add(ground, color="#d9d9d9", lighting=False)
+    for m in sc.get("room_cut" if cutting else "room_full", []):          # (lit: each wall its own shade, the room
+        v.add(m, scalars="spl", quantity="spl", clim=clim, colorbar="shared", culling="front",   # read in depth)
+              lighting=True, ambient=0.45, diffuse=0.65, specular=0.0)
+    if sc.get("room_edges") is not None and sc["room_edges"].n_points:
+        v.add(sc["room_edges"], color="#707070", line_width=1.0)
     for m in parts:
         v.add(m, scalars="spl", quantity="spl", clim=clim, lighting=False, colorbar="shared")
     if levels is not None:
@@ -321,6 +386,8 @@ def layered_view(resolved, size=(900, 760)) -> view3d.View3D:
     if isinstance(surfaces, str):
         surfaces = [x.strip() for x in surfaces.split(",") if x.strip()] or None
     deformation = float(s.get("deform_scale") or 0.10)
+    att = getattr(res, "attachments", None) or {}
+    inside = att.get("cavity") is not None and ("p" in (res.names or []) or att.get("room") is not None)
     points = [tuple(float(x) for x in t.replace(",", " ").split()) for t in str(s.get("points") or "").split(";")
               if t.strip()]
     arcs = []
@@ -335,11 +402,18 @@ def layered_view(resolved, size=(900, 760)) -> view3d.View3D:
     if any(len(p) != 3 for p in points):
         raise ValueError(f"points: x, y, z [m] each, separated by ; (got {s.get('points')!r})")
     v = scene_view_one(res, f, cut=cut, surfaces=surfaces, range_db=float(s.get("range_db") or 50.0),
-                       deformation=deformation, size=size, points=points or None, arcs=arcs or None)
+                       deformation=deformation, size=size, points=points or None, arcs=arcs or None,
+                       cavity=True if inside else None)                # (the cavity's modes inside the box too)
     if s.get("walls", True) and "walls" in (getattr(res, "attachments", None) or {}):
         w = res.wall_view(f, show="real", deformation=0.5 * deformation, labels=False)
+        plane = resolve_cut(res, cut)
+        items = w.items
+        if plane is not None:                                         # the walls cut as the air is: the inside seen
+            normal, origin = np.asarray(plane[0], float), np.asarray(plane[1], float)
+            items = [(ds.clip(normal=normal, origin=origin), kw, bar) for ds, kw, bar in items]
+            items = [it for it in items if it[0].n_points]
         k = len(v.items) - len(points) - len(arcs)                    # (under the marks, drawn last)
-        v.items[k:k] = w.items                                        # (their own colours: u_n re its largest)
+        v.items[k:k] = items                                          # (their own colours: u_n re its largest)
         v.bars += w.bars
     return v
 

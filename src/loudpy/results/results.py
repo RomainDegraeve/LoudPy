@@ -97,7 +97,7 @@ class Block:
         raise ResultsError(f"no mesh for field {name!r} (meshes: {list(self.meshes)})")
 
 
-def _at_rows(arr, W):
+def at_rows(arr, W):
     """W @ arr[i] for every entry i of a (n, n_nodes[, dpn]) field (arrays or lazy datasets)."""
     W = W.tocsr()
     cols = np.unique(W.indices)                                       # the nodes W uses
@@ -305,7 +305,7 @@ class Results:
             if name not in b.fields:
                 raise ResultsError(f"no field {name!r} in block {b.label!r} (fields: {list(b.fields)})")
             mesh = b.mesh_of(name)
-            out.append(_at_rows(b.fields[name], mesh.interpolation(sel.points(mesh.dim),
+            out.append(at_rows(b.fields[name], mesh.interpolation(sel.points(mesh.dim),
                                                                    outside=getattr(sel, "outside", "nearest"))))
         width = max(o.shape[-1] for o in out) if out[0].ndim == 3 else 0
         if width:                                                         # mode sets with and without u_theta

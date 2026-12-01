@@ -217,6 +217,28 @@ class SceneResults(FrequencyResults):
         U = complex(np.asarray(drive["U"]).reshape(-1)[j])
         return Data(U / self._stacked("I")[:, j], {"f": self.frequencies}, "Z", meta=self._meta(on=self.drivers[j]))
 
+    def driver_parts(self) -> dict:
+        """{"<driver> <part>": (driver, kind, rows, weights)}: the named parts of each driver (its regions and
+        boundaries — "woofer cone", "woofer dustcap", "woofer coil" …) that lp.On reads the drivers' displacement on
+        (results whose drivers keep them: lp.Driver.from_modes)."""
+        from loudpy.results.places import driver_parts
+        return driver_parts(self)
+
+    def displacement(self, at, component: str | None = None) -> Data:
+        """
+        A driver's displacement on one of its parts, over frequency: lp.On("<driver> <part>") (driver_parts:
+        "woofer dustcap", "woofer coil" …), (u_r, u_z, u_θ) in the driver's frame at θ = 0 — per node, or reduced
+        (reduce= "mean", "integral" over the revolved part, "max"). velocity() and acceleration() follow (jω, −ω²).
+        """
+        from loudpy.results.places import evaluate
+        from loudpy.results.selection import On
+        sel = as_selection(at)
+        parts = self.driver_parts()
+        if not isinstance(sel, On) or sel.name not in parts:          # (a scene's modes: Results.displacement)
+            raise ResultsError("a scene's displacement is read on a driver's part: lp.On(name), name in "
+                               f"{list(parts) or '(none kept: results written before loudpy 0.3)'}")
+        return evaluate(self, "u", sel.name, sel.reduce, component)
+
     def driver(self, name: str) -> DriverResponse:
         """The response of one driver (DriverResponse): its modes, frame, modal amplitudes and drive."""
         from loudpy.geometry.frame import Frame
@@ -574,7 +596,8 @@ class SceneResults(FrequencyResults):
         from loudpy.results.selection import On, Point, Points
         sel = as_selection(at)
         if isinstance(sel, On):                                        # a named surface, a driver: the FE field there
-            if "p" not in self.names:
+            from loudpy.results.places import room_surfaces
+            if "p" not in self.names and sel.name not in room_surfaces(self):     # (a room's walls: its modes)
                 raise ResultsError(f"pressure on {sel.name!r}: the air's field is not kept in these results — "
                                    "solve(…, store=path) streams it to the file")
             from loudpy.results.places import evaluate

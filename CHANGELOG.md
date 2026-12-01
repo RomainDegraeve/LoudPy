@@ -5,6 +5,17 @@ versions follow [Semantic Versioning](https://semver.org/) (0.x: the API may sti
 
 ## [Unreleased]
 
+- **Any part of any study, plotted and exported.** A sweep meshed per frequency band is read node by node on a part
+  (each band at the first band's nodes; it was refused); a scene in a room offers its walls ("room walls", "room
+  floor" …: the pressure from the room's modes, the walls kept with the results); a scene keeps its drivers' parts
+  ("woofer dustcap", "woofer coil" …: their displacement, velocity, acceleration over frequency and over the scene's
+  modes, with each mode's f, ζ, Q); the modes of a scene's walls are read on the walls or a panel. The parts offered
+  are the ones on every band's mesh. A 3D vector field's components are x, y, z (they were refused); a cut through
+  the field of a scene's modes no longer fails. Checked on every example's results: 0 failures.
+- **The scene in layers for every configuration.** In a room: the room's walls seen from inside (those between the
+  camera and the scene hidden, whichever way the view turns; each wall shaded), its corners as lines, the cameras
+  framing the room, the cabinet's faces apart from the room's even when it stands on the floor; elastic walls cut
+  by the plane like the air, the inside seen.
 - **lp.Selection: named curves for the results.** A boundary item that keeps its curves with the results (a place
   for plots and exports, `lp.On(name)`) and adds no physics — commercial FE software's named selections. A
   fluid–structure item in a model without air is said to couple nothing (`model.check()`); examples 01 and 02 name

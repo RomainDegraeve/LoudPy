@@ -19,6 +19,10 @@ r factor); "max": the largest modulus.
 (solve(…, store=)): values at the surface's nodes (a "node" dimension), or reduced — "mean" / "integral" over its
 area (quadratic triangles by their mid-edge nodes), "max". Data.meta["positions"] holds the nodes' coordinates
 (x, y, z; r, z in 2D) for exports one row per node and entry (Data.to_csv(path, layout="rows")).
+
+Results whose blocks lie on different meshes (a sweep meshed per frequency band): the values at the nodes of the
+first block's part, the other blocks' fields interpolated there (exact in their elements); reduced values are each
+block's own (its nodes, its weights).
 """
 from __future__ import annotations
 
@@ -205,6 +209,90 @@ def _read(arr, rows):
     return sub[:, np.searchsorted(order, rows)]
 
 
+def room_surfaces(res) -> dict:
+    """{name: TRI6 faces (rows of the room's nodes)} lp.On takes on a scene's room, its pressure from its modes
+    (results that keep its walls): "room walls" (all of them), "room <wall>" (floor, ceiling, front …)."""
+    room = (getattr(res, "attachments", None) or {}).get("room") or {}
+    tri = np.asarray(room.get("walls_tri", np.zeros((0, 6), int)), int)
+    if not len(tri):
+        return {}
+    of = np.asarray(room.get("walls_of", np.zeros(len(tri), int)), int)
+    names = [str(n) for n in ((room.get("meta") or {}).get("wall_names") or [])]
+    return {"room walls": tri, **{f"room {n}": tri[of == i] for i, n in enumerate(names) if (of == i).any()}}
+
+
+def driver_parts(res) -> dict:
+    """{"<driver> <part>": (driver, kind, rows, weights)} of a scene's results (its response or its modes): the named
+    parts of each driver — its regions and boundaries ("woofer cone", "woofer coil" …), rows of its modes' nodes —
+    for results whose drivers keep them (lp.Driver.from_modes); {} otherwise."""
+    att = getattr(res, "attachments", None) or {}
+    out: dict = {}
+    for d in ((att.get("scene") or {}).get("meta") or {}).get("drivers") or []:
+        a = att.get(d.get("modes"), {}) or {}
+        meta = a.get("meta") or {}
+        names, kinds = list(meta.get("part_names") or []), list(meta.get("part_kinds") or [])
+        if not names or "part_ptr" not in a:
+            continue
+        ptr, rows, w = (np.asarray(a[k]) for k in ("part_ptr", "part_rows", "part_w"))
+        for i, n in enumerate(names):
+            out[f"{d['name']} {n}"] = (d["name"], str(kinds[i]), rows[ptr[i]:ptr[i + 1]].astype(np.int64),
+                                       w[ptr[i]:ptr[i + 1]].astype(float))
+    return out
+
+
+def _driver_u(res, driver: str, rows) -> np.ndarray:
+    """(n, nodes, 3) displacement (u_r, u_z, u_θ at θ = 0, the driver's frame) of a scene's driver at its modes'
+    nodes `rows`, for every entry (its modal amplitudes q: per frequency, or per mode of the scene's modes)."""
+    att = res.attachments
+    d = next(d for d in att["scene"]["meta"]["drivers"] if d["name"] == driver)
+    a = att[d["modes"]]
+    U = np.asarray(a["U"])[:, rows, :]
+    m, fam = np.asarray(a["m"], int), np.asarray(a["family"]).astype(str)
+    q = res._stacked("q") if hasattr(res, "_stacked") else np.asarray(res.extra("q"))
+    q = np.asarray(q)[:, int(d["offset"]):int(d["offset"]) + len(m)]
+    a_ = np.where(fam == "s", 0.0, 1.0)                               # (cos mθ, sin mθ at θ = 0)
+    b_ = np.where(fam == "s", -1.0, 0.0)                              # (u_θ: sin mθ, −cos mθ; 1 for m = 0)
+    b_[m == 0] = 1.0
+    return np.stack([q @ (U[:, :, 0] * a_[:, None]), q @ (U[:, :, 1] * a_[:, None]), q @ (U[:, :, 2] * b_[:, None])],
+                    axis=-1)
+
+
+def _values(res, name: str, on, reduce):
+    """(kind, label, tags, s, weights, positions, values (n, nodes[, dpn])) of a field on a part, block by block:
+    blocks on other meshes than the first (a sweep meshed per band) read at the first block's nodes when the values
+    stay per node; a scene's room walls from its modes."""
+    parts = driver_parts(res) if name == "u" and isinstance(on, str) else {}
+    if on in parts:                               # a driver's part in a scene: its modes (u_r, u_z, u_θ at θ = 0)
+        drv, kind, rows, w = parts[on]
+        xy = np.asarray(res.attachments[next(d["modes"] for d in res.attachments["scene"]["meta"]["drivers"]
+                                             if d["name"] == drv)]["xy"], float)
+        yield kind, on, rows, None, w, xy[rows], _driver_u(res, drv, rows)
+        return
+    surfaces = room_surfaces(res) if name == "p" and isinstance(on, str) else {}
+    if on in surfaces and "p" not in (getattr(res, "names", None) or []):
+        mesh = res.room_field(float(res.frequencies[0])).mesh          # (the room's nodes: tags = rows)
+        from loudpy.geometry.mesh import MeshGroup
+        mesh.groups.setdefault(on, MeshGroup(on, 2, "tri6", surfaces[on]))
+        tags, rows, w = _surface_nodes([on], mesh)
+        psi = np.asarray(res.attachments["room"]["psi"], float)[rows]
+        yield "surface", on, tags, None, w, np.asarray(mesh.coords, float)[rows], res._stacked("P_room") @ psi.T
+        return
+    first = None
+    for b in res.blocks:
+        if name not in b.fields:
+            raise ResultsError(f"no field {name!r} in block {b.label!r} (fields: {list(b.fields)})")
+        mesh = b.mesh_of(name)
+        kind, label, tags, rows, s, w, _ = _place(res, b, on, mesh)
+        here = np.asarray(mesh.coords, float)[rows]
+        if reduce is None and first is not None and (len(tags) != len(first) or not np.allclose(here, first)):
+            from loudpy.results.results import at_rows                 # another mesh (a sweep remeshed per band):
+            v = at_rows(b.fields[name], mesh.interpolation(first))      # read at the first block's nodes
+        else:
+            v = _read(b.fields[name], rows)                           # (n, nodes[, dpn])
+        first = here if first is None else first
+        yield kind, label, tags, s, w, here, v
+
+
 def evaluate(res, name: str, on, reduce: str | None = None, component: str | None = None):
     """A field on a named part for every entry (module docstring): lp.Data."""
     from loudpy.results.data import Data
@@ -212,17 +300,9 @@ def evaluate(res, name: str, on, reduce: str | None = None, component: str | Non
     if reduce not in REDUCE:
         raise ResultsError(f"lp.On: reduce is one of {REDUCE}, got {reduce!r}")
     parts, kind, label, first = [], None, "", None
-    for b in res.blocks:
-        if name not in b.fields:
-            raise ResultsError(f"no field {name!r} in block {b.label!r} (fields: {list(b.fields)})")
-        mesh = b.mesh_of(name)
-        kind, label, tags, rows, s, w, _ = _place(res, b, on, mesh)
-        v = _read(b.fields[name], rows)                               # (n, nodes[, dpn])
+    for kind, label, tags, s, w, here, v in _values(res, name, on, reduce):
         if reduce is None:
-            if first is not None and (len(tags) != len(first[0]) or not np.array_equal(tags, first[0])):
-                raise ResultsError(f"lp.On({label!r}): the blocks lie on different meshes (a sweep remeshed per "
-                                   f"band): give reduce= (one value per entry), or evaluate one block at a time")
-            first = first or (tags, s)
+            first = first or (tags, s, here)
         else:
             if v.ndim == 3:
                 w3 = w[None, :, None]
@@ -250,10 +330,9 @@ def evaluate(res, name: str, on, reduce: str | None = None, component: str | Non
     coords: dict = {res.dim: res._coord()}
     positions = None
     if reduce is None and first is not None:
-        tags, s = first
-        coords["s" if kind == "boundary" else "node"] = s if kind == "boundary" else tags
-        mesh0 = res.blocks[0].mesh_of(name)
-        positions = np.asarray(mesh0.coords, float)[mesh0.rows_of(tags)]
+        tags, s, positions = first
+        along = kind == "boundary" and s is not None                  # (a driver's boundary in a scene: its nodes)
+        coords["s" if along else "node"] = s if along else tags
     if vector:
         coords["component"] = np.array(["r", "z", "theta"][:v.shape[-1]])
     if reduce == "max":
@@ -268,6 +347,24 @@ def evaluate(res, name: str, on, reduce: str | None = None, component: str | Non
     meta = res._meta(on=label, part=kind, **({"reduce": reduce} if reduce else {}),
                      **({"positions": positions} if positions is not None else {}))
     return Data(v, coords, q, label=f"{label}" + (f" ({reduce})" if reduce else ""), meta=meta)
+
+
+def parts_nodes(res, field: str = "u", block: int = 0) -> dict:
+    """{name: (kind "boundary" | "region", rows, weights)} of every named part of a 2D block as lp.On reads it — the
+    boundaries on the field's mesh, then its regions (rows of that mesh's nodes; weights 2πr ds or 2πr dA): what a
+    scene keeps of a driver's parts (lp.Driver.from_modes) to read them in 3D."""
+    b = res.blocks[block]
+    mesh = b.mesh_of(field)
+    out: dict = {}
+    for name in [*(res.boundaries_of(b) or res.boundaries or {}), *mesh.names(2)]:
+        if name in out:
+            continue
+        try:
+            kind, _, _, rows, _, w, _ = _place(res, b, name, mesh)
+        except Exception:                                            # noqa: BLE001  (not on this field's mesh)
+            continue
+        out[name] = (kind, np.asarray(rows, np.int64), np.asarray(w, float))
+    return out
 
 
 def nodes_on(res, on, field: str | None = None, block: int = 0) -> dict:

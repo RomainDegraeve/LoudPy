@@ -70,6 +70,12 @@ def _impedance(res) -> bool:
     return "I_coil" in getattr(res.blocks[0], "extra", {})
 
 
+def _moves(res) -> bool:
+    """A displacement field, or a scene whose drivers keep their parts (their displacement read on them)."""
+    from loudpy.results.places import driver_parts
+    return "u" in names(res) or bool(driver_parts(res))
+
+
 def _forced(res) -> bool:
     return kind(res) in ("frequency", "time")
 
@@ -102,11 +108,11 @@ QUANTITIES: dict[str, Quantity] = {
                     reads="p"),
     "pressure": Quantity("Pressure", lambda r: _forced(r) and _pressure(r), lambda r, at, s: r.pressure(at=at),
                          reads="p"),
-    "displacement": Quantity("Displacement", lambda r: "u" in names(r),          # modes too: their shapes
+    "displacement": Quantity("Displacement", lambda r: _moves(r),               # modes too: their shapes
                              lambda r, at, s: r.displacement(at=at), reads="u"),
-    "velocity": Quantity("Velocity", lambda r: _forced(r) and "u" in names(r), lambda r, at, s: r.velocity(at=at),
+    "velocity": Quantity("Velocity", lambda r: _forced(r) and _moves(r), lambda r, at, s: r.velocity(at=at),
                          reads="u"),
-    "acceleration": Quantity("Acceleration", lambda r: _forced(r) and "u" in names(r),
+    "acceleration": Quantity("Acceleration", lambda r: _forced(r) and _moves(r),
                              lambda r, at, s: r.acceleration(at=at), reads="u"),
     "impedance": Quantity("Electrical impedance", _impedance,
                           lambda r, at, s: r.impedance(_part(at)) if is_scene(r) else r.impedance(), where=("on",),
@@ -148,7 +154,7 @@ def fields(res) -> list[str]:
         out.append("p")                                              # (a modal air; a scene's coupled modes: P ψ)
     if "p" in out and "u" in out and not is_scene(res):
         out.append(COUPLED)
-    elif is_scene(res) and "p" in names(res) and kind(res) == "frequency":
+    elif is_scene(res) and "p" in out and kind(res) == "frequency":
         out.append(COUPLED)                                          # (the drivers and walls move as their modes say)
     return out
 

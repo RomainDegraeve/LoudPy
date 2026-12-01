@@ -201,9 +201,14 @@ def _attachments(scene, drivers, extra=None):
         m = d.driver.modes
         key = keys.setdefault(id(m), f"modes{len(keys)}")
         if key not in att:
+            parts = getattr(m, "parts", None) or {}                   # its named parts (rows of xy, weights)
             att[key] = dict(xy=m.xy, tris=m.tris, U=m.U, m=m.m, family=np.asarray(m.family).astype("S1"),
                             freq=m.freq, zeta=m.zeta, coil_nodes=d.driver.coil_nodes,
-                            meta=dict(source=d.driver.source))
+                            meta=dict(source=d.driver.source, part_names=list(parts),
+                                      part_kinds=[p[0] for p in parts.values()]),
+                            **(dict(part_rows=np.concatenate([p[1] for p in parts.values()]),
+                                    part_w=np.concatenate([p[2] for p in parts.values()]),
+                                    part_ptr=np.cumsum([0] + [len(p[1]) for p in parts.values()])) if parts else {}))
         desc.append(dict(name=d.name, modes=key, offset=int(off), origin=d.frame.origin.tolist(),
                          rotation=d.frame.rotation.tolist()))
     att["scene"] = {"meta": dict(drivers=desc, configuration=scene.configuration, rho=scene.rho, c=scene.c,
@@ -367,10 +372,16 @@ def solve(study, freqs, store=None, chunk_hz=50.0, rtol=1e-7, log=None):
         extra = {**({"mobility": Y} if Y is not None else {}), **more}
         unit = {"q": q, "P_room": P[0], **({"P_cavity": P[1]} if cpl is not None else {})}
         basis = {"fields": {}, "extra": {n: [v[:, :, k] for k in range(K)] for n, v in unit.items()}}
+        named = sorted(k for k, v in rmodes.surfaces.items() if len(v))     # the room's walls (TRI6, rows of nodes)
         attachments["room"] = dict(nodes=rmodes.nodes, tets=rmodes.tets, psi=rmodes.psi.astype(np.float32),
                                    kappa2=rmodes.kappa2, volume_disp=np.asarray(rcpl.volume_disp),   # ∫ φ·n dS
+                                   walls_tri=np.vstack([np.asarray(rmodes.surfaces[k]) for k in named]) if named
+                                   else np.zeros((0, 6), int),
+                                   walls_of=np.concatenate([np.full(len(rmodes.surfaces[k]), i) for i, k in
+                                                            enumerate(named)]) if named else np.zeros(0, int),
                                    meta=dict(f_max=scene._room.f_max, volume=float(rmodes.volume),
-                                             walls=sorted(room.walls)))
+                                             walls=sorted(room.walls),
+                                             wall_names=[k.removeprefix("room_") for k in named]))
         block = Block({}, freqs, {}, extra, {"configuration": config, "basis": basis_meta}, "", {}, basis).driven(W)
         res = finish(study, SceneResults([block], meta, {}))
         res.attachments = attachments

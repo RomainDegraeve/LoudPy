@@ -525,10 +525,12 @@ class Field:
 
     # ── scalar views ───────────────────────────────────────────────────────
     def component(self, c: str) -> "Field":
-        """One component: "r", "z" or "theta" of a vector field; "rr", "zz", "rz", "tt" of strain / stress."""
+        """One component: "r", "z" or "theta" of a vector field ("x", "y", "z" on a 3D mesh); "rr", "zz", "rz", "tt"
+        of strain / stress."""
         if not self.is_vector:
             raise ValueError(f"{self.name} is a scalar field")
-        names = list(self.meta.get("components") or ("r", "z", "theta"))
+        names = list(self.meta.get("components") or (("x", "y", "z") if self.mesh.dim == 3 and self.values.shape[1] == 3
+                                                     else ("r", "z", "theta")))
         if c not in names or names.index(c) >= self.values.shape[1]:
             raise ValueError(f"{self.name} has no {c!r} component (components: {names[:self.values.shape[1]]})")
         return self.with_values(self.values[:, names.index(c)], f"{self.name}_{c}")

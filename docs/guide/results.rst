@@ -84,7 +84,9 @@ Along a boundary the nodes follow its edges from one end (a boundary of several 
 ``piece`` tells them apart); ``reduce`` is ``"mean"`` or ``"integral"`` over the surface (boundary) or volume (region)
 of revolution, weight ``2πr dA`` (quadratic edges by Simpson's rule, quadratic triangles by their mid-edge nodes), or
 ``"max"`` (the largest modulus). Checked against the geometry: a boundary's surface ``2π∫r ds`` (0.2 %), a region's
-volume by Pappus (0.5 %), a region's maximum against the field restricted to it.
+volume by Pappus (0.5 %), a region's maximum against the field restricted to it. A sweep meshed per frequency band
+(``remesh=lp.PerWavelength(bands=…)``) is read node by node at the first band's nodes, the other bands' fields
+interpolated there (in their elements); reduced values are each band's own.
 
 In a **3D scene**, ``lp.On`` names a surface of the air's FE mesh (``"walls"``, ``"ground"``, ``"openings"``, a
 driver's wet faces; ``res.air_surfaces``) or a driver by its name (its wet faces there), the pressure kept with the
@@ -98,6 +100,19 @@ node — frequency, node, x, y, z, the value (re, im):
    walls = res.pressure(at=lp.On("walls"))                            # over (f, node)
    res.pressure(at=lp.On("woofer", reduce="mean"))                    # the mean pressure on the woofer's faces
    walls.to_csv("walls.csv", layout="rows")                           # f, node, x, y, z, p re, p im
+
+A scene in a **room** (its air as modes): the room's walls, ``"room walls"`` or one of them (``"room floor"``,
+``"room front"`` …), the pressure there from the room's modes. A **driver's own parts** — its regions and boundaries
+from its 2D model, ``"<driver> <part>"`` (``"woofer dustcap"``, ``"woofer coil"`` …, ``res.driver_parts()``) —
+give its displacement, velocity and acceleration over frequency (``u_r, u_z, u_θ`` in the driver's frame at θ = 0),
+and over the modes of a scene (``lp.Modes(scene)``: each mode's frequency, damping ratio and Q in the exports). The
+modes of a scene's walls (``lp.Modes(scene, physics="walls")``) are read on the walls or one panel:
+
+.. code-block:: python
+
+   res.pressure(at=lp.On("room floor", reduce="mean"))               # the mean pressure on the room's floor
+   res.displacement(at=lp.On("woofer dustcap", reduce="mean"), component="z")   # the dust cap's mean u_z
+   lp.Modes(scene).solve(f_max=1500).displacement(at=lp.On("woofer coil", reduce="mean"))   # per mode
 
 A scene's parts are places of their own quantities too (:doc:`plotting`): the coil current, the electrical impedance
 and the coil excursion of a driver (``{"kind": "on", "name": "woofer"}``; none named: the first driver), the volume

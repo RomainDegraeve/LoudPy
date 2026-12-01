@@ -79,14 +79,20 @@ def _mesh(res, field):
         return None
 
 
+def _driver_parts(res) -> dict:
+    from loudpy.results.places import driver_parts
+    return driver_parts(res)
+
+
 def _coords(res, field) -> np.ndarray:
     """Points that lie in the results for a field: its mesh's nodes; a scene: its air (FE mesh, cavity nodes),
     else a box around its hemisphere."""
     m = _mesh(res, field)
     if m is not None and not (is_scene(res) and field == "u"):
         return np.asarray(m.coords, float)
-    if is_scene(res):
-        air = res.attachments.get("room") or res.attachments.get("cavity")       # (a room: its air, not the box's)
+    att = getattr(res, "attachments", None) or {}
+    if is_scene(res) or att.get("room") is not None or att.get("cavity") is not None:     # (a scene's modes too)
+        air = att.get("room") or att.get("cavity")                    # (a room: its air, not the box's)
         if air is not None:
             return np.asarray(air["nodes"], float)
         h = res.scene.get("hemisphere")
@@ -127,29 +133,41 @@ def places(res, field: str | None = None) -> list[str]:
     if field in PARTS:
         return _parts(res, field)
     if dim_of(res) != 2:
-        if not (is_scene(res) and field == "p" and "p" in (getattr(res, "names", None) or [])):
+        if field == "u" and _driver_parts(res):                       # a scene's drivers' parts ("woofer cone" …)
+            return list(_driver_parts(res))
+        if not is_scene(res):                                         # 3D fields on their own mesh (the walls'
+            from loudpy.results.places import surfaces_3d             # modes: the walls, each panel)
+            mesh = _mesh(res, field)
+            return [] if mesh is None or field not in getattr(res.blocks[0], "fields", {}) else \
+                list(surfaces_3d(res, mesh))
+        if field != "p":
             return []
-        from loudpy.results.places import surfaces_3d
-        mesh = _mesh(res, "p")
-        return [] if mesh is None else [n for n in surfaces_3d(res, mesh) if n != "dtn"]
+        from loudpy.results.places import room_surfaces, surfaces_3d
+        mesh = _mesh(res, "p") if "p" in (getattr(res, "names", None) or []) else None
+        fe = [] if mesh is None else [n for n in surfaces_3d(res, mesh) if n != "dtn"]
+        return fe + [n for n in room_surfaces(res) if n not in fe]   # (a room's walls: from its modes)
     from loudpy.results.places import boundary_nodes
     mesh = _mesh(res, field)
     if mesh is None:
         return []
-    out = []
-    for name, bd in (getattr(res, "boundaries", {}) or {}).items():
-        try:
-            boundary_nodes(bd, mesh)
-            out.append(name)
-        except Exception:                                            # noqa: BLE001  (not on this field's mesh)
-            continue
+    blocks = [b for b in getattr(res, "blocks", []) if field is None or field in b.fields] or [None]
+
+    def on_every_mesh(name) -> bool:                                  # (a sweep meshed per band: on each band's)
+        for b in blocks:
+            try:
+                bds = (res.boundaries_of(b) or res.boundaries) if b is not None else res.boundaries
+                boundary_nodes(bds[name], b.mesh_of(field or next(iter(b.fields))) if b is not None else mesh)
+            except Exception:                                        # noqa: BLE001  (not on this field's mesh)
+                return False
+        return True
+    out = [name for name in (getattr(res, "boundaries", {}) or {}) if on_every_mesh(name)]
     return out + [n for n in mesh.names(2) if n not in out]
 
 
 def kinds(res, field: str | None = None) -> list[str]:
     """The kinds of place these results offer for a quantity read from `field` (module docstring); a quantity read
     from a part: "on" (its parts), or none (a single one: nothing to choose)."""
-    if field in PARTS:
+    if field in PARTS or (field == "u" and _driver_parts(res)):     # (a scene's drivers: on their parts only)
         return ["on"] if places(res, field) else []
     out = ["point", "line", "arc", "plane"]
     if places(res, field):
@@ -192,6 +210,8 @@ def _centre(res, X) -> np.ndarray:
             return np.asarray(h["center"], float)
         if "room" in res.attachments and res.scene.get("drivers"):
             return _in_front(res, X)                                   # (in a room: where one listens)
+        return 0.5 * (X.min(axis=0) + X.max(axis=0))
+    if X.shape[1] == 3:                                               # (a scene's modes: the middle of its air)
         return 0.5 * (X.min(axis=0) + X.max(axis=0))
     return np.array([0.0, _structure_top(res, X)])
 

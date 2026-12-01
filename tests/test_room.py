@@ -127,6 +127,28 @@ def test_a_sealed_box_in_a_room(driver, tmp_path):
     assert peak_damped < 0.5 * peak_rigid
     field = rigid.room_field(200.0)
     assert field.values.shape == (len(rm["nodes"]),)
+    from loudpy.plot.presets import presets                           # the scene in layers: the room's walls and
+    from loudpy.plot.scene3d import layered_view                     # the cabinet in the room's SPL, the cavity's
+    from loudpy.plot.spec import PlotSpec                            # inside, the driver, the cut's outline
+    spec = presets(rigid)["3D view: a cut, the surfaces, the drivers and walls"]
+    v = layered_view(PlotSpec.from_dict({**spec, "at": {"f": {"index": 20}}}).resolve(rigid))
+    spl = [ds for ds, kw, _ in v.items if kw.get("scalars") == "spl"]
+    assert len(spl) >= 4                                              # room walls, cabinet, the cut, the cavity's
+    assert max(float(np.ptp(np.asarray(ds.points), axis=0).max()) for ds in spl) > 1.0      # (the room's walls)
+    room = [(ds, kw) for ds, kw, _ in v.items if kw.get("culling") == "front"]
+    assert len(room) == 1 and room[0][1].get("lighting")              # the room seen from inside: the walls between
+    c = np.asarray(room[0][0].cell_centers().points)                 # the camera and the scene culled, the others lit
+    n = np.asarray(room[0][0].cell_data["Normals"])
+    centre = 0.5 * (np.asarray(room[0][0].bounds[::2]) + np.asarray(room[0][0].bounds[1::2]))
+    assert np.mean(np.einsum("ij,ij->i", n, c - centre) > 0) > 0.99   # (its normals outward: culling picks the near)
+    whole = PlotSpec.from_dict({"quantity": "field", "field": "p+u"}).resolve(rigid)
+    assert whole.view == "view3d"
+    from loudpy.plot.where import places                              # the room's walls, a part: from its modes
+    assert "room walls" in places(rigid, "p") and any(n.startswith("room ") and n != "room walls"
+                                                      for n in places(rigid, "p"))
+    on = rigid.pressure(at=lp.On("room walls"))
+    rows = np.unique(np.asarray(rigid.attachments["room"]["walls_tri"]).ravel())
+    np.testing.assert_allclose(on.values[20], rigid.room_field(rigid.frequencies[20]).values[rows], rtol=1e-12)
 
 
 @pytest.mark.slow

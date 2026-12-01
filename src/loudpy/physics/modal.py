@@ -203,6 +203,7 @@ class DriverModes:
         self.m, self.family = np.asarray(m, int), np.asarray(family)
         self.freq, self.zeta = np.asarray(freq, float), np.asarray(zeta, float)
         self.U = np.asarray(U, float)                          # (n_modes, n_nodes, 3)
+        self.parts: dict = {}                                  # {name: (kind, rows of xy, weights)}: its named parts
 
     @classmethod
     def from_results(cls, res, orders, f_max=None):

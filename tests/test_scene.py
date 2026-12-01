@@ -94,6 +94,35 @@ def test_scene_coupled_modes(driver, mesh_dir):
     np.testing.assert_allclose(np.sort(modes.extra("s").imag), np.sort(s_ref.imag), rtol=RTOL_COUPLED_MODES)
 
 
+def test_a_drivers_parts_in_a_scene(driver, mesh_dir, tmp_path):
+    """A driver's regions and boundaries kept with a scene's results (lp.On("<driver> <part>")): its displacement
+    there over frequency — the driver's own at each node —, and over the scene's modes (with each one's f, ζ, Q)."""
+    from loudpy.plot.spec import export_spec, options
+    scene = lp.Scene(box_cabinet, [driver.place("main", at=(W / 2, H / 2))])
+    scene.cavity(f_max=3000.0, eta=0.02, file="box_one_driver.msh", cache_modes=False)
+    scene.mesh(mesh_dir, reuse="always")
+    res = lp.load(lp.FrequencyResponse(scene, drive=lp.Force(1.0)).solve([100.0, 400.0]).save(tmp_path / "r.h5"))
+    parts = res.driver_parts()
+    assert any(p[1] == "region" for p in parts.values()) and any(p[1] == "boundary" for p in parts.values())
+    name = next(n for n, p in parts.items() if p[1] == "region")
+    d = res.displacement(at=lp.On(name), component="z")
+    r = res.driver("main")
+    k = int(parts[name][2][5])
+    np.testing.assert_allclose(d.values[:, 5], r.displacement(at=r.modes.xy[k], component="z").values, rtol=1e-12)
+    v = res.velocity(at=lp.On(name, reduce="mean"), component="z")
+    m = res.displacement(at=lp.On(name, reduce="mean"), component="z")
+    np.testing.assert_allclose(v.values, 2j * np.pi * res.frequencies * m.values, rtol=1e-12)
+    assert options(res, {"quantity": "displacement"})["where"] == ["on"]
+    modes = lp.Modes(scene).solve(f_max=1500.0)
+    o = options(modes, {"quantity": "displacement"})
+    assert "displacement" in o["quantity"] and name in o["places"]
+    path = export_spec(modes, {"quantity": "displacement", "component": "z",
+                               "where": {"kind": "on", "name": name, "reduce": "mean"},
+                               "export": {"format": "CSV", "file": "part"}}, tmp_path)
+    head = [ln for ln in path.read_text().splitlines() if not ln.startswith("# ") or "zeta" in ln][0]
+    assert "f [Hz]" in head and "zeta" in head and "Q" in head
+
+
 # ── A with elastic walls (phase I) ──────────────────────────────────────────────
 def test_cavity_elastic_walls(driver, mesh_dir, tmp_path):
     """MDF walls (18 mm, panel edges clamped) on the committed box: wall modes as extra coordinates, the driver
@@ -110,6 +139,10 @@ def test_cavity_elastic_walls(driver, mesh_dir, tmp_path):
     f_w = walls.frequencies
     assert len(f_w) >= 3 and f_w[0] > 500.0
     assert walls.blocks[0].fields["u_n"].shape[0] == len(f_w)
+    from loudpy.plot.where import places                              # the walls' modes on the walls (or a panel)
+    assert "walls" in places(walls, "u")
+    top = walls.displacement(at=lp.On("walls", reduce="max"))
+    assert top.dims == ("mode", "component") and np.all(top.values.max(axis=1) > 0)
     res = lp.FrequencyResponse(scene, drive=lp.Force(1.0)).solve(FREQS, store=tmp_path / "walls.h5")
     rigid = _ref("test_driver_in_box")._get("q")
     n_d = rigid.shape[1]
@@ -136,8 +169,13 @@ def test_cavity_elastic_walls(driver, mesh_dir, tmp_path):
     rms = PlotSpec.from_dict({"quantity": "wall displacement"}).evaluate(res)   # the walls' RMS u_n against f
     np.testing.assert_array_equal(rms.values, res.wall_displacement().values)
     assert places(res, "panel") == ["walls"]
-    from loudpy.plot.spec import options                             # (no FE air kept: no scene in layers)
-    assert options(res, {"quantity": "field", "field": "p"})["view"] == ["field"]
+    from loudpy.plot.scene3d import layered_view                     # the cavity in layers, its walls deformed
+    from loudpy.plot.spec import options
+    assert options(res, {"quantity": "field", "field": "p"})["view"] == ["field", "view3d"]
+    layered = {"quantity": "field", "field": "p", "view": "view3d", "at": {"f": {"index": 2}}}
+    with_walls = layered_view(PlotSpec.from_dict(layered).resolve(res))
+    without = layered_view(PlotSpec.from_dict({**layered, "style": {"walls": False}}).resolve(res))
+    assert len(with_walls.items) > len(without.items) and len(with_walls.bars) == len(without.bars) + 1
     u_rms = res.wall_displacement()
     assert u_rms.dims == ("f",) and np.all(u_rms.values > 0) and np.isrealobj(u_rms.values)
     with pytest.raises(lp.errors.SelectionError, match="no wall panel"):

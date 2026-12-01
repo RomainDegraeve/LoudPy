@@ -152,9 +152,11 @@ def _control(dim, values, index) -> Control:
 
 
 def _layered(res, name) -> bool:
-    """Whether a field can be drawn as a scene in layers (view "view3d"): a scene's response, its air's pressure kept."""
-    return is_scene(res) and name in ("p", COUPLED) and getattr(res, "kind", "") == "frequency" and \
-        "p" in (res.names or [])
+    """Whether a field can be drawn as a scene in layers (view "view3d"): a scene's response with an air to draw —
+    its FE air kept, or a room's or a cavity's modes."""
+    att = getattr(res, "attachments", None) or {}
+    air = "p" in (res.names or []) or att.get("room") is not None or att.get("cavity") is not None
+    return is_scene(res) and name in ("p", COUPLED) and getattr(res, "kind", "") == "frequency" and air
 
 
 @dataclass
