@@ -590,7 +590,7 @@ def options(res, spec: dict | PlotSpec) -> dict:
         if f.mesh.dim == 3:
             out["where"] = ["plane"]                                  # (optional: a cut through the 3D field)
         return out
-    if q.where:
+    if q.where and kinds(run, q.reads):                               # (a single part: no place to choose)
         out["where"] = kinds(run, q.reads)
         if "on" in out["where"]:
             out["places"] = places(run, q.reads)
