@@ -459,6 +459,10 @@ def test_scene_view_choices(driver, mesh_dir, tmp_path):
                                                                  "surfaces": "walls"}}).resolve(res))
     assert all(np.asarray(ds.points)[:, 1].max() <= H / 2 + 1e-9 for ds, kw, _ in across.items
                if kw.get("scalars") == "spl")                        # nothing above the cut
+    marked = layered_view(PlotSpec.from_dict({**spec, "style": {"points": f"{W / 2}, {H / 2}, 1.0",
+                                                                 "arc": "horizontal"}}).resolve(res))
+    assert len(marked.items) == len(v.items) + 2                       # a sphere on the point, a tube on the arc
+    np.testing.assert_allclose(marked.items[-2][0].center, (W / 2, H / 2, 1.0), atol=1e-9)
 
 
 def _open_with_walls(driver, mesh_dir, walls=None):

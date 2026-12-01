@@ -301,8 +301,9 @@ def layered_view(resolved, size=(900, 760)) -> view3d.View3D:
     air's surfaces (style surfaces: their names, comma-separated; empty: the ground, the walls, the openings), the
     drivers deformed (deform_scale: the largest displacement as a fraction of the scene, default 0.10) and, when the
     walls are elastic, the walls deformed and coloured by their normal displacement (style walls, default on);
-    range_db: the colour range below the top (default 50 dB). The same View3D in the interface, in figures and in
-    exports.
+    range_db: the colour range below the top (default 50 dB); marks: listening points (style points, "x, y, z; …")
+    and a directivity arc around the first driver (style arc "horizontal" | "vertical", arc_radius [m]: default
+    outside the air's bound, at least 1 m). The same View3D in the interface, in figures and in exports.
     """
     res, s = resolved.source, dict(resolved.style or {})
     f = float(resolved.data.coordinate)
@@ -320,11 +321,25 @@ def layered_view(resolved, size=(900, 760)) -> view3d.View3D:
     if isinstance(surfaces, str):
         surfaces = [x.strip() for x in surfaces.split(",") if x.strip()] or None
     deformation = float(s.get("deform_scale") or 0.10)
+    points = [tuple(float(x) for x in t.replace(",", " ").split()) for t in str(s.get("points") or "").split(";")
+              if t.strip()]
+    arcs = []
+    if s.get("arc") in ("horizontal", "vertical"):
+        from loudpy.results.selection import Arc
+        d = (res.scene.get("drivers") or [{}])[0]
+        o = np.asarray(d.get("origin", np.zeros(3)), float)
+        h = res.scene.get("hemisphere") or {}
+        reach = float(h["radius"]) + float(np.linalg.norm(o - np.asarray(h["center"], float))) if h else 0.0
+        radius = float(s.get("arc_radius") or max(1.0, 1.2 * reach))
+        arcs = [Arc(radius, np.arange(-90.0, 91.0, 2.0), o, axis="z", toward="y" if s["arc"] == "vertical" else "x")]
+    if any(len(p) != 3 for p in points):
+        raise ValueError(f"points: x, y, z [m] each, separated by ; (got {s.get('points')!r})")
     v = scene_view_one(res, f, cut=cut, surfaces=surfaces, range_db=float(s.get("range_db") or 50.0),
-                       deformation=deformation, size=size)
+                       deformation=deformation, size=size, points=points or None, arcs=arcs or None)
     if s.get("walls", True) and "walls" in (getattr(res, "attachments", None) or {}):
         w = res.wall_view(f, show="real", deformation=0.5 * deformation, labels=False)
-        v.items += w.items                                            # (their own colours: u_n re its largest)
+        k = len(v.items) - len(points) - len(arcs)                    # (under the marks, drawn last)
+        v.items[k:k] = w.items                                        # (their own colours: u_n re its largest)
         v.bars += w.bars
     return v
 

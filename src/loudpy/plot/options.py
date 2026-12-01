@@ -127,6 +127,10 @@ STYLE_OPTIONS: tuple[Option, ...] = (
            "the air's surfaces coloured by the SPL, comma-separated (empty: the ground, the walls, the openings)"),
     Option("walls", "bool", True, (), ("view3d",), "elastic walls: drawn deformed, coloured by their normal "
            "displacement"),
+    Option("points", "text", "", (), ("view3d",), "listening points drawn: x, y, z [m], several separated by ;"),
+    Option("arc", "choice", "none", ("none", "horizontal", "vertical"), ("view3d",),
+           "a directivity arc drawn around the first driver, ±90° from its axis"),
+    Option("arc_radius", "number", None, (), ("view3d",), "its radius [m] (empty: outside the air's bound, ≥ 1 m)"),
     # polar
     Option("zero", "choice", "N", ("N", "E", "S", "W"), ("polar",), "where 0° is drawn"),
     Option("clockwise", "bool", True, (), ("polar",)),
