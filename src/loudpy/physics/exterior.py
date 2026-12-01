@@ -41,13 +41,14 @@ from __future__ import annotations
 
 import time
 import warnings
+from pathlib import Path
 
 import numpy as np
 import scipy.sparse as sp
 import scipy.sparse.linalg as spla
 from scipy.special import spherical_jn, spherical_yn, sph_harm_y
 
-from loudpy.errors import ConvergenceWarning, ModelError
+from loudpy.errors import ConvergenceWarning, MeshError, ModelError
 from loudpy.fem.tet10 import assemble_p2, surface_quadrature
 from loudpy.geometry.meshing3d import read_p2_mesh
 from loudpy.model.materials import C_AIR, RHO_AIR
@@ -186,6 +187,9 @@ class ExteriorFE:
         fronts = [front, f"{front}_*"] if isinstance(front, str) else list(front)
         self.nodes, self.tets, self.faces = read_p2_mesh(msh_path, ["dtn", "ground", *fronts, "walls",
                                                                     *surfaces])
+        if not len(self.faces["dtn"]):                                 # (none: a rigid outer wall, without a word)
+            raise MeshError(f"{Path(str(msh_path)).name}: no surface group 'dtn' (the open air's outer boundary, where "
+                            f"it radiates) — a mesh made by Scene.mesh has one")
         self.dtn, self.c = dtn, c
         self.K, self.M, self.volume = assemble_p2(self.nodes, self.tets)
         self.n_max_band = dtn.n_max(2 * np.pi * f_max / c)

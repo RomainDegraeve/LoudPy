@@ -1,8 +1,8 @@
 """
 loudpy result format 3 (HDF5). Self-describing, independent of Python class names, self-contained.
 
-    /                       attrs: loudpy_format = "3.0", kind ("frequency" | "modes" | "time" | "sweep"),
-                                   created, meta (JSON)
+    /                       attrs: loudpy_format = "3.1", min_reader, kind ("frequency" | "modes" | "time" |
+                                   "sweep"), created, complete (False: an interrupted run), meta (JSON)
     /model/                 attrs: description (JSON: loudpy version, geometry, parameters, regions with
                                    their materials and damping, boundaries, mesh controls, mesh, the model
                                    tree, and "groups": the physical data of every mesh group)
@@ -44,7 +44,8 @@ import numpy as np
 
 from loudpy.geometry.mesh import Mesh, MeshGroup
 
-FORMAT = "3.0"
+FORMAT = "3.1"                 # 3.1: unit responses "<name>@k", several swept parameters ("sweep"), "complete"
+READER = (3, 1)                # the newest format this code reads (files say the oldest reader they need: min_reader)
 LAZY_ELEMENTS = 5_000_000
 
 
@@ -213,27 +214,41 @@ def _write_boundaries(g, boundaries) -> None:
                 _dataset(bg, k, np.asarray(bd[k]))
 
 
-def _head(f, kind) -> None:
+def _head(f, kind, complete: bool = True) -> None:
     f.attrs["loudpy_format"] = FORMAT
+    f.attrs["min_reader"] = FORMAT                                    # (a 3.0 reader takes "p@1" for a field)
     f.attrs["kind"] = kind
     f.attrs["created"] = datetime.now().isoformat()
+    f.attrs["complete"] = complete                                    # (a streamed run: True when it closed)
+
+
+def version(text: str) -> tuple:
+    """A format's version as numbers ("3.1" → (3, 1))."""
+    try:
+        return tuple(int(x) for x in str(text).split(".")[:2])
+    except ValueError:
+        return (0, 0)
 
 
 def write(results, path):
-    """A result file (format 3); a SweepResults gives one file with a run per value."""
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with h5py.File(path, "w") as f:
-        if getattr(results, "is_sweep", False):
-            _head(f, "sweep")
-            f.attrs["parameter"] = results.parameter                     # format 3.0 readers: the first one
-            f.attrs["values"] = np.asarray([r[results.parameter] for r in results.runs], float)
-            f.attrs["sweep"] = _json({"names": results.names, "combine": results.combine, "runs": results.runs})
-            for i, r in enumerate(results.results):
-                _write_results(f.create_group(f"runs/{i:04d}"), r)
-            return
-        _head(f, results.kind)
-        _write_results(f, results)
+    """A result file (format 3); a SweepResults gives one file with a run per value. Written to a temporary file
+    renamed at the end: an interrupted save keeps the old file, and saving over the file the results were read
+    from (their fields read lazily from it) keeps it readable until the new one is whole."""
+    from loudpy.atomic import write_atomic
+
+    def go(tmp):
+        with h5py.File(tmp, "w") as f:
+            if getattr(results, "is_sweep", False):
+                _head(f, "sweep")
+                f.attrs["parameter"] = results.parameter                 # format 3.0 readers: the first one
+                f.attrs["values"] = np.asarray([r[results.parameter] for r in results.runs], float)
+                f.attrs["sweep"] = _json({"names": results.names, "combine": results.combine, "runs": results.runs})
+                for i, r in enumerate(results.results):
+                    _write_results(f.create_group(f"runs/{i:04d}"), r)
+                return
+            _head(f, results.kind)
+            _write_results(f, results)
+    write_atomic(Path(path), go)
 
 
 def _ordered(group):
@@ -280,6 +295,7 @@ def info(path) -> dict:
     out: dict = {}
     with h5py.File(path, "r") as f:
         out["format"] = str(f.attrs.get("loudpy_format", "1.0"))
+        out["complete"] = bool(f.attrs.get("complete", True))         # (False: an interrupted run)
         out["sweep"] = "runs" in f
         g = f["runs"][sorted(f["runs"])[0]] if out["sweep"] and len(f["runs"]) else f
         out["kind"] = str(g.attrs.get("kind", f.attrs.get("kind", "")))
@@ -301,9 +317,24 @@ def info(path) -> dict:
     return out
 
 
+def _say_incomplete(f, path) -> None:
+    """Warn that a streamed file was never closed: how many entries each block holds (the others are zeros)."""
+    import warnings
+    from loudpy.errors import LoudpyWarning
+    parts = []
+    for k in sorted(f.get("blocks", {})):
+        g = f["blocks"][k]
+        n = len(g["values"]) if "values" in g else 0
+        parts.append(f"{g.attrs.get('label', k)!s}: {int(g.attrs.get('n_done', 0))} of {n} entries")
+    warnings.warn(f"{Path(path).name}: an interrupted run (the file was never closed) — {'; '.join(parts) or 'no entry'}"
+                  f"; the entries after those are zeros, not results", LoudpyWarning, stacklevel=4)
+
+
 def read(path):
-    """A result (or a sweep) from a format-2 or format-3 file."""
+    """A result (or a sweep) from a format-2 or format-3 file (an interrupted run's: said, LoudpyWarning)."""
     with h5py.File(path, "r") as f:
+        if not bool(f.attrs.get("complete", True)):
+            _say_incomplete(f, path)
         if str(f.attrs.get("kind", "")) == "sweep":
             from loudpy.results.sweep import SweepResults
             runs = [_read_results(f["runs"][k], path) for k in sorted(f.get("runs", {}))]
@@ -329,11 +360,12 @@ class StreamWriter:
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.f = h5py.File(self.path, "w")
-        _head(self.f, kind)
+        _head(self.f, kind, complete=False)                           # (True when closed: an interrupted run says so)
         self.f.attrs["meta"] = _json(meta or {})
         if results_class:
             self.f.attrs["results_class"] = results_class
         self.n_blocks = 0
+        self._done: dict = {}
 
     def block(self, label, values, meshes, fields, dtype=np.complex64, meta=None) -> int:
         """Create a block (label, coordinate values, meshes, field shapes) whose rows are written later; returns
@@ -357,6 +389,10 @@ class StreamWriter:
     def row(self, block, field, i, data):
         """Write entry i of a field of a block (and flush)."""
         self.f[f"blocks/{block:04d}/fields/{field}"][i] = data
+        done = max(self._done.get(block, 0), int(i) + 1)                 # (entries written so far, in order)
+        if done != self._done.get(block):
+            self._done[block] = done
+            self.f[f"blocks/{block:04d}"].attrs["n_done"] = done
         self.f.flush()
 
     def extra(self, block, name, data):
@@ -375,4 +411,5 @@ class StreamWriter:
         _write_attachments(self.f, attachments)
         if described is not None:
             _write_description(self.f, described)
+        self.f.attrs["complete"] = True
         self.f.close()

@@ -7,6 +7,10 @@ unreadable failure — and each test here failed before its fix.
                 driver list (K13), a builder cabinet's values in its signature (K14), 3D components x, y, z (K6),
                 every acoustic mode of the band (K4), the scene's speed of sound in its exterior (K1), a cached
                 cavity basis solved to the f_max asked (K2), scene modes above a basis refused (K3)
+    files       saving over the file results were read from (R1), an interrupted run said (R2), a format newer
+                than this loudpy refused (R4), meshes and caches written whole (R5)
+    inputs      scene settings and circuit values out of range, bands with a gap (R6); a first-order air mesh, an
+                open air without its outer boundary (R7)
 """
 import json
 import shutil
@@ -253,3 +257,117 @@ def test_the_exterior_uses_the_scenes_speed_of_sound(driver, mesh_dir, tmp_path,
     res = lp.FrequencyResponse(scene, drive=lp.Force(1.0)).solve([300.0, 700.0])
     assert seen and all(c == pytest.approx(scene.c) for c in seen) and scene.c < 335.0
     assert np.all(np.isfinite(res.q))
+
+
+
+# ── files ─────────────────────────────────────────────────────────────────────
+def _small_result(mesh_dir):
+    model = api._meshed(api.speaker_model(), mesh_dir, api._speaker_tag(1e-3, False, False))
+    return lp.FrequencyResponse(model, drive=lp.Force(1.0)).solve([200.0, 400.0])
+
+
+def test_saving_over_the_file_results_were_read_from(mesh_dir, tmp_path, monkeypatch):
+    """Results read lazily from a file, saved over that file: the file was opened for writing first, emptying what
+    the lazy fields were about to copy; now it is written whole, then renamed."""
+    from loudpy.results import schema
+    from loudpy.results.lazy import LazyArray
+    res = _small_result(mesh_dir)
+    path = res.save(tmp_path / "r.h5")
+    monkeypatch.setattr(schema, "LAZY_ELEMENTS", 0)                   # (every field read lazily)
+    back = lp.load(path)
+    u = back.blocks[0].fields["u"]
+    assert isinstance(u, LazyArray) or any(isinstance(a, LazyArray) for a in getattr(u, "arrays", ()))
+    back.save(path)
+    again = lp.load(path)
+    np.testing.assert_array_equal(np.asarray(again.blocks[0].fields["u"]), np.asarray(res.blocks[0].fields["u"]))
+    assert not list(tmp_path.glob("*.tmp*"))
+
+
+def test_an_interrupted_run_says_so(tmp_path):
+    """A streamed file never closed (a crash in a long run): read back with a LoudpyWarning saying how many entries
+    each block holds — its other rows are zeros, which looked like a result."""
+    from loudpy.geometry.mesh import Mesh, MeshGroup
+    from loudpy.results.schema import StreamWriter, info
+    mesh = Mesh(np.arange(4), np.random.default_rng(0).random((4, 3)),
+                {"air": MeshGroup("air", 3, "tet4", np.array([[0, 1, 2, 3]]))})
+    w = StreamWriter(tmp_path / "run.h5", "frequency", {"study": "FrequencyResponse"})
+    b = w.block("band", [100.0, 200.0, 300.0], {"air": mesh}, {"p": (4,)})
+    w.row(b, "p", 0, np.ones(4, np.complex64))
+    w.f.close()                                                       # (the run stops: close() never called)
+    assert info(tmp_path / "run.h5")["complete"] is False
+    with pytest.warns(lp.errors.LoudpyWarning, match="interrupted run.*1 of 3 entries"):
+        lp.load(tmp_path / "run.h5")
+
+
+def test_a_newer_format_is_refused(mesh_dir, tmp_path):
+    """A file of a format this loudpy does not know was read as format 1 (a misleading error); one that needs a
+    newer reader was read as if it were this one's."""
+    import h5py
+    path = _small_result(mesh_dir).save(tmp_path / "r.h5")
+    with h5py.File(path, "r") as f:
+        assert f.attrs["loudpy_format"] == "3.1" and f.attrs["min_reader"] == "3.1" and f.attrs["complete"]
+    for fmt, need, match in (("4.0", "4.0", "not one this loudpy reads"), ("3.7", "3.7", "newer loudpy")):
+        with h5py.File(path, "a") as f:
+            f.attrs["loudpy_format"], f.attrs["min_reader"] = fmt, need
+        with pytest.raises(lp.errors.ResultsFormatError, match=match):
+            lp.load(path)
+    with h5py.File(path, "a") as f:
+        f.attrs["loudpy_format"], f.attrs["min_reader"] = "3.7", "3.0"   # (a newer file an older reader reads)
+    assert len(lp.load(path)) == 2
+
+
+# ── inputs ────────────────────────────────────────────────────────────────────
+def test_scene_settings_out_of_range_are_refused():
+    """cavity(f_max=-5, eta=-0.3), a mesh size of 3 m, bands backwards or with a gap: refused when given (they were
+    accepted, then failed deep in the solve with an IndexError, or not at all)."""
+    W, H, _ = api.BOX
+    from loudpy.scene.driver import PlacedDriver
+    scene = lp.Scene(box_cabinet, [PlacedDriver("main", driver=None, frame=None)])
+    for call, match in ((lambda: scene.cavity(f_max=-5.0), "f_max"), (lambda: scene.cavity(eta=-0.3), "eta"),
+                        (lambda: scene.cavity(mesh_size=(-0.003, 0.01)), "mesh_size"),
+                        (lambda: scene.exterior(bands=[(500.0, 20.0)]), "lower to its upper"),
+                        (lambda: scene.exterior(bands=[(20.0, 500.0), (600.0, 1000.0)]), "a gap"),
+                        (lambda: scene.exterior(bands=[(20.0, 600.0), (500.0, 1000.0)]), "an overlap"),
+                        (lambda: scene.walls(thickness=0.0), "thickness")):
+        with pytest.raises(lp.errors.ModelError, match=match):
+            call()
+    scene.exterior(bands=[(20.0, 500.0), (500.0, 1000.0)])           # (contiguous bands: fine)
+
+
+def test_circuit_values_out_of_range_are_refused():
+    """R = 0 raised a bare ZeroDivisionError, R = −4 Ω solved: refused with the range."""
+    from loudpy.circuit import Resistor, Source
+    for R in (0.0, -4.0):
+        with pytest.raises(lp.errors.ModelError, match="Resistor 'R' R"):
+            lp.Circuit(Source("amp", "in", U=1.0), Resistor("R", "in", "0", R)).solve([100.0])
+
+
+def _box_mesh(path, order, groups=("dtn",)):
+    from loudpy.geometry import gmsh_session
+    with gmsh_session() as g:
+        g.model.add("box")
+        v = g.model.occ.addBox(0, 0, 0, 0.1, 0.1, 0.1)
+        g.model.occ.synchronize()
+        g.model.addPhysicalGroup(3, [v], 1, name="air")
+        faces = [t for _, t in g.model.getBoundary([(3, v)], oriented=False)]
+        for k, name in enumerate(groups, start=2):
+            g.model.addPhysicalGroup(2, faces[:3] if k == 2 else faces[3:], k, name=name)
+        g.option.setNumber("Mesh.MeshSizeMax", 0.05)
+        g.option.setNumber("Mesh.ElementOrder", order)
+        g.model.mesh.generate(3)
+        g.write(str(path))
+    return path
+
+
+def test_air_meshes_are_checked_when_read(tmp_path):
+    """A first-order air mesh was read as TET10 (its nodes taken ten by ten); an open air without its outer
+    boundary "dtn" became a rigid wall without a word."""
+    from loudpy.geometry.meshing3d import read_p2_mesh
+    from loudpy.physics.exterior import ExteriorFE, SphereDtN
+    with pytest.raises(lp.errors.MeshError, match="second-order tetrahedra"):
+        read_p2_mesh(_box_mesh(tmp_path / "p1.msh", 1), ["dtn"])
+    nodes, tets, faces = read_p2_mesh(_box_mesh(tmp_path / "p2.msh", 2), ["dtn"])
+    assert tets.shape[1] == 10 and len(faces["dtn"])
+    with pytest.raises(lp.errors.MeshError, match="no surface group 'dtn'"):
+        ExteriorFE(str(_box_mesh(tmp_path / "no_dtn.msh", 2, groups=("walls",))), SphereDtN((0.05, 0.05, 0.05), 0.5), 500.0,
+                   front="walls")

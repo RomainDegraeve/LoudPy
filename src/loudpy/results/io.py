@@ -29,9 +29,18 @@ from loudpy.errors import ResultsFormatError
 def _read_one(path):
     with h5py.File(path, "r") as f:
         fmt = str(f.attrs.get("loudpy_format", "1.0"))
-    if fmt.startswith(("2", "3")):
+        need = str(f.attrs.get("min_reader", fmt))
+    major = fmt.split(".")[0]
+    newest = ".".join(map(str, schema.READER))
+    if major in ("2", "3"):
+        if schema.version(need) > schema.READER:
+            raise ResultsFormatError(f"{path}: format {fmt}, written by a newer loudpy (it needs a reader of {need}; "
+                                     f"this one reads up to {newest}): update loudpy")
         return schema.read(path)
-    return legacy.read(path)
+    if major == "1":
+        return legacy.read(path)
+    raise ResultsFormatError(f"{path}: format {fmt!r} — not one this loudpy reads (1 to {newest}): a newer loudpy wrote "
+                             f"it, or it is not a loudpy result file")
 
 
 def _paths(source) -> tuple[list[Path], bool]:

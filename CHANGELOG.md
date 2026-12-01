@@ -19,6 +19,15 @@ versions follow [Semantic Versioning](https://semver.org/) (0.x: the API may sti
   driver list no longer move each other's drivers; a cabinet builder's closure values and defaults are in its
   mesh signature (make(0.3) and make(0.5) shared one mesh). Meshes and cavity caches are written whole or not at
   all (loudpy.atomic).
+- **No silent answers, part 2 (files and inputs).** Result files are written whole then renamed (saving results over
+  the file they were read from emptied their lazy fields); an interrupted run's file says so (`complete`, each
+  block's `n_done`; `lp.load` warns that the rows after those are zeros; `schema.info` gives `complete`); result
+  format 3.1 with `min_reader`, a newer format refused with what it needs (it was read as format 1); a result file
+  that cannot be read is said when the results of a study are listed. Scene settings (cavity, walls, open air, room)
+  and circuit values (R, L, C, R_out) are checked when given: out of range refused with the range (R = 0 raised a
+  bare ZeroDivisionError), bands backwards or with a gap or an overlap refused (they failed deep in the solve). A
+  first-order air mesh is refused (it was read as TET10), and an open air without its outer "dtn" surface (it was a
+  rigid wall without a word).
 - **Exports: any data, one file or several (lp.ExportSpec).** An export as plain data: items (quantities or FE
   fields) × places (any place, several parts, clicked curves) × entries (every one, a list, a range, the modes of one
   order, a sweep's runs; computed entries only, never interpolated), its values (as shown, re/im, abs/phase, dB/phase,

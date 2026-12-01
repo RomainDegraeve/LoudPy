@@ -178,6 +178,16 @@ class _Size:
                 raise ModelError(f"mesh_size: near=(d_near, d_far) [m], got {self.near!r}")
 
 
+def _checked(owner: str, **values) -> None:
+    """Each value of a setting in its valid range (loudpy.checks: refused with the range, unusual ones warned):
+    {name: (value, kind)}; a parameter (lp.P) is checked once resolved, a tuple element by element."""
+    from loudpy.checks import check
+    for name, (v, kind) in values.items():
+        for x in (v if isinstance(v, (tuple, list)) else (v,)):
+            if isinstance(x, (int, float, np.integer, np.floating)) and not isinstance(x, bool):
+                check(x, kind, f"{owner}({name}=…)")
+
+
 @dataclass
 class _Cavity:
     mesh_size: tuple = (0.003, 0.012)      # (near the drivers, far) [m]
@@ -186,6 +196,10 @@ class _Cavity:
     eta: float = 0.0                       # modal loss factor of the cavity
     file: str = "cavity.msh"
     cache_modes: bool = True               # keep the cavity modes next to the mesh (<mesh>_modes.h5)
+
+    def __post_init__(self):
+        _checked("scene.cavity", mesh_size=(self.mesh_size, "mesh_size"), near=(self.near, "length"),
+                 f_max=(self.f_max, "frequency_positive"), eta=(self.eta, "loss_factor"))
 
 
 @dataclass
@@ -198,6 +212,10 @@ class _Walls:
     angle: float = 30.0                    # a fold sharper than this is a panel edge [deg]
     panels: dict | None = None             # {panel key: lp.cabinets.Panel} (a STEP solid's index, a Box side)
     mesh_size: tuple | None = None         # merged air: (near the drivers, far) [m] of the shells' inside-air mesh
+
+    def __post_init__(self):
+        _checked("scene.walls", thickness=(self.thickness, "thickness"), f_max=(self.f_max, "frequency_positive"),
+                 mesh_size=(self.mesh_size, "mesh_size"), angle=(self.angle, "positive"))
 
 
 OPEN_SHAPES = ("hemisphere", "sphere")
@@ -231,6 +249,23 @@ class _OpenAir:
             raise ModelError(f"baffle: one of {BAFFLES}, got {self.baffle!r}")
         if self.baffle != "none" and self.shape == "sphere":
             raise ModelError("an infinite baffle bounds a half space: shape 'hemisphere'")
+        _checked(f"scene.{self.kind}", margin=(self.margin, "length"),
+                 points_per_wavelength=(self.points_per_wavelength, "elements_per_wavelength"),
+                 max_size=(self.max_size, "mesh_size"), driver_size=(self.driver_size, "mesh_size"),
+                 near=(self.near, "length"))
+        bands = [tuple(b) for b in self.bands]
+        if not bands or any(len(b) != 2 for b in bands):
+            raise ModelError(f"scene.{self.kind}(bands=…): a list of (f_lo, f_hi) [Hz], got {self.bands!r}")
+        if all(isinstance(x, (int, float, np.integer, np.floating)) for b in bands for x in b):
+            for lo, hi in bands:
+                _checked(f"scene.{self.kind}", bands=((lo, hi), "frequency_positive"))
+                if not lo < hi:
+                    raise ModelError(f"scene.{self.kind}(bands=…): each band from its lower to its upper frequency, "
+                                     f"got ({lo:g}, {hi:g})")
+            for (_, hi), (lo, _) in zip(bands, bands[1:]):
+                if not np.isclose(hi, lo, rtol=1e-9):
+                    raise ModelError(f"scene.{self.kind}(bands=…): each band starts where the one before ends, in "
+                                     f"order — {hi:g} Hz then {lo:g} Hz leaves {'a gap' if lo > hi else 'an overlap'}")
 
 
 @dataclass
@@ -243,6 +278,13 @@ class _RoomAir:
     near: tuple = (0.01, 0.15)             # size ramp distances from the drivers [m]
     file: str = "room.msh"
     cache_modes: bool = True               # keep the room modes next to the mesh
+
+    def __post_init__(self):
+        _checked("scene.room", f_max=(self.f_max, "frequency_positive"), modes_to=(self.modes_to, "positive"),
+                 eta=(self.eta, "loss_factor"), mesh_size=(self.mesh_size, "mesh_size"), near=(self.near, "length"))
+        if isinstance(self.modes_to, (int, float)) and self.modes_to < 1.0:
+            raise ModelError(f"scene.room(modes_to={self.modes_to:g}): the room modes are kept up to modes_to × f_max, "
+                             f"at least f_max (≥ 1)")
 
     def sizes(self, c: float) -> tuple:
         """(near the drivers, far) mesh sizes [m]."""

@@ -7,8 +7,9 @@ them: the model description (with the geometry files) and the study settings.
 
 .. code-block:: text
 
-   /                       attrs: loudpy_format = "3.0", kind ("frequency" | "modes" | "time" | "sweep"),
-                                  created, meta (JSON), results_class (optional, e.g. "SceneResults")
+   /                       attrs: loudpy_format = "3.1", min_reader (the oldest reader it needs: "3.1"),
+                                  kind ("frequency" | "modes" | "time" | "sweep"), created, complete (False:
+                                  an interrupted run), meta (JSON), results_class (optional, e.g. "SceneResults")
    /model/                 attrs: description (JSON): loudpy version, geometry (name, file digests),
                                   parameters, regions (material, damping, mesh size), boundaries, mesh
                                   controls, mesh (path, signature), the model tree, and "groups": the
@@ -55,6 +56,13 @@ builder cannot be rebuilt (``res.model.rebuildable`` is False, ``res.model["scri
 * Datasets larger than 5·10⁶ values are read **lazily**: 3D pressure fields stay on disk and only
   the rows asked for are read.
 * 3D sweeps are written frequency by frequency (``StreamWriter``): an interrupted run keeps the
-  fields of the frequencies already computed.
+  fields of the frequencies already computed — its ``complete`` attribute stays False and each block's
+  ``n_done`` says how many entries it holds; ``lp.load`` warns (the rows after those are zeros).
+* Every file is written to a temporary file renamed at the end: an interrupted save keeps the old file,
+  and results saved over the file they were read from (their fields read lazily from it) are safe.
+* Unit responses: a field ``p@k`` is the response to a unit drive of coil k (``p`` that of coil 0), combined
+  by the drive when read (format 3.1; a 3.0 reader would take ``p@1`` for a field of its own). A sweep
+  of several parameters writes them in the ``sweep`` attribute (JSON: names, how they combine, the runs).
+* ``lp.load`` refuses a file of a newer format than it reads (``min_reader`` above its own), saying so.
 * Files of format 2 (the same without ``/model`` and ``/study``) and of the former format (version 1,
   ``ResultStore`` / ``StudySaver``) are still read by ``lp.load``.

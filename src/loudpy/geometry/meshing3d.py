@@ -281,8 +281,13 @@ def read_p2_mesh(msh_path, surfaces):
     order = np.argsort(tags)
     tags, xyz = tags[order], xyz.reshape(-1, 3)[order]
     row = lambda t: np.searchsorted(tags, t)
-    _, _, enodes = gmsh.model.mesh.getElements(3)
-    tets = row(np.concatenate(enodes).astype(np.int64)).reshape(-1, 10)
+    etypes, _, enodes = gmsh.model.mesh.getElements(3)
+    other = sorted({gmsh.model.mesh.getElementProperties(int(t))[0] for t in etypes if t != 11})
+    if other or 11 not in list(etypes):                                # (a first-order mesh read as TET10 was garbage)
+        gmsh.clear()
+        raise MeshError(f"{Path(msh_path).name}: the air mesh must be second-order tetrahedra (TET10), it holds "
+                        f"{', '.join(other) or 'no 3D cell'} — mesh with Mesh.ElementOrder = 2")
+    tets = row(np.concatenate([n for t, n in zip(etypes, enodes) if t == 11]).astype(np.int64)).reshape(-1, 10)
     names = {gmsh.model.getPhysicalName(2, t): t for _, t in gmsh.model.getPhysicalGroups(2)}
     wanted = []
     for name in surfaces:                         # glob patterns ("interface_driver_*") expand
@@ -299,7 +304,7 @@ def read_p2_mesh(msh_path, surfaces):
         for ent in gmsh.model.getEntitiesForPhysicalGroup(2, names[name]):
             types, _, en = gmsh.model.mesh.getElements(2, ent)
             tris += [row(nn.astype(np.int64)).reshape(-1, 6) for ty, nn in zip(types, en) if ty == 9]
-        faces[name] = np.vstack(tris)
+        faces[name] = np.vstack(tris) if tris else np.zeros((0, 6), np.int64)
     gmsh.clear()
     used = np.unique(tets)
     remap = -np.ones(len(tags), np.int64)

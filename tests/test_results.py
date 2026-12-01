@@ -43,7 +43,7 @@ def test_format_has_no_class_names(tmp_path):
     keys = []
     with h5py.File(path, "r") as f:
         f.visit(keys.append)
-        assert f.attrs["loudpy_format"] == "3.0" and f.attrs["kind"] == "frequency"
+        assert f.attrs["loudpy_format"] == "3.1" and f.attrs["kind"] == "frequency"
     assert any(k.endswith("meshes/solid") for k in keys)
     assert not any("subdomain" in k.lower() for k in keys)
 

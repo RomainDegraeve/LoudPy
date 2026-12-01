@@ -70,7 +70,7 @@ def test_round_trip_modes_frequency_time(tmp_path, mesh_dir):
         back = lp.load(res.save(tmp_path / f"{name}.h5"))
         assert_same(res, back)
         with h5py.File(tmp_path / f"{name}.h5") as f:
-            assert f.attrs["loudpy_format"] == "3.0" and "model" in f and "study" in f
+            assert f.attrs["loudpy_format"] == "3.1" and "model" in f and "study" in f
     assert freq.study["drive"] == {"type": "Voltage", "amplitude": 2.83, "Re": 6.0, "Bl": 7.0, "Le": 1e-4, "n": 0.7}
     np.testing.assert_array_equal(lp.load(tmp_path / "time.h5").study["arrays"]["drive_amplitude"], signal)
 

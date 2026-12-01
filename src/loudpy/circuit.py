@@ -398,6 +398,11 @@ class Circuit:
         if names:
             raise ModelError(f"parameter(s) {names} in the circuit: give their values "
                              "(circuit.with_parameters(model.parameters); a study does)")
+        from loudpy.checks import check
+        for p in self.parts:                                          # (each value in its range: R = 0 divided by 0)
+            for attr, kind in (("R", "resistance"), ("L", "inductance"), ("C", "positive"), ("R_out", "non_negative")):
+                if hasattr(p, attr) and not isinstance(p, Coil):
+                    check(getattr(p, attr), kind, f"{type(p).__name__} {p.name!r} {attr}")
         bare = [c.name for c in self.coils if c.model is None]
         if bare:
             raise ModelError(f"coil(s) {bare}: no motor — give each its model= (loudpy.circuit.Semi(Re=…, Bl=…, Le=…), "
