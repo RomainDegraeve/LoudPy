@@ -68,15 +68,9 @@ def _axis(res) -> tuple[str, str, np.ndarray]:
 
 
 def mode_orders(res) -> list:
-    """The azimuthal order m of each mode of modes results, in the order of res.values (None where unknown; [] for
-    other results)."""
-    if getattr(res, "kind", "") != "modes":
-        return []
-    out: list = []
-    for b in getattr(res, "blocks", []):
-        m = b.meta.get("order", b.meta.get("azimuthal_order"))
-        out += [None if m is None else int(m)] * len(b.values)
-    return out
+    """The azimuthal order m of each mode of modes results (loudpy.results.table.mode_orders)."""
+    from loudpy.results.table import mode_orders as orders
+    return orders(res)
 
 
 def orders_of(res) -> list[int]:
@@ -295,6 +289,8 @@ class PlotSpec:
         dims = [n for n in d.dims if n != "component" or comp == "vector"]
         offered = views_for(dims, cplx, comp, _dim(res))
         view = self.view or _default_view(dims, self.where)
+        if not self.view and view not in offered:                     # (a plane's vector: no map, its curves)
+            view = offered[0]
         if view not in offered:
             raise ResultsError(f"view {view!r} does not apply to {q.title.lower()} here (dimensions {dims}): "
                                f"views {offered}")
@@ -660,7 +656,7 @@ def every_spec(res, places_per_kind: int = 1):
                             yield {**spec, "where": default_where(run, "plane", "p")}
             continue
         wheres = [default_where(run, k, q.reads) for k in kinds(run, q.reads)] if q.where else [None]
-        for w in wheres:
+        for w in wheres or [None]:                                    # (a single part, e.g. a 2D model's driver)
             base: dict = {"quantity": qname, **({"where": w} if w else {})}
             for tr in transforms(run):
                 b = {**base, **({"transform": tr} if tr else {})}
@@ -689,6 +685,9 @@ def whole(res, spec):
     values: real and imaginary parts), or as its style shows it (show: modulus, real, dB …)."""
     s = spec if isinstance(spec, PlotSpec) else PlotSpec.from_dict({k: v for k, v in spec.items()
                                                                     if k not in ("result", "export", "study", "overlay")})
+    if s.quantity != "field" and s.view != "table":                   # (data, not drawn: a table takes any dimensions)
+        s = copy.deepcopy(s)
+        s.view, s.axes = "table", []
     out = s.resolve(res)
     dims = list(getattr(out.data, "dims", ())) + [c.dim for c in out.controls if c.dim not in ("phase", "run")]
     if len(dims) > len(getattr(out.data, "dims", ())):
@@ -754,87 +753,15 @@ def export_spec(res, spec: dict, folder, name: str | None = None):
 
 
 def field_table(res, name: str, path, layout: str = "columns", parts: str = "re/im"):
-    """A field at every entry (frequency, mode, time) in one CSV table: layout "columns" — a row per node (its tag,
-    its coordinates), a column per entry (and component, and part: re/im, abs/phase, db/phase), the entries' values
-    (a mode's frequency, damping ratio and Q) in header lines; "rows" — a row per entry and node (the entry, a
-    mode's f, ζ, Q, the node, its coordinates, the values), written entry by entry (any size, a sweep meshed per
-    band too). The path."""
-    from pathlib import Path
-    import dataclasses
-    from loudpy.plot import display
-    from loudpy.results.data import Data, write_atomic
-    from loudpy.results.quantities import quantity as as_quantity
-    path = Path(path)
-    n = len(res)
-    dim = getattr(res, "dim", "f")
-    coord = np.asarray(res.values, float)
-    extra = {}
-    if getattr(res, "kind", "") == "modes":                           # (each mode: its number, f, ζ, Q, order m)
-        z = np.real(np.asarray(res.extra("zeta"), complex))
-        with np.errstate(divide="ignore", invalid="ignore"):
-            extra = {"f [Hz]": coord, "zeta": z, "Q": np.where(z > 0, 1.0 / (2.0 * z), np.inf)}
-        m = [np.nan if x is None else float(x) for x in mode_orders(res)]
-        if len(m) == n and not np.all(np.isnan(m)):
-            extra["m"] = np.asarray(m)
-        coord = np.arange(n, dtype=float)
-    first = field_at(res, name, 0)
-    comps = display.component_names(first) or [None]
-    q = first.quantity
-
-    def columns_of(f):
-        """(names, (n_nodes, k) values) of one entry: each component, each part."""
-        v = np.asarray(f.values)
-        v = v.reshape(len(v), -1)
-        out_n, out_v = [], []
-        for j, c in enumerate(comps):
-            qc = q if c is None else dataclasses.replace(q, name=f"{q.name}_{c}", label=f"{q.label} {c}")
-            d = Data(v[:, j], {"node": np.arange(len(v))}, qc)
-            for suffix, column, a in d._split(v[:, j], parts):
-                out_n.append(column if column is not None else f"{qc.column()}{suffix or ''}")
-                out_v.append(a)
-        return out_n, np.column_stack(out_v)
-
-    def xyz(f):
-        X = np.asarray(f.mesh.coords, float)
-        return X, ["x [m]", "y [m]", "z [m]"] if X.shape[1] == 3 else ["r [m]", "z [m]"]
-    head = f"quantity: {q.name}\nlabel: {q.label}\nunit: {q.unit}\nentries: {n} ({dim})"
-    if layout == "rows":
-        def write(tmp):
-            with open(tmp, "w") as fh:
-                names, _ = columns_of(first)
-                X, axes = xyz(first)
-                cols = [as_quantity(dim).column(), *extra, "node", *axes, *names]
-                fh.write("\n".join(f"# {ln}" for ln in head.split("\n")) + "\n# " + ",".join(cols) + "\n")
-                for k in range(n):
-                    f = first if k == 0 else field_at(res, name, k)
-                    _, vals = columns_of(f)
-                    X, _ = xyz(f)
-                    lead = np.column_stack([np.full(len(X), coord[k]), *[np.full(len(X), v[k]) for v in
-                                                                          extra.values()],
-                                            np.asarray(f.mesh.node_tags, float)])
-                    np.savetxt(fh, np.column_stack([lead, X, vals]), delimiter=",", fmt="%.10g")
-        return write_atomic(path, write)
-    if layout != "columns":
+    """A field at every entry (frequency, mode, time) in one CSV table (lp.Table: field_series): layout "columns" —
+    a row per node (its tag, its coordinates), a column per entry (and component, and part: re/im, abs/phase,
+    db/phase), the entries' values (a mode's number, f, ζ, Q, m) in header lines; "rows" — a row per entry and node,
+    written entry by entry (any size; a sweep meshed per band: each entry on its band's mesh). The path."""
+    from loudpy.results.table import Shape, field_series
+    if layout not in ("columns", "rows"):
         raise ValueError(f"field_table: layout 'columns' or 'rows', got {layout!r}")
-    entries = [first] + [field_at(res, name, k) for k in range(1, n)]
-    if any(len(f.mesh.node_tags) != len(first.mesh.node_tags) or not np.array_equal(f.mesh.node_tags,
-                                                                                    first.mesh.node_tags)
-           for f in entries):
-        raise ResultsError(f"every entry of {name!r} in columns: the entries lie on different meshes (a sweep "
-                           f"meshed per band) — write layout rows")
-    X, axes = xyz(first)
-    blocks = [columns_of(f) for f in entries]
-    names = [f"{nm} {dim}={coord[k]:.6g}" for k, (nms, _) in enumerate(blocks) for nm in nms]
-    per = len(blocks[0][0])
-    for key, v in {dim: coord, **extra}.items():                     # the entries' values above their columns
-        head += f"\n{as_quantity(key).column() if key == dim else key} of each column: " + \
-            ",".join([""] * (1 + len(axes)) + [f"{x:.10g}" for x in np.repeat(np.asarray(v, float), per)])
-    table = np.column_stack([np.asarray(first.mesh.node_tags, float), X, *[b[1] for b in blocks]])
-
-    def write(tmp):
-        np.savetxt(tmp, table, delimiter=",", fmt="%.10g", header=head + "\n" + ",".join(["node", *axes, *names]),
-                   comments="# ")
-    return write_atomic(path, write)
+    table = field_series(res, name, lambda k: field_at(res, name, k))
+    return table.write(path, Shape(values=parts, layout="long" if layout == "rows" else "by point"), "CSV")
 
 
 def _series(res, name: str, path):

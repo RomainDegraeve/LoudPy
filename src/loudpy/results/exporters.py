@@ -16,7 +16,6 @@ Every writer goes through a temporary file renamed at the end (safe on synced fo
 """
 from __future__ import annotations
 
-import csv
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
@@ -109,47 +108,24 @@ register((".npz",), _data, "NumPy")(lambda d, path: d.to_npz(path))
 
 
 @register((".csv", ".mat", ".npz"), _curves, "curves over one axis (a column each)")
-def write_curves(datas, path):
-    """Several curves over the same axis: one column each (complex: real and imaginary parts)."""
-    from loudpy.results.data import write_atomic
-    from loudpy.results.netcdf import slug
-    dim = datas[0].dims[0]
-    cols = {dim: np.asarray(datas[0].coords[dim], float)}
-    for d in datas:
-        v = np.asarray(d.values)
-        name = slug(d.label or d.quantity.name) or "curve"
-        if np.iscomplexobj(v):
-            cols[f"{name}_re"], cols[f"{name}_im"] = v.real, v.imag
-        else:
-            cols[name] = v
-    if path.suffix.lower() == ".csv":
-        def write(tmp):
-            with open(tmp, "w", newline="") as fh:
-                w = csv.writer(fh)
-                w.writerow(list(cols))
-                w.writerows(np.column_stack(list(cols.values())).tolist())
-    elif path.suffix.lower() == ".mat":
-        from scipy.io import savemat
-
-        def write(tmp):
-            savemat(tmp, cols)
-    else:
-        def write(tmp):
-            np.savez(tmp, **cols)  # type: ignore[arg-type]
-    return write_atomic(path, write)
+def write_curves(datas, path, values: str = "re/im"):
+    """Several curves over the same axis (lp.Table): a row per value of it, a column each (named by its label)."""
+    from loudpy.results.table import Shape, Table
+    return Table.of(list(datas)).write(path, Shape(values=values, layout="by entry"))
 
 
 @register((".csv",), _table, "table")
 def write_table(rows, path):
-    """A table (a list of dicts, the keys of the first row as columns) as CSV."""
-    from loudpy.results.data import write_atomic
+    """A table (a list of dicts: a mode table, a sweep's runs) as CSV (lp.Table: a row each, its keys as columns)."""
+    from loudpy.results.table import Shape, Table
+    return Table.of(list(rows)).write(path, Shape(layout="by entry"), "CSV")
 
-    def write(tmp):
-        with open(tmp, "w", newline="") as fh:
-            w = csv.DictWriter(fh, fieldnames=list(rows[0]) if rows else ["empty"])
-            w.writeheader()
-            w.writerows(rows)
-    return write_atomic(path, write)
+
+@register((".csv", ".tsv", ".txt", ".dat", ".mat", ".npz", ".h5", ".hdf5", ".nc"), _is("Table"),
+          "lp.Table (CSV, TSV, MAT, NumPy, HDF5, netCDF)")
+def write_a_table(table, path, shape=None, format=None):
+    """An lp.Table in any of its formats (loudpy.results.formats)."""
+    return table.write(path, shape, format)
 
 
 # ── Field ──────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -168,14 +144,10 @@ def write_field_html(f, path, show=None):
 
 
 @register((".csv", ".txt"), _field, "node table")
-def write_field_table(f, path):
-    """One row per node: its coordinates and values (re / im for complex)."""
-    from loudpy.results.data import write_atomic
-    cols = f.table()
-    head = "\n".join(f"{k}: {v}" for k, v in f.header().items())
-    return write_atomic(path, lambda tmp: np.savetxt(tmp, np.column_stack(list(cols.values())), delimiter=",",
-                                                     fmt="%.10g", header=head + "\n" + ",".join(cols),
-                                                     comments="# "))
+def write_field_table(f, path, values: str = "re/im"):
+    """A row per node (lp.Table): its tag, its coordinates, each component's values (complex: as `values`)."""
+    from loudpy.results.table import Shape, Table
+    return Table.of(f).write(path, Shape(values=values, layout="by point"), "CSV")
 
 
 @register((".mat",), _field, "MATLAB (coordinates, triangles, values)")

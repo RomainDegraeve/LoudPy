@@ -31,7 +31,7 @@ def _name(text: str) -> str:
     return s if s[0].isalpha() else "x_" + s
 
 
-def _attr(v) -> bytes:
+def attr(v) -> bytes:
     """An attribute value as UTF-8 bytes (classic netCDF text is bytes; units such as "°" or "µPa" are not ASCII)."""
     text = v if isinstance(v, str) else json.dumps(v, default=lambda o: o.tolist() if hasattr(o, "tolist") else str(o),
                                                     ensure_ascii=False)
@@ -49,12 +49,12 @@ def write_data(data, path) -> Path:
     def write(tmp):
         f = netcdf_file(str(tmp), "w", version=2)
         try:
-            f.Conventions = _attr("CF-1.8")
-            f.title = _attr(q.label or q.name)
-            f.source = _attr(f"loudpy {loudpy.__version__}")
-            f.loudpy_quantity = _attr(q.name)
-            f.loudpy_label = _attr(data.label or "")
-            f.loudpy_meta = _attr(data.meta)
+            f.Conventions = attr("CF-1.8")
+            f.title = attr(q.label or q.name)
+            f.source = attr(f"loudpy {loudpy.__version__}")
+            f.loudpy_quantity = attr(q.name)
+            f.loudpy_label = attr(data.label or "")
+            f.loudpy_meta = attr(data.meta)
             dims = []
             for k, c in data.coords.items():
                 d = _name(k)
@@ -66,20 +66,20 @@ def write_data(data, path) -> Path:
                 else:
                     var = f.createVariable(d, "i", (d,))
                     var[:] = np.arange(len(c))
-                    var.labels = _attr([str(x) for x in c])
+                    var.labels = attr([str(x) for x in c])
                 cq = _coord_quantity(k)
-                var.units = _attr(cq.unit or "1")
-                var.long_name = _attr(cq.label or k)
-                var.loudpy_name = _attr(k)
+                var.units = attr(cq.unit or "1")
+                var.long_name = attr(cq.label or k)
+                var.loudpy_name = attr(k)
             values = np.asarray(data.values)
             parts = [("", values)] if not np.iscomplexobj(values) else [("_real", values.real), ("_imag", values.imag)]
             for suffix, arr in parts:
                 var = f.createVariable(vname + suffix, "d", tuple(dims))
                 var[...] = np.asarray(arr, float)
-                var.units = _attr(q.unit or "1")
-                var.long_name = _attr((q.label or q.name) + {"": "", "_real": " (real part)", "_imag": " (imaginary part)"}[suffix])
+                var.units = attr(q.unit or "1")
+                var.long_name = attr((q.label or q.name) + {"": "", "_real": " (real part)", "_imag": " (imaginary part)"}[suffix])
                 if q.symbol:
-                    var.symbol = _attr(q.symbol)
+                    var.symbol = attr(q.symbol)
         finally:
             f.close()
     return write_atomic(Path(path), write)

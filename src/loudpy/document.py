@@ -22,8 +22,9 @@ The JSON:
                "settings": [Scene.cavity / Scene.exterior / Scene.merged / Scene.walls nodes]},
      "circuits": {name: Circuit node, …}       (optional) the simulation's circuits: amplifier, filters, coils
      "plots": [PlotSpec dicts]                 (optional) plots kept with the simulation (lp.plot.PlotSpec.to_dict;
-                                               each may name its result: "result", and a kept export how it
-                                               is written: "export": {"format", "file", "entries"})
+                                               each may name its result: "result"), and exports (lp.ExportSpec
+                                               dicts: "items" …; one saved before, a PlotSpec with "export":
+                                               {"format", "file", "entries"}, is read as one)
      "studies": [{"name": …, "type": "Modes", "params": {…}, "plots": [PlotSpec dicts]}, {"name": …,
                   "type": "Sweep", "params": {…}, "study": the swept study's node}, …]}
                                                a study's "plots" (optional) are drawn on its results and saved by
@@ -175,9 +176,14 @@ class Document:
         kept += [(f"studies/{s.get('name')}/plots/{p.get('name') or i}" if isinstance(p, dict) else
                   f"studies/{s.get('name')}/plots/{i}", f"study {s.get('name')!r}, plot {i}", p)
                  for s in self.studies for i, p in enumerate(s.get("plots") or [])]
+        from loudpy.exports import ExportSpec
         for where, what, spec in kept:
             try:
-                PlotSpec.from_dict({k: v for k, v in spec.items() if k not in ("result", "export", "study", "overlay")})
+                if isinstance(spec, dict) and "items" in spec:        # an export (lp.ExportSpec)
+                    ExportSpec.from_dict({k: v for k, v in spec.items() if k not in UI_KEYS})
+                else:
+                    PlotSpec.from_dict({k: v for k, v in spec.items() if k not in ("result", "export", "study",
+                                                                                   "overlay")})
             except Exception as e:                                   # noqa: BLE001  (said with its path)
                 out.append((where, f"{what}: {e}"))
         names = [s.get("name") for s in self.studies]
@@ -467,17 +473,25 @@ def _study_code(s: dict, target: str, path) -> list[str]:
     else:
         study, solve = make(_node(s), target)
     name = s["name"]
-    plots = [f"lp.plot.save_plots(res, {_plots_code(s['plots'])}, HERE / 'plots' / {name!r}, "
-             f"exports=HERE / 'exports')"] if s.get("plots") else []
+    kept = [p for p in s.get("plots") or [] if not (isinstance(p, dict) and "items" in p)]
+    exports = [p for p in s.get("plots") or [] if isinstance(p, dict) and "items" in p]
+    plots = [f"lp.plot.save_plots(res, {_plots_code(kept)}, HERE / 'plots' / {name!r}, "
+             f"exports=HERE / 'exports')"] if kept else []
+    if exports:                                                       # (lp.ExportSpec: written after each solve)
+        plots += [f"for spec in {_plots_code(exports)}:",
+                  "    lp.ExportSpec.from_dict(spec).write(res, HERE / 'exports')"]
     if s["type"] == "FrequencyResponse" and target == "scene" and not any(a.startswith("store=") for a in solve):
         return [f"study = {study}",
                 f"res = study.solve({', '.join(solve + [f'store=lp.result_path(HERE, {name!r}, study)'])})"] + plots
     return [f"study = {study}", f"res = study.solve({', '.join(solve)})", f"res.save(HERE, name={name!r})"] + plots
 
 
+UI_KEYS = ("result", "study", "overlay")                          # (a kept plot's or export's keys of the interface)
+
+
 def _plots_code(plots) -> str:
-    """A study's kept plots as a Python literal (plain data: PlotSpec dicts)."""
-    return repr([{k: v for k, v in p.items() if k not in ("result", "study", "overlay")} for p in plots])
+    """A study's kept plots or exports as a Python literal (plain data: PlotSpec / ExportSpec dicts)."""
+    return repr([{k: v for k, v in p.items() if k not in UI_KEYS} for p in plots])
 
 
 def _relative(p: str, base: Path) -> str:

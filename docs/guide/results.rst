@@ -267,3 +267,54 @@ Every export goes through one function, by the file's suffix: ``lp.export(obj, p
 results (.mat .npz .pvd .vtkhdf .h5), a 3D view, a matplotlib figure; ``lp.results.exporters.formats(obj)`` lists what
 an object offers, and a new format is one ``register`` entry. Large 3D
 fields are read lazily (only the rows asked for are read from disk).
+
+Exports: any data, one file or several
+--------------------------------------
+
+An export is plain data, ``lp.ExportSpec`` — what (**items**: quantities or FE fields, each like a plot's "what"),
+where (**places**: points, lines, arcs, planes, named parts, several parts together, clicked curves — a plot's
+"where" each), at which **entries** (every frequency, mode, time step or sweep run, a list, a range, the modes of one
+azimuthal order: only entries the study computed, never interpolated) — and how it is written:
+
+.. code-block:: python
+
+   spec = lp.ExportSpec(
+       items=[{"quantity": "displacement", "component": "z"}, {"quantity": "velocity", "component": "z"}],
+       places=[{"kind": "on", "name": ["cone", "dustcap"]}, {"kind": "on", "name": "wet front", "reduce": "mean"}],
+       entries={"f": {"from": 100, "to": 2000}},
+       values="db/phase",          # "as shown" · "re/im" · "abs/phase" · "db/phase" · "complex" (MAT, NumPy, HDF5)
+       layout="long",              # a row per entry and point · "by point" · "by entry"
+       format="CSV",               # CSV · TSV · MAT · NumPy · HDF5 · netCDF · FRD · ZMA
+       file="{result}_motion", split=[])          # split=["place"] · ["entry"] · ["item"]: a file each
+   spec.write(res, "exports")      # the files
+   spec.gather(res)                # what they hold: lp.Table(s)
+   lp.exports.options(res, spec)   # the choices that work with the others, and why the others do not
+   lp.exports.preview(res, spec)   # the first rows as written
+
+Each item is evaluated on each place where it is defined, by the plot pipeline (the numbers a plot shows at each
+entry); where it is not (a field on a part), it is left out and the file's header says so. Items over the same
+entries share one table, a sheet per place; a field item is written on its whole mesh at every entry (a sweep meshed
+per frequency band: each entry on its band's mesh). A sweep's runs come one after the other, each run's parameters
+with its entries; modes carry their frequency, damping ratio ζ, Q = 1/(2ζ) and azimuthal order m.
+
+**An SPL's phase.** An SPL item written with its complex values (re/im, abs/phase, dB/phase, complex) is written
+from its pressure: dB and phase gives the SPL and the pressure's phase; "as shown" writes the SPL alone.
+
+**FRD and ZMA** are the text files crossover and box design tools read: f [Hz], level [dB] (a pressure: its SPL re
+20 µPa RMS), phase [°]; f [Hz], \|Z\| [Ω], phase [°]. One curve per file (one quantity at one point, a part reduced,
+or an impedance): their values and layout are fixed, several places are split into a file each. Their ``*`` lines
+are comments those tools skip; ``lp.read_table`` reads the file back.
+
+**The layouts.** ``"long"``: a row per entry and point (the entry, its info, the place, the point's ids and
+coordinates, the values) — any number of places, items and meshes. ``"by point"``: a row per point, a column per
+entry (each column's entry in header lines above it). ``"by entry"``: a row per entry, a column per point (each
+column's point, its ids and coordinates, in header lines above it). ``include`` drops the coordinates, the entry
+info, the ids or the header.
+
+**lp.Table and its formats.** What an export holds is an ``lp.Table`` — entries (their keys: the coordinate and its
+info), sheets (a place's points: ids, coordinates, a mesh's cells; its columns, read one entry at a time when they
+come from fields), the header's lines. ``Table.of(data)`` (also a Field, curves, rows) makes one of what exists;
+``table.write(path, shape)`` writes it in any format of ``loudpy.results.formats``, each of which says what it can
+take (complex numbers, several places, layouts, streaming: CSV, TSV and HDF5 write one entry at a time, any size), so
+the choices offered are read from it. ``lp.read_table(path)`` reads a file loudpy wrote back to the same table (its
+header holds the structure): the tests write every export offered and read it back to the same numbers.

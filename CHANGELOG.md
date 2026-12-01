@@ -5,6 +5,23 @@ versions follow [Semantic Versioning](https://semver.org/) (0.x: the API may sti
 
 ## [Unreleased]
 
+- **Exports: any data, one file or several (lp.ExportSpec).** An export as plain data: items (quantities or FE
+  fields) × places (any place, several parts, clicked curves) × entries (every one, a list, a range, the modes of one
+  order, a sweep's runs; computed entries only, never interpolated), its values (as shown, re/im, abs/phase, dB/phase,
+  complex), its layout (a row per entry and point, a row per point, a row per entry), what it includes, its format
+  and file name, split into a file per place, entry or item. `lp.exports.options(res, spec)` gives the choices that
+  work and why the others do not, `preview` the first rows; `every_export(res)` is what the tests write and read back
+  on every kind of result. Documents keep exports (their generated scripts write them after each solve); an export
+  kept before (a PlotSpec with "export") is read as one.
+- **lp.Table and its formats.** What every table export writes — entries, a sheet per place and point set, columns
+  read one entry at a time — in CSV, TSV, MAT, NumPy, HDF5 (any size) or netCDF, each format saying what it can
+  take; `lp.read_table(path)` reads it back. FRD (f, SPL, phase) and ZMA (f, |Z|, phase) for crossover tools: a
+  format may fix its values and layout (`Format.values`, `Format.fit`). An SPL written with its complex values is
+  written from its pressure (dB and phase: the SPL and its phase). `Data.to_csv` / `to_mat`, a field's CSV, curves and rows (mode tables)
+  go through it: the same rows, column names such as `u_z [m] re s=0.012` (the part before the point), a field's CSV
+  with each node's tag and units, curves and rows with the same header as every other table.
+- Plots: a vector on a plane (no map) gets the first view that applies instead of an error; a 2D model's driver
+  quantities (its impedance) are offered without a place (every_spec yields them); exports evaluate data as a table.
 - **Several parts as one place, clicked curves, the model's names.** `lp.On([a, b])`: the union of boundaries (or of
   regions), in 2D and in a 3D scene (air surfaces, room walls, parts of one driver). `lp.On(name, curves={name:
   segments})`: a curve no item names (clicked), the cell edges on it, on every band's mesh; `groups=` for domains.

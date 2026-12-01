@@ -92,10 +92,11 @@ def test_exports_by_suffix(tmp_path, mesh_dir):
     assert {".csv", ".nc", ".mat", ".npz"} <= set(exporters.formats(d))
     assert lp.export(d, tmp_path / "u.csv").exists() and d.export(tmp_path / "u.nc").exists()
     path = lp.export([d.rename(label="a"), d.abs().rename(label="b")], tmp_path / "two.csv")
-    head = path.read_text().splitlines()[0]
-    assert head == "f,a_re,a_im,b"
+    head = [ln for ln in path.read_text().splitlines() if ln.startswith("#")][-1]
+    assert head == "# f [Hz],a [m] re,a [m] im,b [m]"                 # (the names line: last of the header)
     rows = [{"mode": 0, "f": 1.0}, {"mode": 1, "f": 2.0}]
-    assert lp.export(rows, tmp_path / "t.csv").read_text().splitlines()[0] == "mode,f"
+    text = lp.export(rows, tmp_path / "t.csv").read_text().splitlines()
+    assert [ln for ln in text if ln.startswith("#")][-1] == "# mode,f" and text[-1] == "1,2"
     f = res.field("u", index=1)
     assert set(exporters.formats(f)) >= {".vtu", ".html", ".csv", ".mat", ".npz", ".gif", ".mp4"}
     assert f.export(tmp_path / "u.vtu").exists() and lp.export(f, tmp_path / "u_nodes.csv").exists()

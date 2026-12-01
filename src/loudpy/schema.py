@@ -799,6 +799,9 @@ NOT_BLOCKS = {
     "how_solved": "how a study is solved, in words (read from the study, nothing computed)",
     "suggest": "what each geometry group could be (the item types that fit it)",
     "export": "writes results, data, views and figures to files by suffix", "result_path": "where a result goes",
+    "Table": "what an export writes (made from results)", "read_table": "reads a table file loudpy wrote",
+    "exports": "module: exports of results (ExportSpec, options, preview)",
+    "ExportSpec": "an export kept as plain data (a document's plots and exports), like a PlotSpec",
     "Workspace": "a simulation's folder and document, edited by commands",
     "circuit": "module: circuit.Source / Filter / Coil …, its filter stages and coil models are blocks",
 }

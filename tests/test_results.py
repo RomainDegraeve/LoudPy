@@ -152,7 +152,7 @@ def test_field_views_and_exports(tmp_path):
     u.export(tmp_path / "u.vtu")
     assert (tmp_path / "u.vtu").stat().st_size > 0
     table = np.loadtxt(u.export(tmp_path / "u.csv"), delimiter=",", comments="#")
-    assert table.shape == (u.mesh.n_nodes, 6)                              # r, z, u_r re/im, u_z re/im
+    assert table.shape == (u.mesh.n_nodes, 7)                              # node, r, z, u_r re/im, u_z re/im
     assert loadmat(u.export(tmp_path / "u.mat"))["values"].shape == u.values.shape
 
 

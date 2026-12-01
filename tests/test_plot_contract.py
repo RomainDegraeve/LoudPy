@@ -81,7 +81,7 @@ def _silent(res, spec):
         assert np.abs(out.deformed_points() - rest).max() > 0, f"deform on, nothing moves: {spec}"
 
 
-@pytest.mark.parametrize("name", ["voltage", "modes", "time", "sweep"])
+@pytest.mark.parametrize("name", [pytest.param("voltage", marks=pytest.mark.slow), "modes", "time", "sweep"])
 def test_every_offered_spec_works(kinds, name, tmp_path):
     res = kinds[name]
     specs = list(every_spec(res))

@@ -37,6 +37,10 @@ from .circuit import Circuit
 from .document import Document
 from .readiness import readiness, suggest
 from .results.exporters import export
+from .results.table import Table
+from .results.formats import read as read_table
+from . import exports
+from .exports import ExportSpec
 from .results.files import result_path
 from .study.describe import how_solved
 from .workspace import Workspace
@@ -74,5 +78,5 @@ __all__ = [
     # messages and errors, lazily imported plotting
     "set_verbosity", "errors", "progress", "schema", "signals", "plot",
     # a whole simulation as plain data, what it still needs
-    "Document", "docpath", "readiness", "suggest", "Workspace", "export", "result_path", "how_solved",
+    "Document", "docpath", "readiness", "suggest", "Workspace", "export", "Table", "read_table", "exports", "ExportSpec", "result_path", "how_solved",
 ]
