@@ -17,7 +17,7 @@ woofer's modes).
     python3 examples/07_vented_box_shells/run.py --smoke    five frequencies
 
 What this produces: results/07_vented_box_shells/{wall_modes, elastic, rigid}_<stamp>.h5, meshes/, the figures of
-PLOTS and the comparisons below in Results/Figures/kept, their data in Results/Files/exports.
+PLOTS and the comparisons below in plots/, their data in exports/.
 """
 import sys
 from pathlib import Path
@@ -77,8 +77,8 @@ def db(q):
 def compare(elastic, rigid, modes):
     """SPL at 1 m with elastic and rigid walls; the volume velocity of each panel against the woofer's; the walls
     at the frequency where they move the most air (against the woofer's)."""
-    kept = HERE / "Results" / "Figures" / "kept"
-    out = HERE / "Results" / "Files" / "exports"
+    kept = HERE / "plots"
+    out = HERE / "exports"
     pt = [AXIS["point"]]
     f = elastic.frequencies
     L_e, L_r = (np.asarray(r.spl(pt).values).ravel() for r in (elastic, rigid))
@@ -123,7 +123,7 @@ def compare(elastic, rigid, modes):
 if __name__ == "__main__":
     if "--smoke" in sys.argv:
         FREQS = np.array([40.0, 62.0, 150.0, 400.0, 900.0])
-    for d in ("Results/Figures/kept", "Results/Files/exports"):
+    for d in ("plots/", "exports/"):
         (HERE / d).mkdir(parents=True, exist_ok=True)
     print(f"port tuning (Helmholtz estimate): {PORT.tuning(W * H * D):.1f} Hz")
     scene.mesh(HERE / "meshes")
@@ -138,7 +138,7 @@ if __name__ == "__main__":
     rigid_scene.mesh(HERE / "meshes")
     study_r = lp.FrequencyResponse(rigid_scene, drive=DRIVE)
     rigid = study_r.solve(FREQS, store=lp.result_path(HERE, "rigid", study_r))
-    lp.plot.save_plots(elastic, PLOTS, HERE / "Results" / "Figures" / "kept",
-                       exports=HERE / "Results" / "Files" / "exports")
+    lp.plot.save_plots(elastic, PLOTS, HERE / "plots",
+                       exports=HERE / "exports")
     worst = compare(elastic, rigid, modes)
     print(f"the walls move the most air at {worst:.0f} Hz")

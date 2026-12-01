@@ -5,7 +5,7 @@ Examples
 cabinet walls. Each folder has a
 ``README.md`` (what it shows, how to run it, the key results) and a ``run.py`` (the model or scene, its studies and
 ``PLOTS``, the figures and exports it draws from the stored results: ``results/<example>/<study>_<stamp>.h5``,
-``Results/Figures/kept``, ``Results/Files/exports``). Paths are relative to each script, so they run from anywhere;
+``plots/``, ``exports/``). Paths are relative to each script, so they run from anywhere;
 meshes are reused on the next run.
 
 ========================= ==========================================================================================

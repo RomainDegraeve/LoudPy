@@ -13,7 +13,7 @@ surround in one piece, its flange on the baffle; the coil former glued under the
     python3 examples/04_tweeter/run.py            about 3 min
 
 What this produces: results/04_tweeter/modes_<stamp>.h5 and baffle_<stamp>.h5, meshes/ (the parts, each band's
-air), the plots and exports of PLOTS (Results/Figures/kept, Results/Files/exports), and spl_at_1m.csv (on the axis,
+air), the plots and exports of PLOTS (plots/, exports/), and spl_at_1m.csv (on the axis,
 1 m from the baffle: the far field by the Kirchhoff–Helmholtz integral, res.far_field).
 """
 import sys
@@ -70,17 +70,17 @@ if __name__ == "__main__":
     modes = study.solve(f_min=200.0, f_max=25000.0, orders=ORDERS, n_per_shift=10)
     print(modes, {m: len(modes.order(m)) for m in modes.orders})
     path = study.save(HERE, name="modes")
-    lp.plot.save_plots(lp.load(path), PLOTS[:2], HERE / "Results" / "Figures" / "kept",
-                       exports=HERE / "Results" / "Files" / "exports")
+    lp.plot.save_plots(lp.load(path), PLOTS[:2], HERE / "plots",
+                       exports=HERE / "exports")
 
     study = lp.FrequencyResponse(baffle_model, drive=lp.Voltage(VOLTS, motor=TWEETER_MOTOR))
     res = study.solve(FREQS, remesh=remesh)
     path = study.save(HERE, name="baffle")
     stored = lp.load(path)
-    lp.plot.save_plots(stored, PLOTS[2:], HERE / "Results" / "Figures" / "kept",
-                       exports=HERE / "Results" / "Files" / "exports")
+    lp.plot.save_plots(stored, PLOTS[2:], HERE / "plots",
+                       exports=HERE / "exports")
     spl = spl_at_1m(stored)
-    np.savetxt(HERE / "Results" / "Files" / "exports" / "spl_at_1m.csv", np.c_[stored.frequencies, spl],
+    np.savetxt(HERE / "exports" / "spl_at_1m.csv", np.c_[stored.frequencies, spl],
                delimiter=",", header="f [Hz], SPL on the axis at 1 m [dB] (2.83 V)", comments="")
     print(f"SPL at 1 m, 2.83 V: {np.interp(1000, stored.frequencies, spl):.1f} dB at 1 kHz, "
           f"{np.interp(5000, stored.frequencies, spl):.1f} dB at 5 kHz")

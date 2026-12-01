@@ -8,7 +8,7 @@ share the same three steps:
 
    study = lp.<Study>(model, ...)          # what to compute
    res = study.solve(...)                  # Results (FrequencyResults, ModeResults, TimeResults)
-   study.save("Results/Files/name.h5", note="anything")   # loudpy result format 3 (+ metadata)
+   study.save("results/name.h5", note="anything")   # loudpy result format 3 (+ metadata)
 
 ``lp.how_solved(study, f_max=…)`` says how a study will be solved before it runs — the unknowns and their elements,
 each modal basis and whether it reaches the top frequency, the air meshes per band and their bound, how the drive
@@ -47,7 +47,7 @@ the wavelength:
 .. code-block:: python
 
    remesh = lp.PerWavelength(every=30, air_elements=6, air_max_size=0.005,
-                             pml_thickness=0.25, pml_elements=4, folder="Results/Files")
+                             pml_thickness=0.25, pml_elements=4, folder="results")
    res = study.solve(freqs, remesh=remesh)      # one result block per mesh
 
 The air of each band has ``air_elements`` per wavelength at the band's top frequency (the next band's start, or
@@ -118,7 +118,7 @@ parameters; their values then enter the mesh signature.
     sweep.values                              # the parameter values
     sweep[2].frequencies                      # results of the third run
     sweep.evaluate(lambda r: r.frequencies[:3], name="f")   # lp.Data over t (× mode)
-    sweep.save("Results/sweep.h5")            # one result file; lp.load gives the sweep back
+    sweep.save("results/sweep.h5")            # one result file; lp.load gives the sweep back
 
 Several parameters, as the parametric sweep of commercial FE software: **all combinations** (``combine="grid"``, the default) or
 **specified combinations** (``combine="zip"``, the lists taken pairwise):

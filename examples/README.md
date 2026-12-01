@@ -27,7 +27,7 @@ NN_name/
   run.py        the model or scene, its studies, PLOTS (the figures and exports it makes)
   results/      the results, results/<example>/<study>_<stamp>.h5 (loudpy's format; lp.load)
   meshes/       its meshes, reused on the next run
-  Results/Figures/kept    the figures; Results/Files/exports: the exported data (CSV, VTU …)
+  plots/        the figures (PDF, PNG); exports/: the exported data (CSV, MAT, ParaView …)
 ```
 
 `shared/speaker.py` defines the two drivers (their 2D models, their 3D modal drivers, their motors), the cabinet and

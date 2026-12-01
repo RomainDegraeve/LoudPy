@@ -83,7 +83,7 @@ Example: a directivity map for another tool
 
 .. code-block:: python
 
-   res = lp.load("Results/Files/sweep.h5")
+   res = lp.load("results/sweep.h5")
    d = res.spl(at=lp.Arc(0.3, np.linspace(0, 90, 46)))
    d.export("directivity.csv")          # 1 + 46 columns: f, then SPL at each angle
 

@@ -9,7 +9,7 @@ structure every 4 steps (12 kHz, enough for the snapshots and an animation).
     python3 examples/02_driver_transient/run.py          about 5 min
 
 What this produces: results/02_driver_transient/burst_<stamp>.h5, meshes/woofer.msh, the plots and exports of PLOTS
-(Results/Figures/kept, Results/Files/exports).
+(plots/, exports/).
 """
 import sys
 from pathlib import Path
@@ -59,5 +59,5 @@ if __name__ == "__main__":
     res = study.solve(output=output)
     print(res)
     path = study.save(HERE, name="burst", f0=F0, cycles=CYCLES, peak=PEAK)
-    lp.plot.save_plots(lp.load(path), PLOTS, HERE / "Results" / "Figures" / "kept",
-                       exports=HERE / "Results" / "Files" / "exports")
+    lp.plot.save_plots(lp.load(path), PLOTS, HERE / "plots",
+                       exports=HERE / "exports")

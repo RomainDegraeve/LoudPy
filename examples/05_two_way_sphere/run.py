@@ -20,7 +20,7 @@ condition (DtN). Needs examples 01, 03 and 04 (the drivers' modes, their baffled
     python3 examples/05_two_way_sphere/run.py --smoke    five frequencies
 
 What this produces: results/05_two_way_sphere/sphere_<stamp>.h5, meshes/ (each band, the inside airs), the plots
-and exports of PLOTS (Results/Figures/kept, Results/Files/exports), two_way_full_band.pdf / .csv.
+and exports of PLOTS (plots/, exports/), two_way_full_band.pdf / .csv.
 """
 import sys
 from pathlib import Path
@@ -92,10 +92,10 @@ def full_band():
     ax.set(xlabel="Frequency [Hz]", ylabel="SPL at 1 m [dB] (2.83 V)", ylim=(40, 105),
            title=f"Two-way, LR4 at {FC:.0f} Hz: the drivers in a baffle (2D, 03 and 04)")
     ax.legend()
-    out = HERE / "Results" / "Figures" / "kept"
+    out = HERE / "plots"
     out.mkdir(parents=True, exist_ok=True)
     fig.savefig(out / "two_way_full_band.pdf")
-    np.savetxt(HERE / "Results" / "Files" / "exports" / "two_way_full_band.csv",
+    np.savetxt(HERE / "exports" / "two_way_full_band.csv",
                np.c_[f, db(low * pw), db(high * pt), db(low * pw + high * pt)], delimiter=",",
                header="f [Hz], woofer [dB], tweeter [dB], sum [dB] (1 m, 2.83 V)", comments="")
 
@@ -103,12 +103,12 @@ def full_band():
 if __name__ == "__main__":
     if "--smoke" in sys.argv:
         FREQS = np.array([50.0, 150.0, 400.0, 900.0, 1800.0])
-    (HERE / "Results" / "Files" / "exports").mkdir(parents=True, exist_ok=True)
+    (HERE / "exports").mkdir(parents=True, exist_ok=True)
     full_band()
     scene.mesh(HERE / "meshes")
     print(scene)
     study = lp.FrequencyResponse(scene, drive=DRIVE)
     res = study.solve(FREQS, store=lp.result_path(HERE, "sphere", study))
     print(res)
-    lp.plot.save_plots(res, PLOTS, HERE / "Results" / "Figures" / "kept",
-                       exports=HERE / "Results" / "Files" / "exports")
+    lp.plot.save_plots(res, PLOTS, HERE / "plots",
+                       exports=HERE / "exports")

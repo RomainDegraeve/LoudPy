@@ -81,34 +81,10 @@ def _z_top(d):
 
 
 def code_signature(fn) -> str:
-    """What a cabinet builder (Python code) gives depends on: its source, its defaults, the values its closure holds
-    and the module values its code reads (a factory make(w) called with w = 0.3 and 0.5 gives two signatures); a
-    functools.partial's arguments; an object's attributes."""
-    import functools
-    parts: list = []
-    if isinstance(fn, functools.partial):
-        parts.append(repr((fn.args, sorted(fn.keywords.items()))))
-        fn = fn.func
-    try:
-        parts.append(inspect.getsource(fn))
-    except (OSError, TypeError):
-        parts.append(getattr(fn, "__qualname__", type(fn).__qualname__))
-    code = getattr(fn, "__code__", None)
-    if code is None:                                                  # (a callable object: its attributes)
-        parts.append(repr(sorted((k, repr(v)) for k, v in vars(fn).items())) if hasattr(fn, "__dict__") else "")
-        return "\n".join(parts)
-    parts += [repr(getattr(fn, "__defaults__", None)), repr(getattr(fn, "__kwdefaults__", None))]
-    for name, cell in zip(code.co_freevars, getattr(fn, "__closure__", None) or ()):
-        try:
-            parts.append(f"{name}={cell.cell_contents!r}")
-        except ValueError:                                            # (a cell not yet filled)
-            pass
-    g = getattr(fn, "__globals__", {})
-    for name in code.co_names:
-        v = g.get(name)
-        if isinstance(v, (bool, int, float, complex, str, tuple, list, dict)):
-            parts.append(f"{name}={v!r}")
-    return "\n".join(parts)
+    """What a cabinet builder (Python code) gives depends on (loudpy.geometry.sources.code_digest)."""
+    from loudpy.geometry.sources import code_digest
+    return code_digest(fn)
+
 
 @dataclass
 class Cabinet:

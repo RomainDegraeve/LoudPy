@@ -34,7 +34,7 @@ so several Data on one axes stay consistent:
    res.spl(at=lp.Arc(0.3, [0, 30, 60])).plot(ax=ax[0])
    u = res.displacement(at=(0, 0), component="z")
    lp.plot.line([u.rename(label="u"), u.velocity().rename(label="v")], ax=ax[1])
-   lp.plot.save(fig, "Results/Figures/response.pdf")
+   lp.plot.save(fig, "plots/response.pdf")
 
 Plot conventions
 ----------------
@@ -289,7 +289,7 @@ gives frames with a slider and one colour range:
 
 .. code-block:: python
 
-    lp.plot.html([res.field("p", f=f) for f in (200, 500, 1000)], "Results/Figures/p.html")
+    lp.plot.html([res.field("p", f=f) for f in (200, 500, 1000)], "plots/p.html")
 
 The loudpy style
 ----------------
@@ -315,6 +315,5 @@ the examples do.
 Where figures go
 ----------------
 
-Every example writes its result files to ``Results/Files/`` and its figures to
-``Results/Figures/`` next to the scripts; 3D sweeps write one PDF per frequency band in a
-sub-folder (``Results/Figures/exterior_3d/`` ...).
+Every example writes its result files to ``results/<example>/``, its figures to ``plots/`` and its exported data to
+``exports/`` next to its script — the layout of the interface's simulation folders.

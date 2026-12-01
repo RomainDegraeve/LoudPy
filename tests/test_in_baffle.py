@@ -4,6 +4,8 @@ lp.InBaffle and lp.FreeAir (loudpy.geometry.air2d): the air around a driver draw
 each frequency: the result does not depend on where the arc is, and agrees with a large PML); the solid parts sized
 from their thickness (mesh_size=None).
 """
+from pathlib import Path
+
 import numpy as np
 import pytest
 
@@ -136,3 +138,41 @@ def test_a_driver_whose_profiles_come_from_an_in_baffle_geometry(mesh_dir, cache
     scene = lp.Scene(lp.cabinets.Box(0.3, 0.3, 0.2), [hp.place("main", at=(0.15, 0.15))])
     assert "lp.InBaffle(" in scene.to_script(tmp_path)
 
+
+
+def _drawing_rows() -> list:
+    """What the air drawings make on fixed cases (InBaffle and FreeAir, exact and PML): each entity's dimension and
+    bounding box, each labelled group's area, in a stable order: [[case, what, numbers …]]."""
+    rows = []
+    cases = [lp.InBaffle(DRIVER, at=AT, inner_radius=INNER, truncation=t) for t in ("dtn", "pml")] + \
+            [lp.FreeAir(DRIVER, center=0.0, truncation=t) for t in ("dtn", "pml")]
+    for n, case in enumerate(cases):
+        with gmsh_session() as g:
+            g.model.add("drawing")
+            out = case(g.model.occ)
+            g.model.occ.synchronize()
+            for dim in (1, 2):
+                boxes = sorted(tuple(g.model.getBoundingBox(dim, t)) for _, t in g.model.getEntities(dim))
+                rows += [[n, f"dim {dim}", *b] for b in boxes]
+            rows += [[n, k, sum(g.model.occ.getMass(2, t) for t in v)] for k, v in sorted(out.items())
+                     if v and isinstance(v[0], int)]
+    return rows
+
+
+DRAWN = Path(__file__).parent / "data" / "air2d_drawing.json"            # air2d.DRAWING and what it draws
+
+
+def test_the_drawing_version_follows_the_drawing():
+    """The meshes of an InBaffle / FreeAir are reused while air2d.DRAWING is the same (the source file is no longer
+    hashed: a comment or a typing note made every mesh stale): a change that moves a line of the drawing must bump
+    DRAWING and write what it draws again (tests/data/air2d_drawing.json, with DRAWING)."""
+    import json
+    from loudpy.geometry import air2d
+    got = _drawing_rows()
+    kept = json.loads(DRAWN.read_text())
+    same = kept["rows"] and len(kept["rows"]) == len(got) and all(
+        a[:2] == b[:2] and np.allclose(a[2:], b[2:], rtol=0, atol=1e-6) for a, b in zip(kept["rows"], got))
+    assert same or kept["drawing"] != air2d.DRAWING, (
+        "the air drawing changed: bump loudpy.geometry.air2d.DRAWING (its meshes are built again) and write "
+        "tests/data/air2d_drawing.json again (_drawing_rows)")
+    assert kept["drawing"] == air2d.DRAWING, "air2d.DRAWING changed: write tests/data/air2d_drawing.json again"

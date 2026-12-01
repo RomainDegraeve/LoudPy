@@ -38,7 +38,7 @@ an image, an interactive HTML page or a 3D model, or to turn in a window. The fu
                                                          per dimension not plotted (slider / player), .to_dict();
                                                          style={…}: how it is shown (lp.plot.options: log / linear
                                                          axes, line style, colours, colormap, range, contours …)
-    lp.plot.save(fig, "Results/Figures/x.pdf")           folders created, safe on synced folders
+    lp.plot.save(fig, "plots/x.pdf")           folders created, safe on synced folders
 
 Every lp.plot function draws in the loudpy style (loudpy.plot.style: serif fonts, Okabe–Ito colours,
 one colormap per quantity, labels "Name $symbol$ [unit]") without changing your global matplotlib

@@ -19,7 +19,7 @@ and a material library. Everything is declared with small value objects passed t
        lp.FluidStructure("wet_front"),
        lp.FluidStructure("wet_rear"),
    )
-   model.mesh("Results/Files/mesh.msh")
+   model.mesh("results/mesh.msh")
 
 Geometry
 --------

@@ -5,6 +5,14 @@ versions follow [Semantic Versioning](https://semver.org/) (0.x: the API may sti
 
 ## [Unreleased]
 
+- **Honest "out of date" marks.** The meshes of lp.InBaffle / lp.FreeAir no longer hash their module's source (a
+  comment or a typing note made every mesh and every result on it stale): an explicit `air2d.DRAWING` version, and a
+  test that fails when the drawing changes without it (tests/data/air2d_drawing.json). A result made by a study the
+  simulation does not have is "orphan" (said as such), no longer "out of date". One code digest for 2D geometry
+  builders and 3D cabinet builders (`geometry.sources.code_digest`: closure values, defaults, module constants, a
+  partial's arguments). One folder layout: the examples write `results/<example>/`, `meshes/`, `plots/`, `exports/`
+  — the interface's — and the docs say so (`Results/Files`, `Results/Figures` were a second spelling, one folder on
+  macOS and two on Linux).
 - **Exports, part 3: ParaView, presets, one export path.** PVD (a .vtu per entry and mesh, written one entry at a
   time) and VTKHDF (one file per mesh) are formats like the others (results.formats.mesh: fields on their meshes,
   every entry a time step, read back by lp.read_table); `Mesh.grid()` gives a mesh as linear VTK cells (exports,

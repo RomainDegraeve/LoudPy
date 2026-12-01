@@ -195,9 +195,9 @@ cheaper.
 .. code-block:: python
 
    scene.merged(ground="y", bands=[(20, 1000)], points_per_wavelength=4, max_size=0.07, driver_size=0.004)
-   scene.mesh("Results/Files")           # built once, reused while the scene is unchanged
+   scene.mesh("results")           # built once, reused while the scene is unchanged
 
-   res = lp.FrequencyResponse(scene, drive=lp.Force(1.0)).solve(freqs, store="Results/Files/box.h5")
+   res = lp.FrequencyResponse(scene, drive=lp.Force(1.0)).solve(freqs, store="results/box.h5")
 
 Each mesh is rebuilt only when what it depends on changes (the cabinet, the drivers, its own settings), and
 ``scene.mesh_files(folder)`` tells which are up to date without meshing. A mesh can be used as it is even when out
@@ -281,7 +281,7 @@ Scene results
 
 .. code-block:: python
 
-   res = lp.load("Results/Files/box.h5")
+   res = lp.load("results/box.h5")
    res.drivers                               # ["main"]
    d = res.driver("main")                    # DriverResponse
    d.excursion()                             # Data: axial displacement of the dust-cap centre over f
@@ -330,7 +330,7 @@ is named ``p`` receives the parameters, which then enter the mesh signatures:
     scene = lp.Model(box, dim=3, drivers=[hp.place("main", at=(0.13, 0.10))],
                      parameters=lp.Parameters(depth=0.15, h=0.012))
     scene.cavity(mesh_size=(0.004, lp.P("h")), f_max=3000)
-    scene.mesh("Results/box")
+    scene.mesh("results/box")
     sweep = lp.Sweep(lp.Modes(scene), "depth", [0.12, 0.15, 0.20]).solve(f_max=1000)
 
 Each value is meshed in ``<folder>/<name>_<value>/``. The 3D meshes are built on one thread

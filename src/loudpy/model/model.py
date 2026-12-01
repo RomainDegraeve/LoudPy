@@ -12,7 +12,7 @@ drawing with gmsh's OpenCASCADE kernel.
         lp.Clamped("rims", on=lp.Group("surround_rim", "spider_rim")), lp.Clamped("axis", dofs="r"),
         lp.Coil("coil_drive"),
     )
-    mesh = model.mesh("Results/mesh.msh")          # reused when nothing changed
+    mesh = model.mesh("meshes/mesh.msh")          # reused when nothing changed
 
 Each item covers what its selector `on` selects (default: its name as a label; loudpy.geometry.selectors):
 a region covers whole domain groups of the geometry, selected before meshing; a boundary covers edges of

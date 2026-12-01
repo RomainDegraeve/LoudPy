@@ -82,6 +82,9 @@ def test_target_readiness_study_results_and_save(tmp_path, mesh_dir):
     assert {e["name"]: e["state"] for e in ws.results()}["fr_1"] == "out of date"
     ws.undo()
     assert {e["name"]: e["state"] for e in ws.results()}["fr_1"] == "current"
+    ws.remove("studies/fr")                                                      # its study not in the simulation:
+    assert {e["name"]: e["state"] for e in ws.results()}["fr_1"] == "orphan"     # said so (it was "out of date")
+    ws.undo()
     ws.set("model/items/" + model.regions[0].name + "/params/mesh_size", 0.004)
     assert ws.target is not target                                               # the model changed: built again
     path = ws.save()

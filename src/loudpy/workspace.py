@@ -362,7 +362,8 @@ class Workspace:
     def results(self, folder: str = "results") -> list[dict]:
         """The result files of the simulation (results/, recursively): {"name", "path", "study", "fingerprint",
         "state"} — state "current" (made by a study as it is now), "out of date" (its study or what it depends on
-        changed since), "unknown" (no provenance: made otherwise)."""
+        changed since), "orphan" (made by a study this simulation does not have), "unknown" (no provenance: made
+        otherwise)."""
         base = self.folder / folder
         return [self.result(p) for p in (sorted(base.rglob("*.h5")) if base.exists() else [])]
 
@@ -392,7 +393,7 @@ class Workspace:
                                                                 self.fingerprint(f"study:{study}", legacy=True)) \
                     else "out of date"
             except ModelError:
-                state = "out of date"                                 # (its study no longer exists)
+                state = "orphan"                                      # (a study this simulation does not have)
         return {"name": path.stem, "path": path, "study": study, "fingerprint": prov.get("fingerprint"),
                 "state": state}
 

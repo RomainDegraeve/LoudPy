@@ -18,7 +18,7 @@ modes).
     python3 examples/06_two_way_room/run.py --smoke    five frequencies
 
 What this produces: results/06_two_way_room/room_<stamp>.h5, meshes/ (the room's air and its modes), the plots and
-exports of PLOTS (Results/Figures/kept, Results/Files/exports).
+exports of PLOTS (plots/, exports/).
 """
 import sys
 from pathlib import Path
@@ -71,5 +71,5 @@ if __name__ == "__main__":
     study = lp.FrequencyResponse(scene, drive=DRIVE)
     res = study.solve(FREQS, store=lp.result_path(HERE, "room", study))
     print(res)
-    lp.plot.save_plots(res, PLOTS, HERE / "Results" / "Figures" / "kept",
-                       exports=HERE / "Results" / "Files" / "exports")
+    lp.plot.save_plots(res, PLOTS, HERE / "plots",
+                       exports=HERE / "exports")

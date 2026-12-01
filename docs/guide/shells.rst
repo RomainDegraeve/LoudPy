@@ -13,7 +13,7 @@ In a scene
     scene = lp.Scene(cabinet, [hp.place("main", at=(x0, y0))])
     scene.cavity(f_max=6000, eta=0.02)
     scene.walls("MDF", thickness=0.018)            # lp.Rayleigh() damping from the MDF fit, panels joined
-    scene.mesh("Results/Files")
+    scene.mesh("results")
 
     walls = lp.Modes(scene, physics="walls").solve(f_max=3000)    # in-vacuo panel modes
     res = lp.FrequencyResponse(scene, drive=lp.Force(1.0)).solve(freqs)

@@ -16,7 +16,7 @@ there is a modal driver).
     python3 examples/01_driver_modes/run.py          about 2 min
 
 What this produces: results/01_driver_modes/modes_<stamp>.h5 (the modes of each order), meshes/woofer.msh, and the
-plots and exports of PLOTS (Results/Figures/kept, Results/Files/exports).
+plots and exports of PLOTS (plots/, exports/).
 """
 import sys
 from pathlib import Path
@@ -54,5 +54,5 @@ if __name__ == "__main__":
     print(modes, {m: len(modes.order(m)) for m in modes.orders})
     path = study.save(HERE, name="modes")
     print(f"saved → {path}")
-    lp.plot.save_plots(lp.load(path), PLOTS, HERE / "Results" / "Figures" / "kept",
-                       exports=HERE / "Results" / "Files" / "exports")
+    lp.plot.save_plots(lp.load(path), PLOTS, HERE / "plots",
+                       exports=HERE / "exports")

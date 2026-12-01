@@ -45,6 +45,11 @@ import numpy as np
 
 from loudpy.errors import MeshError, ModelError
 
+# The version of the drawing below: bump it when a change moves a line of the air drawn (its meshes are built again).
+# A comment, a typing note or a refactor does not change it — tests/test_in_baffle.py fails when the drawing changes
+# and DRAWING does not.
+DRAWING = 1
+
 TRUNCATIONS = ("dtn", "pml")
 
 
@@ -81,11 +86,11 @@ class InBaffle:
         return f"{Path(self.driver).stem}_in_baffle"
 
     def signature(self) -> str:
-        """What a mesh of it depends on: the driver's files, the settings and this drawing code."""
+        """What a mesh of it depends on: the driver's files, the settings and the drawing's version (DRAWING)."""
         from loudpy.geometry.sources import GeometrySource
         files = GeometrySource(self.driver).files()
-        digest = hashlib.sha256(repr(sorted(files.items())).encode() + Path(__file__).read_bytes()).hexdigest()[:16]
-        return (f"lp.InBaffle/1 {digest} at={self.at!r} inner_radius={self.inner_radius!r} "
+        digest = hashlib.sha256(repr(sorted(files.items())).encode()).hexdigest()[:16]
+        return (f"lp.InBaffle/1 drawing {DRAWING} {digest} at={self.at!r} inner_radius={self.inner_radius!r} "
                 f"thickness={self.thickness!r} truncation={self.truncation!r} radius={self.radius!r}"
                 + (f" box={self.box!r}" if self.box is not None else ""))
 
@@ -215,11 +220,11 @@ class FreeAir:
         return f"{Path(self.driver).stem}_free_air"
 
     def signature(self) -> str:
-        """What a mesh of it depends on: the driver's files, the settings and this drawing code."""
+        """What a mesh of it depends on: the driver's files, the settings and the drawing's version (DRAWING)."""
         from loudpy.geometry.sources import GeometrySource
         files = GeometrySource(self.driver).files()
-        digest = hashlib.sha256(repr(sorted(files.items())).encode() + Path(__file__).read_bytes()).hexdigest()[:16]
-        return f"lp.FreeAir/1 {digest} center={self.center!r} truncation={self.truncation!r} radius={self.radius!r}"
+        digest = hashlib.sha256(repr(sorted(files.items())).encode()).hexdigest()[:16]
+        return f"lp.FreeAir/1 drawing {DRAWING} {digest} center={self.center!r} truncation={self.truncation!r} radius={self.radius!r}"
 
     def code(self) -> str:
         """The Python expression that makes it (a script, a document)."""

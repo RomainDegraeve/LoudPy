@@ -92,10 +92,10 @@ def compare(results):
     a.legend()
     b.semilogx(f, spl["pml"] - spl["dtn"])
     b.set(xlabel="Frequency [Hz]", ylabel="PML − DtN [dB]")
-    out = HERE / "Results" / "Figures" / "kept"
+    out = HERE / "plots"
     out.mkdir(parents=True, exist_ok=True)
     fig.savefig(out / "dtn_vs_pml.pdf")
-    np.savetxt(HERE / "Results" / "Files" / "exports" / "dtn_vs_pml.csv", np.c_[f, spl["dtn"], spl["pml"]],
+    np.savetxt(HERE / "exports" / "dtn_vs_pml.csv", np.c_[f, spl["dtn"], spl["pml"]],
                delimiter=",", header="f [Hz], SPL DtN [dB], SPL PML [dB] (on the axis, 20 cm)", comments="")
     return np.abs(spl["pml"] - spl["dtn"])
 
@@ -106,11 +106,11 @@ if __name__ == "__main__":
         study = lp.FrequencyResponse(m, drive=lp.Voltage(VOLTS, motor=WOOFER_MOTOR))
         study.solve(FREQS, remesh=remesh(t))
         stored[t] = lp.load(study.save(HERE, name=t))
-        lp.plot.save_plots(stored[t], [p for p in PLOTS if p["result"] == t], HERE / "Results" / "Figures" / "kept",
-                           exports=HERE / "Results" / "Files" / "exports")
+        lp.plot.save_plots(stored[t], [p for p in PLOTS if p["result"] == t], HERE / "plots",
+                           exports=HERE / "exports")
     diff = compare(stored)
     spl = spl_at_1m(stored["dtn"])
-    np.savetxt(HERE / "Results" / "Files" / "exports" / "spl_at_1m.csv", np.c_[stored["dtn"].frequencies, spl],
+    np.savetxt(HERE / "exports" / "spl_at_1m.csv", np.c_[stored["dtn"].frequencies, spl],
                delimiter=",", header="f [Hz], SPL on the axis at 1 m [dB] (2.83 V)", comments="")
     f = stored["dtn"].frequencies
     print(f"PML − DtN on the axis: median {np.median(diff):.2f} dB, max {diff.max():.2f} dB "

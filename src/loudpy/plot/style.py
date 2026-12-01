@@ -6,7 +6,7 @@ loudpy.plot.style — one figure style for the whole library (lp.plot and the ex
     fig, ax = lp.plot.figure("wide")            # standard sizes: "single", "wide", "square", "tall", "field"
     lp.plot.style.frequency_axis(ax)            # log axis 20 Hz … with 20, 50, 100, 200, 500, 1k … ticks
     ax.set_ylabel(lp.plot.style.LABELS["spl"])  # labels of every quantity (loudpy.results.quantities)
-    lp.plot.save(fig, "Results/Figures/spl.pdf")
+    lp.plot.save(fig, "plots/spl.pdf")
 
 Choices (journal-like, colour-blind safe):
   - serif text and maths (STIX), 9–10 pt, thin axes, ticks inside on all four sides, minor ticks

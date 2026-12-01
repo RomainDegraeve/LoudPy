@@ -61,7 +61,7 @@ class GeometrySource:
         """{file: sha256} of the geometry and the files a .geo merges; for a builder its code and constants."""
         if self.builder is not None:
             own = getattr(self.builder, "signature", None)            # (a builder object: lp.InBaffle)
-            out: dict = {self.name: own() if callable(own) else _builder_digest(self.builder)}
+            out: dict = {self.name: own() if callable(own) else code_digest(self.builder)}
             if self.takes_parameters:
                 out["parameters"] = {k: float(v) for k, v in sorted((self.parameters or {}).items())}
             return out
@@ -200,14 +200,22 @@ def _dimtags(label, items):
         raise ModelError(f"builder: {label!r} must map to surface tags or (dim, tag) pairs, got {items!r}") from None
 
 
-def _builder_digest(fn) -> str:
-    """The code of a builder, its defaults, closure values and the simple module constants it uses."""
+def code_digest(fn) -> str:
+    """What a piece of code (a geometry or a cabinet builder) gives depends on: its source, its defaults, the simple
+    values its closure holds and the simple module constants it reads — a factory make(w) called with w = 0.3 and
+    0.5 gives two digests; a functools.partial's simple arguments. (Objects are left out: their repr changes from
+    run to run.)"""
+    import functools
+    simple = (int, float, str, bool, tuple, list, type(None))
     h = hashlib.sha256()
+    if isinstance(fn, functools.partial):
+        h.update(repr(([a for a in fn.args if isinstance(a, simple)],
+                       sorted((k, v) for k, v in fn.keywords.items() if isinstance(v, simple)))).encode())
+        fn = fn.func
     try:
         h.update(inspect.getsource(fn).encode())
     except (OSError, TypeError):
-        h.update(getattr(fn, "__qualname__", repr(fn)).encode())
-    simple = (int, float, str, bool, tuple, list, type(None))
+        h.update(getattr(fn, "__qualname__", type(fn).__qualname__).encode())
     code = getattr(fn, "__code__", None)
     values = [getattr(fn, "__defaults__", None)]
     values += [c.cell_contents for c in (getattr(fn, "__closure__", None) or [])
@@ -215,6 +223,8 @@ def _builder_digest(fn) -> str:
     if code is not None:
         g = getattr(fn, "__globals__", {})
         values += [(n, g[n]) for n in code.co_names if n in g and isinstance(g[n], simple)]
+    if getattr(fn, "__kwdefaults__", None):
+        values.append(sorted((k, v) for k, v in fn.__kwdefaults__.items() if isinstance(v, simple)))
     h.update(repr(values).encode())
     return h.hexdigest()
 

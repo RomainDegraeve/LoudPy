@@ -112,11 +112,10 @@ File layout of an example
 
 .. code-block:: text
 
-   NN_example/
+   NN_example/                   (the interface's simulation folders have the same layout)
        README.md                 what it shows, how to run it, the key results
-       run.py                    computation → Results/Files/
-       plot.py                   figures     → Results/Figures/ (and CSV / netCDF in Results/Files/)
-       plot_3d.py                3D views    → Results/Figures/
-       <geometry>.py             dimensions and builders of a 3D example (or ../shared/enclosure.py)
-       Results/Files/            meshes (+ .json signatures), result files (.h5)
-       Results/Figures/          PDF figures
+       run.py                    the model or scene, its studies, PLOTS (the figures and exports it makes)
+       results/<example>/        result files <study>_<stamp>.h5 (loudpy's format, lp.load)
+       meshes/                   meshes (+ .json signatures), reused while nothing changed
+       plots/                    figures (PDF, PNG)
+       exports/                  exported data (CSV, MAT, ParaView …)

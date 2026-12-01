@@ -6,7 +6,7 @@ back from a file (or a folder, a glob or a list of files of one sweep).
 
 .. code-block:: python
 
-   res = lp.load("Results/Files/sweep.h5")
+   res = lp.load("results/sweep.h5")
    res                                  # summary: kind, entries, fields, blocks
    res.frequencies                      # NumPy array (res.times for transients)
    res.names                            # fields: "u" (displacement), "p" (pressure), "v", "a"
