@@ -17,7 +17,15 @@ import pytest
 import loudpy as lp
 from loudpy.results.data import Data
 from support import current_api as api
-from test_scene import box_cabinet, driver  # noqa: F401  (the scene tests' driver)
+from test_scene import box_cabinet
+
+
+@pytest.fixture(scope="module")
+def driver(mesh_dir, cache_dir):
+    """The scene tests' driver (tests/test_scene.py)."""
+    api.driver_modes(mesh_dir, cache_dir)
+    return lp.Driver.from_modes(cache_dir / "driver_modes.h5", [0, 1, 2], f_max=5000.0, geometry=api.SPEAKER_GEO,
+                                rear=api.REAR_PROFILE, front=api.FRONT_PROFILE)
 
 
 # ── numbers ───────────────────────────────────────────────────────────────────
