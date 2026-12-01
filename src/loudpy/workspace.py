@@ -386,6 +386,8 @@ class Workspace:
         study = prov.get("study")
         if not prov:
             state = "unknown"
+        elif study not in {s.get("name") for s in self.document.studies}:
+            state = "orphan"                                          # (a study this simulation does not have)
         else:
             try:
                 fp = prov.get("fingerprint")
@@ -393,7 +395,7 @@ class Workspace:
                                                                 self.fingerprint(f"study:{study}", legacy=True)) \
                     else "out of date"
             except ModelError:
-                state = "orphan"                                      # (a study this simulation does not have)
+                state = "out of date"                                 # (what it depends on cannot be read now)
         return {"name": path.stem, "path": path, "study": study, "fingerprint": prov.get("fingerprint"),
                 "state": state}
 
