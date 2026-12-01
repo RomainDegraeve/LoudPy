@@ -38,7 +38,8 @@ PLACES = {
 MEDIA = ("solid", "air")
 SELECTS = ("domains", "curves")
 ROLES = {"held": "holds the structure (where it is clamped)", "drive": "where the drive acts",
-         "coupling": "couples the structure and the air", "absorbing": "lets the sound leave the air (no reflection)"}
+         "coupling": "couples the structure and the air", "absorbing": "lets the sound leave the air (no reflection)",
+         "selection": "names curves for the results (plots, exports on it): no physics"}
 PHYSICS = ("structure", "air", "coupling")
 SHAPES = ("", "straight", "arc")
 

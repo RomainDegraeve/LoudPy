@@ -19,7 +19,7 @@ API reference.
 
 # ── public API ───────────────────────────────────────────────────────────────
 from .model import (
-    Model, MeshSize, Parameters, P, Solid, Air, PML, Clamped, Coil, FluidStructure, Radiation,
+    Model, MeshSize, Parameters, P, Solid, Air, PML, Clamped, Coil, FluidStructure, Radiation, Selection,
     Rayleigh, Hysteretic, Undamped, Force, Voltage,
     Material, MaterialLibrary, air, load_materials, materials,
 )
@@ -56,6 +56,7 @@ def __getattr__(name):
 __all__ = [
     # model
     "Model", "MeshSize", "Parameters", "P", "Solid", "Air", "PML", "Clamped", "Coil", "FluidStructure", "Radiation",
+    "Selection",
     "Rayleigh", "Hysteretic", "Undamped", "Force", "Voltage",
     "Material", "MaterialLibrary", "air", "load_materials", "materials",
     # geometry and selections

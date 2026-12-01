@@ -302,6 +302,7 @@ def _catalog() -> dict[str, Block]:
             code_only={"motor": "moved to the drive: lp.Voltage(U, motor=…), the circuit's Coil(…, model=…)"}),
         _make("FluidStructure", "boundaries", lp.FluidStructure, [NAME, ON_CURVES]),
         _make("Radiation", "boundaries", lp.Radiation, [NAME, ON_CURVES]),
+        _make("Selection", "boundaries", lp.Selection, [NAME, ON_CURVES]),
         # mesh controls
         _make("MeshSize", "mesh_controls", lp.MeshSize, [
             replace(ON, optional=False, help="the domain groups (or a selector)"),

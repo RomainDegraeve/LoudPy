@@ -20,6 +20,7 @@ ROLES = {
     "coil": "boundary where the drive force acts",
     "fluid_structure": "structure ↔ air coupling boundary",
     "radiation": "exact non-reflecting (DtN) boundary",
+    "selection": "named curves kept with the results (no physics: no assembler selects it)",
 }
 
 

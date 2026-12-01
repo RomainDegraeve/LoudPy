@@ -31,7 +31,7 @@ lp.set_verbosity("info")
 ORDERS = [0, 1, 2, 3]                 # azimuthal orders m
 F_MIN, F_MAX = 20.0, 12000.0          # band of the mode search [Hz]
 
-model = woofer_model().add(lp.FluidStructure("wet_front"))     # (its front face kept in the results, for the plots)
+model = woofer_model().add(lp.Selection("wet_front"))          # (its front face named in the results, for the plots)
 
 PLOTS = [{"name": "mode_shapes", "quantity": "field", "field": "u", "style": {"deform": True},
           "result": "modes", "study": "modes"},

@@ -133,6 +133,11 @@ class RadiationEdge(EdgePart):
     role = "radiation"
 
 
+class SelectionEdge(EdgePart):
+    """Named curves kept with the results (lp.Selection): no physics (no assembler selects its role)."""
+    role = "selection"
+
+
 # ── from the model description ───────────────────────────────────────────────
 def _material(region, lib):
     from loudpy.model.materials import Material
@@ -200,7 +205,7 @@ def region_part(region, group, lib, layer=None) -> RegionPart:
 
 def boundary_part(boundary, group) -> EdgePart:
     """The part of a boundary on one mesh group (components from the boundary's parameters)."""
-    from loudpy.model.boundaries import COMPONENTS, Clamped, Coil, FluidStructure, Radiation
+    from loudpy.model.boundaries import COMPONENTS, Clamped, Coil, FluidStructure, Radiation, Selection
     if isinstance(boundary, Clamped):
         return ClampedEdge(group, COMPONENTS[boundary.dofs])
     if isinstance(boundary, Coil):
@@ -209,6 +214,8 @@ def boundary_part(boundary, group) -> EdgePart:
         return CouplingEdge(group)
     if isinstance(boundary, Radiation):
         return RadiationEdge(group)
+    if isinstance(boundary, Selection):
+        return SelectionEdge(group)
     raise ModelError(f"unknown boundary {boundary!r}")
 
 

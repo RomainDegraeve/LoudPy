@@ -93,3 +93,28 @@ def test_remeshed_sweep_leaves_the_model_alone(mesh_dir, tmp_path):
     assert [(r.name, r.mesh_size, getattr(r, "thickness", None), getattr(r, "tuned_to", None))
             for r in model.regions] == before
     assert model.meshed is mesh_before
+
+
+def test_a_selection_names_curves_for_the_results(tmp_path):
+    """lp.Selection keeps named curves with the results — a place for plots and exports (lp.On) — and adds no
+    physics: the same response with or without it; a fluid–structure item in a model without air is said to couple
+    nothing."""
+    def model(extra):
+        m = lp.Model(api.SPEAKER_GEO, api.MATERIALS)
+        m.add([lp.Solid(n, mat, mesh_size=3e-3) for n, mat in api.SPEAKER_PARTS],
+              lp.Clamped("interface_constrained_rz"), lp.Clamped("interface_constrained_r", dofs="r"),
+              lp.Coil("interface_forced"), *extra)
+        return m
+    lonely = model([lp.FluidStructure("interface_acou_meca_front")])
+    assert any("couples nothing" in n and "lp.Selection" in n for n in lonely.check())
+    named = model([lp.Selection("interface_acou_meca_front")])
+    assert not any("couples nothing" in n for n in named.check())
+    bare = model([])
+    freqs = [200.0, 800.0]
+    named.mesh(tmp_path / "named.msh")
+    bare.mesh(tmp_path / "bare.msh")
+    res = lp.FrequencyResponse(named, drive=lp.Force(1.0)).solve(freqs)
+    ref = lp.FrequencyResponse(bare, drive=lp.Force(1.0)).solve(freqs)
+    front = res.displacement(at=lp.On("interface_acou_meca_front", reduce="mean"), component="z")
+    assert front.dims == ("f",) and np.all(np.abs(front.values) > 0)
+    np.testing.assert_allclose(res.field("u", index=1).values, ref.field("u", index=1).values, rtol=1e-8)

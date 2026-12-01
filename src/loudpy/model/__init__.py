@@ -2,7 +2,7 @@
 loudpy.model — what the user declares: geometry, regions, boundaries, materials, damping, drives.
 No numerics here.
 """
-from loudpy.model.boundaries import Boundary, Clamped, Coil, FluidStructure, Radiation
+from loudpy.model.boundaries import Boundary, Clamped, Coil, FluidStructure, Radiation, Selection
 from loudpy.model.damping import Hysteretic, Rayleigh, Undamped
 from loudpy.model.drives import Force, Voltage
 from loudpy.model.materials import Material, MaterialLibrary, air, load_materials, materials
@@ -14,7 +14,7 @@ from loudpy.model.regions import PML, Air, Region, Solid
 __all__ = [
     "Model", "MeshSize", "Parameters", "P",
     "Solid", "Air", "PML", "Region",
-    "Clamped", "Coil", "FluidStructure", "Radiation", "Boundary",
+    "Clamped", "Coil", "FluidStructure", "Radiation", "Selection", "Boundary",
     "Rayleigh", "Hysteretic", "Undamped",
     "Force", "Voltage",
     "Material", "MaterialLibrary", "air", "load_materials", "materials",

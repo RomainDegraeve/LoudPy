@@ -605,6 +605,10 @@ class Model:
                 not any(isinstance(b, FluidStructure) for b in self.boundaries) and \
                 any(isinstance(r, Solid) for r in self.regions):
             notes.append("air and structure but no lp.FluidStructure: they are not coupled")
+        lonely = [b.name for b in self.boundaries if isinstance(b, FluidStructure)]
+        if lonely and not any(isinstance(r, Air) for r in self.regions):
+            notes.append(f"lp.FluidStructure {', '.join(map(repr, lonely))}: the model has no air — it couples "
+                         f"nothing (to name curves for the results, lp.Selection)")
         if problems:
             raise ModelError("the model has problems:\n  - " + "\n  - ".join(problems))
         return notes

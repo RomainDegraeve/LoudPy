@@ -92,5 +92,15 @@ class Radiation(Boundary):
                   fits=(Fit("air|-", "an outer arc of the air: exact radiation on it", shape="arc"),))
 
 
-for _cls in (Clamped, Coil, FluidStructure, Radiation):
+@dataclass
+class Selection(Boundary):
+    """A named set of curves kept with the results — a place for plots and exports (lp.On(name)) — that adds no
+    physics: commercial FE software's named selections. (A fluid–structure item is a coupling: in a model without air
+    it couples nothing; name the curves with lp.Selection instead.)
+        model.add(lp.Selection("wet_front"))                       # the front face, for its plots
+        res.displacement(at=lp.On("wet_front", reduce="mean"))"""
+    facts = Facts(selects="curves", role="selection", table=False)
+
+
+for _cls in (Clamped, Coil, FluidStructure, Radiation, Selection):
     register(_cls)

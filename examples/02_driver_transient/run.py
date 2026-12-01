@@ -33,7 +33,7 @@ window = np.zeros_like(t)
 window[:n_burst] = np.sin(np.pi * np.arange(n_burst) / n_burst) ** 2          # Hann
 SIGNAL = PEAK * window * np.sin(2 * np.pi * F0 * t)
 
-model = woofer_model().add(lp.FluidStructure("wet_front"))
+model = woofer_model().add(lp.Selection("wet_front"))
 DUSTCAP = {"kind": "point", "point": [0.0, 0.013]}
 PLOTS = [{"name": "dustcap_displacement", "quantity": "displacement", "where": DUSTCAP, "component": "z",
           "result": "burst", "study": "burst"},

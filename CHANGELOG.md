@@ -5,6 +5,13 @@ versions follow [Semantic Versioning](https://semver.org/) (0.x: the API may sti
 
 ## [Unreleased]
 
+- **lp.Selection: named curves for the results.** A boundary item that keeps its curves with the results (a place
+  for plots and exports, `lp.On(name)`) and adds no physics — commercial FE software's named selections. A
+  fluid–structure item in a model without air is said to couple nothing (`model.check()`); examples 01 and 02 name
+  the woofer's front face with `lp.Selection` (it showed as a front-only coupling). The interface lists selections
+  under Geometry ▸ Selections.
+- A scene's field plot offers "p+u": the pressure with the drivers and the elastic walls moving (the scene in layers).
+
 - **Exports of exactly what is chosen (phase C4).** An export spec's `"layout": "rows"` writes one row per entry and
   point with its coordinates (CSV, text); with modes, each mode's frequency, damping ratio and Q = 1/(2ζ) are written
   beside its values (CSV columns, MAT variables). A scene's walls: "wall displacement" (RMS normal displacement

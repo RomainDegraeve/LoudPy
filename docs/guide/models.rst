@@ -81,10 +81,16 @@ Boundaries
 :class:`lp.Coil <loudpy.Coil>`                             where the drive acts (``direction="z"`` by default)
 :class:`lp.FluidStructure <loudpy.FluidStructure>`         structure ↔ air interface (normal from the mesh)
 :class:`lp.Radiation <loudpy.Radiation>`                   exact DtN radiation condition on a spherical boundary
+:class:`lp.Selection <loudpy.Selection>`                   named curves kept with the results (no physics)
 ========================================================= =========================================
 
 As for the regions, the name is the label and selects named curve groups by default; ``on=``
 selects edges of the mesh otherwise (an interface then needs no curve drawn in the geometry).
+
+``lp.Selection("wet_front")`` names curves for the results only — a place for plots and exports
+(``res.displacement(at=lp.On("wet_front", reduce="mean"))``) — and adds nothing to the physics. A fluid–structure item
+is a coupling: in a model without air it couples nothing (``model.check()`` says so); name the curves with
+``lp.Selection`` there.
 
 Selections
 ----------

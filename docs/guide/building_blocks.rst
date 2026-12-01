@@ -512,6 +512,31 @@ Selects curves; physics: air; role: lets the sound leave the air (no reflection)
      - ``None``
      - the curves (groups or a selector) it applies to; default: the groups named like it
 
+``lp.Selection``
+^^^^^^^^^^^^^^^^
+
+A named set of curves kept with the results — a place for plots and exports (lp.On(name)) — that adds no physics: commercial FE software's named selections. (A fluid–structure item is a coupling: in a model without air it couples nothing; name the curves with lp.Selection instead.)     model.add(lp.Selection("wet_front"))                       # the front face, for its plots     res.displacement(at=lp.On("wet_front", reduce="mean"))
+
+.. list-table::
+   :header-rows: 1
+   :widths: 18 14 8 16 44
+
+   * - parameter
+     - value
+     - unit
+     - default
+     - meaning
+   * - ``name``
+     - text
+     - 
+     - required
+     - a label: nothing physical is read from it
+   * - ``on``
+     - selection
+     - 
+     - ``None``
+     - the curves (groups or a selector) it applies to; default: the groups named like it
+
 Mesh controls
 -------------
 
