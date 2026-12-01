@@ -133,6 +133,9 @@ def test_cavity_elastic_walls(driver, mesh_dir, tmp_path):
     assert places(res, "source") == ["drivers", "walls"]               # what moves the air (uniform walls: no panels)
     walls_q = PlotSpec.from_dict({"quantity": "volume velocity", "where": {"kind": "on", "name": "walls"}})
     np.testing.assert_array_equal(walls_q.evaluate(res).values, Q.values)
+    rms = PlotSpec.from_dict({"quantity": "wall displacement"}).evaluate(res)   # the walls' RMS u_n against f
+    np.testing.assert_array_equal(rms.values, res.wall_displacement().values)
+    assert places(res, "panel") == ["walls"]
     from loudpy.plot.spec import options                             # (no FE air kept: no scene in layers)
     assert options(res, {"quantity": "field", "field": "p"})["view"] == ["field"]
     u_rms = res.wall_displacement()

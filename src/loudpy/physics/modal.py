@@ -205,10 +205,10 @@ class DriverModes:
         self.U = np.asarray(U, float)                          # (n_modes, n_nodes, 3)
 
     @classmethod
-    def from_eigen_h5(cls, path, orders, f_max=None):
+    def from_results(cls, res, orders, f_max=None):
         """
-        Modes of the azimuthal orders `orders` from an eigen result file: format 3 or 2 (lp.Modes,
-        or format 1, read with lp.load).
+        Modes of the azimuthal orders `orders` from the results of an lp.Modes study of a driver (its
+        structure's modes; read from a file by loudpy.results.files.driver_modes).
         """
         m_, fam, fr, ze, Us = [], [], [], [], []
 
@@ -224,8 +224,6 @@ class DriverModes:
             for f_ in (("c", "s") if m > 0 else ("c",)):
                 m_.append(m), fam.append(f_), fr.append(freq), ze.append(zeta), Us.append(v)
 
-        from loudpy.results import load
-        res = load(path)
         for m in orders:
             b = res.order(m).blocks[0]
             for k in range(len(b)):

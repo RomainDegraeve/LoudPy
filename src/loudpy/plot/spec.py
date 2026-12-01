@@ -681,13 +681,22 @@ def whole(res, spec):
         s.axes = [d for d in dims if d != "component"]
         s.at = {k: v for k, v in s.at.items() if k == "run"}
         out = s.resolve(res)
-    return out.shown() if s.style.get("show") else out.data
+    d = out.shown() if s.style.get("show") else out.data
+    run = res.results[0] if getattr(res, "is_sweep", False) and len(res) else res
+    if getattr(run, "kind", "") == "modes" and "mode" in getattr(d, "dims", ()):     # each mode: f, ζ, Q beside it
+        z = np.real(np.asarray(run.extra("zeta"), complex))
+        with np.errstate(divide="ignore", invalid="ignore"):
+            q = np.where(z > 0, 1.0 / (2.0 * z), np.inf)
+        d.meta["entries"] = {"dim": "mode", "f [Hz]": np.asarray(run.values, float), "zeta": z, "Q": q}
+    return d
 
 
 def export_spec(res, spec: dict, folder, name: str | None = None):
-    """Write an export (a spec with "export": {"format", "file", "entries"}) of results to folder/<file><ext>: a
-    quantity whole (every entry, every point of its place: DATA_FILES), a field at the entry its "at" names
-    (FIELD_FILES), or at every entry (a series: SERIES_FILES; v, a computed per entry). The path."""
+    """Write an export (a spec with "export": {"format", "file", "entries", "layout"}) of results to
+    folder/<file><ext>: a quantity whole (every entry, every point of its place: DATA_FILES; a mode's frequency,
+    damping ratio and Q beside it; layout "rows": one row per entry and point, with its coordinates, for CSV and
+    text), a field at the entry its "at" names (FIELD_FILES), or at every entry (a series: SERIES_FILES; v, a computed
+    per entry). The path."""
     import re
     from pathlib import Path
     e = dict(spec.get("export") or {})
@@ -707,7 +716,10 @@ def export_spec(res, spec: dict, folder, name: str | None = None):
         fmt = str(e.get("format")) if e.get("format") in FIELD_FILES else next(iter(FIELD_FILES))
         return PlotSpec.from_dict(plain).resolve(res).data.export(folder / f"{stem}{FIELD_FILES[fmt]}")
     fmt = str(e.get("format")) if e.get("format") in DATA_FILES else next(iter(DATA_FILES))
-    return whole(res, plain).export(folder / f"{stem}{DATA_FILES[fmt]}")
+    d = whole(res, plain)
+    if e.get("layout") == "rows" and fmt in ("CSV", "text"):
+        return d.to_csv(folder / f"{stem}{DATA_FILES[fmt]}", layout="rows")
+    return d.export(folder / f"{stem}{DATA_FILES[fmt]}")
 
 
 def _series(res, name: str, path):

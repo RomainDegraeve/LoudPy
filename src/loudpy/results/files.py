@@ -141,3 +141,12 @@ def latest(folder, study: str, simulation: str | None = None) -> Path:
 
 
 __all__ = ["RESULTS", "result_path", "provenance", "stamp", "save", "results_of", "latest", "simulation_of"]
+
+
+def driver_modes(path, orders, f_max=None):
+    """A driver's modes (loudpy.physics.modal.DriverModes) of the azimuthal orders `orders` from the result file of
+    its lp.Modes study (format 3 or 2, or format 1), up to f_max — what lp.Driver.from_modes reads."""
+    from loudpy.physics.modal import DriverModes
+    from loudpy.results import load
+    return DriverModes.from_results(load(path), orders, f_max=f_max)
+

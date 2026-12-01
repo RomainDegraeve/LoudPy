@@ -16,7 +16,6 @@ KNOWN = {
     frozenset({"model", "scene"}): "lp.Model(cabinet, dim=3) makes an lp.Scene; model.script writes cabinets",
     frozenset({"model", "schema"}): "model.script writes a model or scene as code (a document's job: one script "
                                     "generator, in the document layer)",
-    frozenset({"physics", "results"}): "physics.modal reads a driver's modes from a result file",
     frozenset({"plot", "results"}): "results' convenience views (res.view, wall_view, Field.view) and exporters of "
                                     "figures and animations call loudpy.plot",
     frozenset({"results", "scene"}): "Driver.from_modes reads a result file (loudpy.results)",

@@ -220,8 +220,8 @@ class Driver:
         if motor is not None:
             raise ModelError(MOTOR_MOVED.format(where="lp.Driver.from_modes"))
         from loudpy.results import load
-        modes = DriverModes.from_eigen_h5(path, list(orders), f_max=f_max)
-        res = load(path)
+        res = load(path)                                              # (read once: its modes, its coil, its source)
+        modes = DriverModes.from_results(res, list(orders), f_max=f_max)
         items = (res.model.get("boundaries") or []) if res.model is not None else []
         coil_items = [b for b in items if b.get("type") == "Coil"]
         if coil is None:

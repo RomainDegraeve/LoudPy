@@ -96,18 +96,22 @@ def _coords(res, field) -> np.ndarray:
     raise ResultsError("these results store no mesh to place a point on")
 
 
-PARTS = {"driver": "a driver (its coil, its impedance)", "source": "what moves the air: the drivers, the walls, a panel"}
+PARTS = {"driver": "a driver (its coil, its impedance)", "source": "what moves the air: the drivers, the walls, a panel",
+         "panel": "the elastic walls, or one of their panels"}
 
 
 def _parts(res, field: str) -> list[str]:
     """The parts a quantity read from a part takes (PARTS): a scene's drivers; what moves its air (the drivers, the
-    walls, each panel) — [] for results that have none to choose from."""
+    walls, each panel); the walls and each panel — [] for results that have none to choose from."""
     if not is_scene(res):
         return []
     if field == "driver":
         return list(res.drivers)
-    out = []
     att = getattr(res, "attachments", None) or {}
+    if field == "panel":
+        panels = res.wall_panels if "walls" in att else []
+        return (["walls"] + ([f"panel {p}" for p in panels] if panels != ["walls"] else [])) if panels else []
+    out = []
     if "volume_disp" in (att.get("cavity") or {}) or "drive_volume_disp" in att:
         out.append("drivers")
     if "walls" in att:

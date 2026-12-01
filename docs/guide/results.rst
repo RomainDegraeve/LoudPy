@@ -101,7 +101,23 @@ node — frequency, node, x, y, z, the value (re, im):
 
 A scene's parts are places of their own quantities too (:doc:`plotting`): the coil current, the electrical impedance
 and the coil excursion of a driver (``{"kind": "on", "name": "woofer"}``; none named: the first driver), the volume
-velocity of the drivers, the walls or one panel (``"drivers"``, ``"walls"``, ``"panel back"``).
+velocity of the drivers, the walls or one panel (``"drivers"``, ``"walls"``, ``"panel back"``), the walls' RMS
+normal displacement (``"wall displacement"``, on the walls or one panel).
+
+**Exporting only what is chosen.** An export spec writes one quantity, on one place, nothing else —
+``lp.plot.export_spec(res, spec, folder)`` (the interface's Results ▸ Exports):
+
+.. code-block:: python
+
+   lp.plot.export_spec(modes, {"quantity": "displacement", "component": "z",       # each mode's mean u_z on a boundary
+                               "where": {"kind": "on", "name": "coil1", "reduce": "mean"},
+                               "export": {"format": "CSV", "file": "coil_modes"}}, "exports")
+   lp.plot.export_spec(res, {"quantity": "displacement", "where": {"kind": "on", "name": "fluidstructure1"},
+                             "export": {"format": "CSV", "file": "front", "layout": "rows"}}, "exports")
+
+With modes, each mode's frequency, damping ratio ζ and quality factor Q = 1/(2ζ) are written beside its values (CSV
+columns ``f [Hz]``, ``zeta``, ``Q``; MAT variables); ``layout="rows"`` writes one row per entry and node with the
+node's coordinates (r, z; x, y, z) for CSV and text — what a spreadsheet or another program reads directly.
 
 Derived fields
 --------------

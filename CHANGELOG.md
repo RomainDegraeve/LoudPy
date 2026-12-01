@@ -5,6 +5,12 @@ versions follow [Semantic Versioning](https://semver.org/) (0.x: the API may sti
 
 ## [Unreleased]
 
+- **Exports of exactly what is chosen (phase C4).** An export spec's `"layout": "rows"` writes one row per entry and
+  point with its coordinates (CSV, text); with modes, each mode's frequency, damping ratio and Q = 1/(2ζ) are written
+  beside its values (CSV columns, MAT variables). A scene's walls: "wall displacement" (RMS normal displacement
+  against frequency) on the walls or one panel. Physics no longer reads result files
+  (`DriverModes.from_results`; `loudpy.results.files.driver_modes(path, orders, f_max)` reads them).
+
 - **Layers checked (phase C5).** `tests/test_layers.py` computes the packages' import graph (in-function imports
   too, annotation-only ones left out) and fails on any new cycle; the cycles left are listed there with the
   responsibility that makes each (to move). Three are gone: the coil models (Semi, Leach, LR2, Wright) live in

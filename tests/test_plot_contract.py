@@ -9,6 +9,8 @@ not all NaN. A program that offers only what options() / every_spec() say theref
 import collections
 
 import matplotlib
+from pathlib import Path
+
 import numpy as np
 import pytest
 
@@ -283,6 +285,34 @@ def test_exports_of_any_data_and_field(kinds, tmp_path):
                                  {"quantity": "impedance", "name": "z", "export": {"format": "MAT", "file": "z"}}],
                              tmp_path / "plots", exports=tmp_path / "exports")
     assert sorted(p.relative_to(tmp_path).as_posix() for p in out) == ["exports/z.mat", "plots/s.png"]
+
+
+def test_an_export_on_a_part_says_each_modes_frequency_and_loss(kinds, tmp_path):
+    """Only what is chosen is written: a quantity on a named part (a boundary), reduced or along it; with modes,
+    each mode's frequency, damping ratio and Q beside its values; layout "rows": a row per mode and node with its
+    coordinates."""
+    from scipy.io import loadmat
+    modes = kinds["modes"]
+    part = lp.plot.where.places(modes, "u")[0]
+
+    def columns(path):
+        return [ln for ln in Path(path).read_text().splitlines() if ln.startswith("#")][-1].lstrip("# ").split(",")
+    mean = lp.plot.export_spec(modes, {"quantity": "displacement", "component": "z",
+                                       "where": {"kind": "on", "name": part, "reduce": "mean"},
+                                       "export": {"format": "CSV", "file": "mean"}}, tmp_path)
+    assert columns(mean)[:4] == ["mode", "f [Hz]", "zeta", "Q"]
+    table = np.loadtxt(mean, delimiter=",", comments="#")
+    np.testing.assert_allclose(table[:, 1], modes.values)                 # each mode's frequency, its ζ
+    np.testing.assert_allclose(table[:, 2], np.real(modes.extra("zeta")))
+    rows = lp.plot.export_spec(modes, {"quantity": "displacement", "component": "z",
+                                       "where": {"kind": "on", "name": part},
+                                       "export": {"format": "CSV", "file": "rows", "layout": "rows"}}, tmp_path)
+    head = columns(rows)
+    assert head[:4] == ["mode", "f [Hz]", "zeta", "Q"] and {"r [m]", "z [m]"} <= set(head)
+    mat = loadmat(lp.plot.export_spec(modes, {"quantity": "displacement", "component": "z",
+                                             "where": {"kind": "on", "name": part, "reduce": "max"},
+                                             "export": {"format": "MAT", "file": "m"}}, tmp_path))
+    np.testing.assert_allclose(np.ravel(mat["f_Hz"]), modes.values)
 
 
 def test_a_figure_with_its_script(kinds, tmp_path):

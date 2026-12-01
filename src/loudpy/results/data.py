@@ -360,6 +360,10 @@ class Data:
             vals = np.stack([vals.real, vals.imag], axis=2).reshape(len(x), -1)
         else:
             names = heads
+        extra = self._entries(list(self.coords)[0]) if self.ndim else {}
+        if extra:                                                     # (a mode: its frequency, ζ, Q first)
+            names = list(extra) + names
+            vals = np.column_stack([*extra.values(), vals])
         return [as_quantity(list(self.coords)[0]).column()] + names, x, vals
 
     def to_pandas(self):
@@ -382,7 +386,16 @@ class Data:
 
     def _header(self) -> dict:
         return {"quantity": self.quantity.name, "label": self.quantity.label, "unit": self.quantity.unit,
-                **{k: str(v) for k, v in self.meta.items() if k != "positions"}}
+                **{k: str(v) for k, v in self.meta.items() if k not in ("positions", "entries")}}
+
+    def _entries(self, dim: str) -> dict:
+        """The columns that go with each value of a coordinate (meta["entries"] = {"dim": …, columns}: a mode's
+        frequency, damping ratio and Q), when they match it."""
+        e = self.meta.get("entries") or {}
+        if e.get("dim") != dim:
+            return {}
+        cols = {k: np.asarray(v) for k, v in e.items() if k != "dim"}
+        return cols if all(len(v) == len(self.coords[dim]) for v in cols.values()) else {}
 
     def to_csv(self, path, layout: str = "columns"):
         """
@@ -392,9 +405,9 @@ class Data:
         MATLAB readmatrix / readtable, Excel. layout="rows": one row per value of every coordinate (an entry and a
         node: f, node, x, y, z, value — the places' coordinates when meta["positions"] has them).
         """
-        names, x, vals = self._rows() if layout == "rows" else self._columns()
         if layout not in ("columns", "rows"):
             raise ValueError(f"to_csv: layout 'columns' or 'rows', got {layout!r}")
+        names, x, vals = self._rows() if layout == "rows" else self._columns()
         head = "\n".join(f"{k}: {v}" for k, v in self._header().items())
 
         def write(tmp):
@@ -414,6 +427,9 @@ class Data:
             c = self.coords[d]
             names.append(as_quantity(d).column())
             cols.append(c[i] if c.dtype.kind in "fiuc" else i)
+            for k, v in self._entries(d).items():                     # (a mode: its frequency, ζ, Q)
+                names.append(k)
+                cols.append(v[i])
             if pos is not None and d in ("node", "s", "point") and len(pos) == len(c):
                 P = np.asarray(pos, float)
                 for k, axis in enumerate(("x", "y", "z") if P.shape[1] == 3 else ("r", "z")):
@@ -434,6 +450,8 @@ class Data:
         d = {mat_name(self.quantity.name): self.values}
         for k, c in self.coords.items():
             d[mat_name(k)] = c if c.dtype.kind in "fiuc" else c.astype(str)
+            for name, v in self._entries(k).items():                  # (a mode: its frequency, ζ, Q)
+                d[mat_name(name)] = v
         d["info"] = self._header() | {"dims": ",".join(self.dims)}
         return write_atomic(path, lambda tmp: savemat(tmp, d))
 

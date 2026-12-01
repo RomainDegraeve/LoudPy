@@ -317,12 +317,12 @@ def hemisphere_radiation(mesh_dir: Path, freqs, a=0.10, R=0.25, h=0.04, curved=F
 
 def driver_modes(mesh_dir: Path, cache_dir: Path, orders=(0, 1, 2), f_max=5000.0):
     """Fourier modes of the coarse loudspeaker, saved and read back as DriverModes."""
-    from loudpy.physics.modal import DriverModes
+    from loudpy.results.files import driver_modes
     h5 = cache_dir / "driver_modes.h5"
     study = lp.Modes(speaker_problem(mesh_dir))
     study.solve(f_max=f_max, f_min=20.0, orders=list(orders), n_per_shift=20)
     study.save(h5)
-    return DriverModes.from_eigen_h5(h5, list(orders), f_max=f_max)
+    return driver_modes(h5, list(orders), f_max=f_max)
 
 
 def driver_profiles():

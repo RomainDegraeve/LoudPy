@@ -117,6 +117,11 @@ QUANTITIES: dict[str, Quantity] = {
                                reads="driver"),
     "volume velocity": Quantity("Volume velocity", _volume_velocity, lambda r, at, s: _volume(r, _part(at)),
                                 where=("on",), reads="source"),
+    "wall displacement": Quantity("Wall displacement (RMS)",
+                                  lambda r: kind(r) == "frequency" and is_scene(r) and "walls" in (r.attachments or {}),
+                                  lambda r, at, s: r.wall_displacement(
+                                      None if _part(at) in (None, "walls") else _part(at).removeprefix("panel ")),
+                                  where=("on",), reads="panel"),
     "field": Quantity("A field at one entry", lambda r: bool(fields(r)), lambda r, at, s: None, where=()),
 }
 
