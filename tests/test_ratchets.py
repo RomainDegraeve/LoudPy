@@ -18,7 +18,8 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src" / "loudpy"
 LINTED = ["src", "tests", "examples"]
-NOT_KERNEL = ["src/loudpy/ui/*", "tests/test_ui*.py"]         # (the interface: its own checks)
+NOT_KERNEL = ["src/loudpy/ui/*", "tests/test_ui*.py", "tests/data/ui/*"]   # (the interface, its tests and their data:
+#                                                                               its own checks — test_ui_quality)
 
 AT_MOST = {                                                   # set 2026-12-02 from the counts of that day
     "broad except": 44,
