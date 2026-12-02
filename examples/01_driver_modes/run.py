@@ -28,7 +28,6 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "shared"))
 from speaker import woofer_model  # noqa: E402
 
-lp.set_verbosity("info")
 ORDERS = [0, 1, 2, 3]                 # azimuthal orders m
 F_MIN, F_MAX = 20.0, 12000.0          # band of the mode search [Hz]
 
@@ -58,6 +57,7 @@ def documents() -> list:
 
 
 if __name__ == "__main__":
+    lp.set_verbosity("info")                          # (here, not on import: documents() has no side effects)
     (doc,) = documents()
     doc.save(HERE / f"{doc.name}.loudpy.json")
     model.mesh(str(HERE / "meshes" / "woofer.msh"))

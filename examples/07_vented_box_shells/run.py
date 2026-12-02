@@ -33,9 +33,6 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "shared"))
 from speaker import WOOFER_MOTOR, woofer  # noqa: E402
 
-lp.set_verbosity("info")
-lp.plot.style.use()
-
 W, H, D, WALL = 0.16, 0.26, 0.18, 0.009              # inside width, height, depth; wall thickness [m]
 PORT = lp.cabinets.Port(at=(W / 2, WALL + 0.05), radius=0.02, length=0.10)   # under the woofer, through the front
 WOOFER_AT = (0.0, 0.045)                             # on the front panel, from its centre (seen from outside) [m]
@@ -138,6 +135,8 @@ def documents(rigid_scene=None) -> list:
 
 
 if __name__ == "__main__":
+    lp.set_verbosity("info")                          # (here, not on import: documents() has no side effects)
+    lp.plot.style.use()
     if "--smoke" in sys.argv:
         FREQS = np.array([40.0, 62.0, 150.0, 400.0, 900.0])
     for d in ("plots/", "exports/"):

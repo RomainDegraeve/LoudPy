@@ -35,8 +35,6 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "shared"))
 from speaker import FC, TWEETER_PAD, cab, crossover, newest, placed  # noqa: E402
 
-lp.set_verbosity("info")
-lp.plot.style.use()
 BANDS = [(20.0, 700.0), (700.0, 1300.0), (1300.0, 2000.0)]                 # one air mesh each [Hz]
 FREQS = np.unique(np.round(np.geomspace(20.0, BANDS[-1][1], 90)))         # [Hz]
 
@@ -111,6 +109,8 @@ def documents() -> list:
 
 
 if __name__ == "__main__":
+    lp.set_verbosity("info")                          # (here, not on import: documents() has no side effects)
+    lp.plot.style.use()
     if "--smoke" in sys.argv:
         FREQS = np.array([50.0, 150.0, 400.0, 900.0, 1800.0])
     (HERE / "exports").mkdir(parents=True, exist_ok=True)

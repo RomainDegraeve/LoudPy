@@ -13,10 +13,20 @@ or configure the "loudpy" logger like any other (logging.basicConfig, handlers, 
 from __future__ import annotations
 
 import logging
+import sys
 
 logger = logging.getLogger("loudpy")
 logger.addHandler(logging.NullHandler())          # silent unless the application configures logging
 _handler: logging.Handler | None = None
+
+
+class _Console(logging.StreamHandler):
+    """The console: sys.stderr as it is at each message — one replaced later (a notebook's, a test's capture) is
+    followed, never the stream that was current when the handler was made."""
+
+    def emit(self, record):
+        self.stream = sys.stderr
+        super().emit(record)
 
 
 def set_verbosity(level="info") -> None:
@@ -24,7 +34,7 @@ def set_verbosity(level="info") -> None:
     Adds one console handler to the "loudpy" logger (once)."""
     global _handler
     if _handler is None:
-        _handler = logging.StreamHandler()
+        _handler = _Console()
         _handler.setFormatter(logging.Formatter("%(message)s"))
         logger.addHandler(_handler)
         logger.propagate = False

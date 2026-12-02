@@ -189,6 +189,22 @@ def test_set_verbosity_prints_progress(capsys):
     assert "hello from loudpy" in capsys.readouterr().err
 
 
+def test_messages_go_to_the_current_stderr(monkeypatch):
+    """The console handler writes to sys.stderr as it is at each message (one replaced later: a notebook's, a test's
+    capture) — not to the stream current when lp.set_verbosity first made it."""
+    import io
+    import logging
+    import sys
+
+    import loudpy as lp
+    lp.set_verbosity("info")
+    other = io.StringIO()
+    monkeypatch.setattr(sys, "stderr", other)
+    logging.getLogger("loudpy.test").info("to the stream of now")
+    lp.set_verbosity("warning")
+    assert "to the stream of now" in other.getvalue()
+
+
 def test_rayleigh_damping_from_a_materials_loss_factor():
     """A solid with Rayleigh damping (the default) on a material with a loss factor and no Rayleigh fit: the fit of
     that loss factor (as the library's: eta at 100 Hz and 1 kHz); a material with neither: a clear refusal."""

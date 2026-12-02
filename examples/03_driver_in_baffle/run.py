@@ -32,8 +32,6 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "shared"))
 from speaker import FREQS_2D, WOOFER_BAFFLE, WOOFER_MOTOR, woofer_in_baffle, woofer_model  # noqa: E402
 
-lp.set_verbosity("info")
-lp.plot.style.use()
 FREQS = FREQS_2D                                                          # 20 Hz – 20 kHz, 181 [Hz]
 BANDS = [20.0, 400.0, 1500.0, 4000.0, 8000.0, 14000.0]                    # a new air mesh at each [Hz]
 VOLTS = 2.83
@@ -114,6 +112,8 @@ def documents() -> list:
 
 
 if __name__ == "__main__":
+    lp.set_verbosity("info")                          # (here, not on import: documents() has no side effects)
+    lp.plot.style.use()
     stored = {}
     for doc, (t, m) in zip(documents(), MODELS.items()):
         doc.save(HERE / f"{doc.name}.loudpy.json")

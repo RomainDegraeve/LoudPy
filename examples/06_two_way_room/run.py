@@ -33,7 +33,6 @@ EXAMPLES = HERE.parent
 sys.path.insert(0, str(EXAMPLES / "shared"))
 from speaker import cab, crossover, placed  # noqa: E402
 
-lp.set_verbosity("info")
 F_MAX = 400.0                                                             # [Hz]
 FREQS = np.arange(20.0, F_MAX + 1e-9, 2.0)                                # [Hz]
 FLOOR = -0.6                                                              # the speaker on a 60 cm stand [m]
@@ -73,6 +72,7 @@ def documents() -> list:
 
 
 if __name__ == "__main__":
+    lp.set_verbosity("info")                          # (here, not on import: documents() has no side effects)
     if "--smoke" in sys.argv:
         FREQS = np.array([30.0, 60.0, 120.0, 250.0, 380.0])
     print(ROOM.faces())
