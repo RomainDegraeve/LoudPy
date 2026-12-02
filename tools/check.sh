@@ -9,6 +9,14 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 export NUMBA_CACHE_DIR=${NUMBA_CACHE_DIR:-/tmp/loudpy_numba} MPLBACKEND=Agg
+# this tree's loudpy: in another worktree the editable install would import the main checkout's — the suite would
+# then check (and stamp) code other than this commit's
+export PYTHONPATH="$(pwd -P)/src${PYTHONPATH:+:$PYTHONPATH}"
+imported=$(python3 -c "import loudpy, pathlib; print(pathlib.Path(loudpy.__file__).resolve().parent)")
+if [[ "$imported" != "$(pwd -P)/src/loudpy" ]]; then
+  echo "check: python3 imports loudpy from $imported, not from this tree ($(pwd -P)/src/loudpy)" >&2
+  exit 1
+fi
 STAMPS="$(git rev-parse --path-format=absolute --git-common-dir)/loudpy-checked"
 
 if [[ "${1:-}" == "--install-hooks" ]]; then        # git's own hooks: shared by every worktree of this clone
