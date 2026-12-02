@@ -81,10 +81,27 @@ def _silent(res, spec):
         assert np.abs(out.deformed_points() - rest).max() > 0, f"deform on, nothing moves: {spec}"
 
 
+OFFERED = {                                                  # the quantities each kind of result must offer
+    "voltage": {"spl", "pressure", "displacement", "velocity", "acceleration", "impedance", "field"},   # (4 f:
+    # no Thiele–Small fit — tests/test_derived_values plots its table)
+    "modes": {"displacement", "mode table", "field"},
+    "time": {"displacement", "velocity", "acceleration", "field"},
+    "sweep": {"displacement", "mode table", "field"},
+}
+
+
 @pytest.mark.parametrize("name", [pytest.param("voltage", marks=pytest.mark.slow), "modes", "time", "sweep"])
 def test_every_offered_spec_works(kinds, name, tmp_path):
+    """Every spec offered resolves, draws and exports — strict: an error while offering or evaluating a choice is
+    raised (it left the choice out without a word: a broken quantity looked "not offered"), and the quantities each
+    kind of result must offer are there."""
+    from loudpy.plot.catalog import quantities, strict
     res = kinds[name]
-    specs = list(every_spec(res))
+    run = res.results[0] if getattr(res, "is_sweep", False) else res
+    with strict():
+        missing = OFFERED[name] - set(quantities(run))
+        assert not missing, f"{name}: {sorted(missing)} not offered"
+        specs = list(every_spec(res))
     assert len(specs) > 30, f"{name}: only {len(specs)} specs offered"
     failed, seen, views = [], set(), {}
     for spec in specs:

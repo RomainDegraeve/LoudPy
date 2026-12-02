@@ -295,7 +295,7 @@ class Data:
         x = np.real(self.values[i0:])
         n = len(x)
         w = np.hanning(n) if window == "hann" else np.ones(n)
-        X = np.fft.rfft(x * (w[:, None] if x.ndim > 1 else w), axis=0) * 2.0 / (n * w.mean())
+        X = np.fft.rfft(x * w.reshape((-1,) + (1,) * (x.ndim - 1)), axis=0) * 2.0 / (n * w.mean())
         X[0] /= 2.0                                                   # (single-sided: the mean once,
         if n % 2 == 0:                                                #  and the Nyquist bin of an even n)
             X[-1] /= 2.0

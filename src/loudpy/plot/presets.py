@@ -96,6 +96,15 @@ def _candidates(res) -> list[tuple[str, dict]]:
     if kind == "time" and "displacement" in q and pt_u:
         out.append(("Spectrum at a point", {"quantity": "displacement", "where": pt_u, "component": "z",
                                             "transform": "spectrum", "style": {"show": "db", "xscale": "log"}}))
+    if "u" in f and not is_scene(res) and dim_of(res) == 2:
+        out.append(("Structure revolved (3D)", {"quantity": "field", "field": "u",       # (seen in 3D, deformed)
+                                                "style": {"revolve": 270.0, "deform": True}}))
+    if "mode table" in q:
+        out.append(("Mode table", {"quantity": "mode table"}))
+    if "thiele-small" in q:
+        out.append(("Thiele–Small parameters", {"quantity": "thiele-small"}))
+    if "probe signal" in q:
+        out.append(("Signals at the probes", {"quantity": "probe signal"}))
     return out
 
 

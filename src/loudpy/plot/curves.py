@@ -231,3 +231,22 @@ def data(d, ax=None, kind=None, **kwargs):
     if kind == "polar":
         return polar(d, ax=ax, **kwargs)
     raise ValueError(f"unknown kind {kind!r}: 'line', 'map' or 'polar'")
+
+
+@style.styled
+def directivity(res, f, radius: float | None = None, angles=None, center=None, axis="z", toward="x",
+                normalize: bool = True, mirror: bool | None = None, ax=None, **kwargs):
+    """
+    Polar SPL at the frequencies f on an arc of `radius` around `center`, angles [°] from `axis`. 2D results
+    (res.directivity): centre on the baffle and radius read from the mesh by default, mirrored to −θ … θ (both sides
+    of the axis; mirror=False: 0 … θ only); 3D scenes: radius and centre needed, in the plane of `axis` and `toward`,
+    default −180 … 180°. normalize: dB re the 0° direction. Returns the polar axes.
+    """
+    if type(res).__name__ == "SceneResults":
+        d = res.directivity(radius, angles, center, mirror=bool(mirror), axis=axis, toward=toward)
+    else:
+        d = res.directivity(radius, angles, center, mirror=True if mirror is None else mirror)
+    d = d.sel(f=list(np.atleast_1d(f)))
+    if normalize:
+        d = d.normalize(angle=0)
+    return polar(d, ax=ax, **kwargs)

@@ -40,7 +40,7 @@ import numpy as np
 
 from loudpy.errors import ResultsError
 from loudpy.plot import display
-from loudpy.plot.catalog import (COUPLED, QUANTITIES, TRANSFORMS, Quantity, field_at, fields,  # noqa: F401
+from loudpy.plot.catalog import (COUPLED, QUANTITIES, STRICT, TRANSFORMS, Quantity, field_at, fields,  # noqa: F401
                                  quantities, transform, transforms)
 from loudpy.plot.where import default as default_where
 from loudpy.results.quantities import pretty
@@ -288,8 +288,8 @@ class PlotSpec:
         show_ = style.get("show")
         self._check_show(d, comp, show_)
         dims = [n for n in d.dims if n != "component" or comp == "vector"]
-        offered = views_for(dims, cplx, comp, _dim(res))
-        view = self.view or _default_view(dims, self.where)
+        offered = ["table"] if q.view == "table" else views_for(dims, cplx, comp, _dim(res))   # (a table of numbers)
+        view = self.view or q.view or _default_view(dims, self.where)
         if not self.view and view not in offered:                     # (a plane's vector: no map, its curves)
             view = offered[0]
         if view not in offered:
@@ -595,6 +595,8 @@ def options(res, spec: dict | PlotSpec) -> dict:
         try:
             f = field_at(run, name, k)
         except Exception:                                            # noqa: BLE001
+            if STRICT[0]:
+                raise
             return out
         comp = PlotSpec._component(f, s.component or None) if (not s.component or s.component in
                                                                 display.components(f)) else None
@@ -620,6 +622,8 @@ def options(res, spec: dict | PlotSpec) -> dict:
     try:
         d = s.evaluate(run)
     except Exception:                                                # noqa: BLE001  (an unfinished spec)
+        if STRICT[0]:
+            raise
         return out
     comp = s.component or None
     if display.components(d):
@@ -627,7 +631,7 @@ def options(res, spec: dict | PlotSpec) -> dict:
         comp = PlotSpec._component(d, comp if comp in out["component"] else None)
     out["show"] = shows_for(d, comp)
     dims = [n for n in d.dims if n != "component" or comp == "vector"]
-    out["view"] = views_for(dims, display.is_complex(d), comp, _dim(run))
+    out["view"] = ["table"] if q.view == "table" else views_for(dims, display.is_complex(d), comp, _dim(run))
     out["axes"] = [n for n in dims if n != "component"]
     return out
 

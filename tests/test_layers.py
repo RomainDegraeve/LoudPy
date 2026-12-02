@@ -73,3 +73,29 @@ def test_no_new_cycles_between_packages():
         f"{a} ↔ {b} ({edges[(a, b)][:3]} / {edges[(b, a)][:3]})" for a, b in (sorted(c) for c in new))
     gone = [c for c in KNOWN if c not in cycles]
     assert not gone, f"cycles gone (good): take them out of KNOWN: {[sorted(c) for c in gone]}"
+
+
+def test_the_plot_data_layer_needs_no_matplotlib():
+    """PlotSpec, its catalog, places, presets and ExportSpec load without matplotlib (an optional dependency): a
+    document's plots are checked and exports written without it; drawing says what to install."""
+    import subprocess
+    import sys
+    code = """
+import sys, importlib.abc
+class Block(importlib.abc.MetaPathFinder):
+    def find_spec(self, name, path, target=None):
+        if name == "matplotlib" or name.startswith("matplotlib."):
+            raise ImportError("blocked")
+sys.meta_path.insert(0, Block())
+import loudpy as lp
+from loudpy.plot import PlotSpec, presets, catalog, where
+from loudpy.exports import ExportSpec
+try:
+    lp.plot.field
+except ImportError as e:
+    assert "matplotlib" in str(e)
+else:
+    raise SystemExit("drawing loaded without matplotlib?")
+"""
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120)
+    assert out.returncode == 0, out.stderr[-2000:]

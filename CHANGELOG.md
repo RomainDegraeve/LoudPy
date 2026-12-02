@@ -5,6 +5,16 @@ versions follow [Semantic Versioning](https://semver.org/) (0.x: the API may sti
 
 ## [Unreleased]
 
+- **One plotting system, part 1.** The mode table, the Thiele–Small parameters and the probes' signals are plottable
+  quantities ("mode table", "thiele-small", "probe signal": tables of numbers, kept and exported like any plot), with
+  ready-made plots, and "Structure revolved (3D)"; a quantity may name its own view (Quantity.view). The plot
+  contract runs strict (`loudpy.plot.catalog.strict()`: an error while offering or evaluating a choice is raised —
+  it left the choice out without a word) and checks the quantities each kind of result offers; it found two: the
+  spectrum of a quantity on a line (time × points × components) failed (its window was shaped for one or two
+  dimensions), and the Thiele–Small parameters were offered where their fit cannot be made. `lp.plot`'s data layer
+  (PlotSpec, its catalog and places, presets, options) loads without matplotlib; the drawing is imported on first
+  use (`lp.plot.directivity` lives in loudpy.plot.curves).
+- Values with their unit as read in plot controls and titles (`loudpy.results.quantities.pretty`: 14.71 kHz, 250 µs).
 - **Honest "out of date" marks.** The meshes of lp.InBaffle / lp.FreeAir no longer hash their module's source (a
   comment or a typing note made every mesh and every result on it stale): an explicit `air2d.DRAWING` version, and a
   test that fails when the drawing changes without it (tests/data/air2d_drawing.json). A result made by a study the

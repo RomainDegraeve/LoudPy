@@ -23,6 +23,21 @@ from loudpy.errors import ResultsError
 from loudpy.plot.where import is_scene
 
 PLACES = ("point", "line", "arc", "plane", "on")
+STRICT = [False]                                       # strict(): errors raised where a choice is otherwise left out
+
+
+class strict:
+    """with strict(): an error while offering or evaluating a choice is raised instead of leaving the choice out (the
+    plot contract's tests: a broken quantity no longer hides as "not offered")."""
+
+    def __enter__(self):
+        self._was = STRICT[0]
+        STRICT[0] = True
+        return self
+
+    def __exit__(self, *exc):
+        STRICT[0] = self._was
+        return False
 COUPLED = "p+u"                                                       # the pressure and the structure together
 TRANSFORMS = {"": "none", "spectrum": "spectrum (FFT of the time signal)",
               "impulse": "impulse response (inverse FFT of the frequency response)"}
@@ -37,6 +52,7 @@ class Quantity:
     evaluate: Callable
     where: tuple = PLACES
     reads: str | None = None
+    view: str = ""                                     # its view when none is asked ("table": a table of numbers)
 
 
 def names(res) -> list:
@@ -103,6 +119,78 @@ def _volume(res, name):
     return res.wall_volume_velocity(None if name == "walls" else name.removeprefix("panel "))
 
 
+TS_UNITS = dict(Re="Ω", Le="H·s^(1−n)", n="", Bl="T·m", fs="Hz", Mms="kg", Cms="m/N", Rms="kg/s", Qms="", Qes="",
+                Qts="", Sd="m²", Vas="m³")
+
+
+def _mode_table(res):
+    """Each mode's frequency, damping ratio, Q and azimuthal order: lp.Data over (mode, column)."""
+    import numpy as np
+    from loudpy.results.data import Data
+    from loudpy.results.table import entries_of
+    e = entries_of(res)
+    cols = [k for k in ("f [Hz]", "zeta", "Q", "m") if k in e.keys]
+    v = np.column_stack([np.asarray(e.keys[k], float) for k in cols])
+    return Data(v, {"mode": np.arange(len(v)), "column": np.array(cols)}, "mode table", label="Mode table")
+
+
+_TS: dict = {}                                                        # id(res) → (res, whether its fit can be made)
+
+
+def _voltage_driven(res) -> bool:
+    """A frequency response driven by a voltage, not a scene's, whose Thiele–Small fit can be made (enough
+    frequencies around the resonance): computed once per result."""
+    drive = ((getattr(res, "study", None) or {}).get("drive") or {})
+    if kind(res) != "frequency" or is_scene(res) or drive.get("type") != "Voltage":
+        return False
+    hit = _TS.get(id(res))
+    if hit is None or hit[0] is not res:
+        try:
+            res.thiele_small()
+            ok = True
+        except ResultsError:                                          # (too few frequencies, no motor recorded)
+            ok = False
+        if len(_TS) > 16:
+            _TS.clear()
+        hit = _TS[id(res)] = (res, ok)
+    return hit[1]
+
+
+def _thiele_small(res):
+    """The Thiele–Small parameters (Results.thiele_small): lp.Data over "parameter" (each with its unit)."""
+    import numpy as np
+    from loudpy.results.data import Data
+    ts = res.thiele_small()
+    names = [f"{k} [{TS_UNITS[k]}]" if TS_UNITS.get(k) else k for k in ts]
+    return Data(np.array([float(np.real(v)) for v in ts.values()]), {"parameter": np.array(names)}, "thiele-small",
+                label="Thiele–Small parameters")
+
+
+def _probed(res) -> bool:
+    from loudpy.results.output import probe_names
+    return kind(res) in ("time", "frequency") and bool(probe_names(res))
+
+
+def _probe_signals(res):
+    """Every probe's recorded displacement (or the first field they all recorded), full rate: lp.Data over (t | f,
+    probe[, component])."""
+    import numpy as np
+    from loudpy.results.data import Data
+    from loudpy.results.output import PROBES, probe_names
+    probes = probe_names(res)
+    att = res.attachments.get(PROBES) or {}
+    recorded = [{k.split(":", 1)[1] for k in att if k.startswith(f"{p}:")} for p in probes]
+    common = set.intersection(*recorded) if recorded else set()
+    field = "u" if "u" in common else (sorted(common) or ["u"])[0]
+    datas = [res.probe_signal(p, field) for p in probes]
+    first = list(datas[0].coords)[0]
+    v = np.stack([np.asarray(d.values) for d in datas], axis=1)
+    coords = {first: np.asarray(datas[0].coords[first]), "probe": np.array(probes)}
+    if v.ndim == 3:
+        coords["component"] = np.asarray(datas[0].coords["component"])
+    return Data(v, coords, datas[0].quantity, label=f"{field} at the probes")
+
+
 QUANTITIES: dict[str, Quantity] = {
     "spl": Quantity("SPL", lambda r: kind(r) == "frequency" and _pressure(r), lambda r, at, s: r.spl(at=at),
                     reads="p"),
@@ -129,6 +217,11 @@ QUANTITIES: dict[str, Quantity] = {
                                   lambda r, at, s: r.wall_displacement(
                                       None if _part(at) in (None, "walls") else _part(at).removeprefix("panel ")),
                                   where=("on",), reads="panel"),
+    "mode table": Quantity("Mode table", lambda r: kind(r) == "modes", lambda r, at, s: _mode_table(r), where=(),
+                           view="table"),
+    "thiele-small": Quantity("Thiele–Small parameters", _voltage_driven, lambda r, at, s: _thiele_small(r), where=(),
+                             view="table"),
+    "probe signal": Quantity("Signals at the probes", _probed, lambda r, at, s: _probe_signals(r), where=()),
     "field": Quantity("A field at one entry", lambda r: bool(fields(r)), lambda r, at, s: None, where=()),
 }
 
@@ -141,6 +234,8 @@ def quantities(res) -> list[str]:
             if q.offered(res):
                 out.append(name)
         except Exception:                                            # noqa: BLE001  (results without that part)
+            if STRICT[0]:
+                raise
             continue
     return out
 

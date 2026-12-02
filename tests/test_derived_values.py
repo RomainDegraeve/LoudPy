@@ -61,6 +61,12 @@ def test_thiele_small_of_a_lumped_driver(verify):
            max(abs(ts[k] / v - 1) for k, v in exact.items()), bound=1e-9, reference="the lumped model's own values")
     for k, v in exact.items():
         assert ts[k] == pytest.approx(v, rel=1e-9), k
+    from loudpy.plot.catalog import quantities
+    from loudpy.plot.spec import PlotSpec
+    assert "thiele-small" in quantities(res)                          # (a plot of its own: a table, kept like any)
+    out = PlotSpec(quantity="thiele-small").resolve(res)
+    assert out.view == "table" and "fs [Hz]" in list(out.data.coords["parameter"])
+    assert out.data.values[list(out.data.coords["parameter"]).index("fs [Hz]")] == pytest.approx(exact["fs"])
 
 
 def test_thiele_small_of_the_speaker(mesh_dir):

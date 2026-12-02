@@ -47,50 +47,49 @@ lp.plot.style.reset() restores matplotlib's defaults.
 """
 from __future__ import annotations
 
-import numpy as np
+import importlib
 
-try:
-    import matplotlib  # noqa: F401
-except ImportError as e:                                  # an optional dependency
-    raise ImportError("lp.plot needs matplotlib: pip install 'loudpy[plot]'") from e
-
-from loudpy.plot import style
-from loudpy.plot.animate import animate
-from loudpy.plot.curves import data, line, map, polar
-from loudpy.plot.fields import boundary, coupled_modes, field, mode_chart, modes
-from loudpy.plot.scene3d import Camera, default_cameras
-from loudpy.plot.selection import selection
-from loudpy.plot.html import html
-from loudpy.plot.view3d import View3D
+# the data layer — PlotSpec, its catalog of quantities and places, presets, style options: no matplotlib (a
+# document's plots are checked, exports written, the interface's forms filled without it)
 from loudpy.plot.spec import PlotSpec, export_figure, export_spec, save_plots
 from loudpy.plot.presets import presets
 from loudpy.plot import options
 from loudpy.plot import catalog, display, where
-from loudpy.plot.draw import balloon, bode, nyquist, table
 
-figure = style.figure
-save = style.save
-pdf_pages = style.pdf_pages
-label_panels = style.label_panels
+# the drawing — matplotlib, pyvista: imported on first use (lp.plot.field, lp.plot.style …)
+_DRAWING = {"style": ("loudpy.plot.style", None), "animate": ("loudpy.plot.animate", "animate"),
+            "data": ("loudpy.plot.curves", "data"), "line": ("loudpy.plot.curves", "line"),
+            "map": ("loudpy.plot.curves", "map"), "polar": ("loudpy.plot.curves", "polar"),
+            "directivity": ("loudpy.plot.curves", "directivity"),
+            "boundary": ("loudpy.plot.fields", "boundary"), "coupled_modes": ("loudpy.plot.fields", "coupled_modes"),
+            "field": ("loudpy.plot.fields", "field"), "mode_chart": ("loudpy.plot.fields", "mode_chart"),
+            "modes": ("loudpy.plot.fields", "modes"), "Camera": ("loudpy.plot.scene3d", "Camera"),
+            "default_cameras": ("loudpy.plot.scene3d", "default_cameras"),
+            "selection": ("loudpy.plot.selection", "selection"), "html": ("loudpy.plot.html", "html"),
+            "View3D": ("loudpy.plot.view3d", "View3D"), "balloon": ("loudpy.plot.draw", "balloon"),
+            "bode": ("loudpy.plot.draw", "bode"), "nyquist": ("loudpy.plot.draw", "nyquist"),
+            "table": ("loudpy.plot.draw", "table"), "figure": ("loudpy.plot.style", "figure"),
+            "save": ("loudpy.plot.style", "save"), "pdf_pages": ("loudpy.plot.style", "pdf_pages"),
+            "label_panels": ("loudpy.plot.style", "label_panels")}
 
 
-@style.styled
-def directivity(res, f, radius: float | None = None, angles=None, center=None, axis="z", toward="x",
-                normalize: bool = True, mirror: bool | None = None, ax=None, **kwargs):
-    """
-    Polar SPL at the frequencies f on an arc of `radius` around `center`, angles [°] from `axis`. 2D results
-    (res.directivity): centre on the baffle and radius read from the mesh by default, mirrored to −θ … θ (both sides
-    of the axis; mirror=False: 0 … θ only); 3D scenes: radius and centre needed, in the plane of `axis` and `toward`,
-    default −180 … 180°. normalize: dB re the 0° direction. Returns the polar axes.
-    """
-    if type(res).__name__ == "SceneResults":
-        d = res.directivity(radius, angles, center, mirror=bool(mirror), axis=axis, toward=toward)
-    else:
-        d = res.directivity(radius, angles, center, mirror=True if mirror is None else mirror)
-    d = d.sel(f=list(np.atleast_1d(f)))
-    if normalize:
-        d = d.normalize(angle=0)
-    return polar(d, ax=ax, **kwargs)
+def __getattr__(name: str):
+    """lp.plot's drawing functions, imported on first use (module docstring)."""
+    if name not in _DRAWING:
+        raise AttributeError(f"module 'loudpy.plot' has no attribute {name!r}")
+    try:
+        import matplotlib  # noqa: F401
+    except ImportError as e:                              # an optional dependency
+        raise ImportError("lp.plot's drawing needs matplotlib: pip install 'loudpy[plot]'") from e
+    module, attr = _DRAWING[name]
+    m = importlib.import_module(module)
+    value = m if attr is None else getattr(m, attr)
+    globals()[name] = value
+    return value
+
+
+def __dir__():
+    return sorted(list(globals()) + list(_DRAWING))
 
 
 __all__ = ["selection", "html", "style", "figure", "save", "pdf_pages", "label_panels", "data", "line", "map",
