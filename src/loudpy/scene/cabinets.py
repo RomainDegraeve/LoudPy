@@ -239,7 +239,7 @@ class Box:
                 raise ModelError(f"lp.cabinets.Box: port at {p.at} (radius {p.radius} m) is not on the front face")
 
     # the front planes come from the drivers (placed with at=), or the box has its own front panel (lp.Mount)
-    def for_drivers(self, drivers) -> "Box":
+    def for_drivers(self, drivers) -> Box:
         """The box for the placed drivers (called by lp.Scene). Drivers placed with at= set the front planes (they
         lie on the front face, overlap neither each other nor a port); drivers placed with mount= (lp.Mount) are put
         on their panel — the box then has its own front panel (front_wall, else wall) — and the panel is opened for
@@ -492,7 +492,7 @@ class Step:
         if self.path.suffix.lower() not in (".step", ".stp", ".iges", ".igs", ".brep", ".brp"):
             raise ModelError(f"lp.cabinets.Step: {self.path.name} is not a STEP / IGES / BREP file")
 
-    def for_drivers(self, drivers) -> "Step":
+    def for_drivers(self, drivers) -> Step:
         """The cabinet with the placed drivers (their holes are plugged; called by lp.Scene); drivers placed with
         mount= (lp.Mount) are put on their panel (Step.panels(): a face of a file of faces, an outer face of a wall
         solid) and the panel is opened for them, as on an lp.cabinets.Box."""

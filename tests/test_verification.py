@@ -17,7 +17,6 @@ import pytest
 import loudpy as lp
 from support import current_api as api
 
-
 # ── clamped circular plate (Kirchhoff) ───────────────────────────────────────
 E, NU, RHO, A, H = 2.1e11, 0.3, 7850.0, 0.1, 0.002
 # λ²_mn of the clamped circular plate (Leissa, Vibration of Plates, NASA SP-160, table 2.1)

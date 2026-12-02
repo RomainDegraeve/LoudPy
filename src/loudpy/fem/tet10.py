@@ -14,8 +14,7 @@ from __future__ import annotations
 import numpy as np
 import scipy.sparse as sp
 
-from loudpy.fem.kernels import (boundary_load_kernel, laplace_kernel, mass_kernel, quadrature_points,
-                                tabulate)
+from loudpy.fem.kernels import boundary_load_kernel, laplace_kernel, mass_kernel, quadrature_points, tabulate
 from loudpy.fem.quadrature import QuadratureRule, quadrature
 from loudpy.fem.reference import lagrange
 

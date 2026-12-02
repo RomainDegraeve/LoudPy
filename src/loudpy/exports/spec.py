@@ -89,7 +89,7 @@ class ExportSpec:
         return out
 
     @classmethod
-    def from_dict(cls, d: dict) -> "ExportSpec":
+    def from_dict(cls, d: dict) -> ExportSpec:
         """A spec from plain data (unknown keys refused); an export saved before ExportSpec (a PlotSpec with
         "export": {"format", "file", "entries", "layout", "values"}) is read as one."""
         d = copy.deepcopy(dict(d))
@@ -102,7 +102,7 @@ class ExportSpec:
         return cls(**d)
 
     @classmethod
-    def from_plot(cls, plot: dict) -> "ExportSpec":
+    def from_plot(cls, plot: dict) -> ExportSpec:
         """The data of a plot (a PlotSpec dict; with "export": a kept export) as an export: its quantity at its
         place over every entry (a field at the entry it shows, or at every entry), as shown."""
         p = dict(plot)

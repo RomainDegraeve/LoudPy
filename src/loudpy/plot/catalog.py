@@ -16,8 +16,8 @@ transform and the view are chosen afterwards (loudpy.plot.display, loudpy.plot.s
 """
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Callable
 
 from loudpy.errors import ResultsError
 from loudpy.plot.where import is_scene
@@ -171,6 +171,7 @@ def over_names(each: list, names: list, dim: str):
     """The same quantity read several times (on several parts, at each node of a circuit …) as one lp.Data over a
     last dimension `dim` named by `names`."""
     import numpy as np
+
     from loudpy.results.data import Data
     first = each[0]
     for d, n in zip(each, names):
@@ -210,6 +211,7 @@ TS_UNITS = dict(Re="Ω", Le="H·s^(1−n)", n="", Bl="T·m", fs="Hz", Mms="kg", 
 def _mode_table(res):
     """Each mode's frequency, damping ratio, Q and azimuthal order: lp.Data over (mode, column)."""
     import numpy as np
+
     from loudpy.results.data import Data
     from loudpy.results.table import entries_of
     e = entries_of(res)
@@ -241,6 +243,7 @@ def _voltage_driven(res) -> bool:
 def _thiele_small(res):
     """The Thiele–Small parameters (Results.thiele_small): lp.Data over "parameter" (each with its unit)."""
     import numpy as np
+
     from loudpy.results.data import Data
     ts = res.thiele_small()
     names = [f"{k} [{TS_UNITS[k]}]" if TS_UNITS.get(k) else k for k in ts]
@@ -257,6 +260,7 @@ def _probe_signals(res):
     """Every probe's recorded displacement (or the first field they all recorded), full rate: lp.Data over (t | f,
     probe[, component])."""
     import numpy as np
+
     from loudpy.results.data import Data
     from loudpy.results.output import PROBES, probe_names
     probes = probe_names(res)

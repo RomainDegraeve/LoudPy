@@ -90,7 +90,7 @@ class Parameters(Mapping):
     def __len__(self):
         return len(self._values)
 
-    def with_(self, **changes) -> "Parameters":
+    def with_(self, **changes) -> Parameters:
         """A copy with some values changed (only existing names)."""
         unknown = set(changes) - set(self._values)
         if unknown:

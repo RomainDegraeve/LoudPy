@@ -220,7 +220,7 @@ class Mesh:
 
     # ── builders ───────────────────────────────────────────────────────────
     @classmethod
-    def from_axisymmetric(cls, domains, boundaries, nodes, path=None) -> "Mesh":
+    def from_axisymmetric(cls, domains, boundaries, nodes, path=None) -> Mesh:
         """From the 2D mesher output (TR6_Surfs domains, L3_Edges boundaries, Nodes)."""
         from loudpy.fem.reference import cell_type_name
         groups = {}
@@ -292,6 +292,7 @@ def _holding_spheres(X, pts) -> np.ndarray:
 def _locate_among(X, dim, n_nodes, pts, scale, n_candidates, tol):
     """_locate with the n_candidates cells of the nearest centres."""
     from scipy.spatial import cKDTree
+
     from loudpy.fem.reference import element_for_cells
     elem = element_for_cells(dim, n_nodes)
     ref = elem.cell

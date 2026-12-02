@@ -54,6 +54,7 @@ def animate(source, path, *, name: str = "u", deformed: bool = True, scale: floa
     kwargs    : passed to lp.plot.field (xlim, ylim, mirror, cmap …)
     """
     import matplotlib.pyplot as plt
+
     from loudpy.plot.fields import field as draw
     frames = _frames(source, name, start, duration, fps, n_periods)
     if not frames:

@@ -13,11 +13,10 @@ The legacy arrays below (7-point triangle rule with 8 digits, 3- and 4-point Gau
 the former P2 kernels use; they stay as they are so that the former operators can be reproduced exactly.
 """
 from dataclasses import dataclass
-from functools import lru_cache
+from functools import cache
 
 import numpy as np
 from scipy.special import roots_jacobi
-
 
 GAUSS_TR6_7pts = np.array([
         [1/3, 1/3, 0.225],
@@ -39,9 +38,9 @@ GAUSS_TR6_7pts = np.array([
 
 
 GAUSS_L3_4pts =  np.array([
-    [0.339981043584856, 0.652145154862546], 
-    [-0.339981043584856, 0.652145154862546], 
-    [0.861136311594053,  0.347854845137454], 
+    [0.339981043584856, 0.652145154862546],
+    [-0.339981043584856, 0.652145154862546],
+    [0.861136311594053,  0.347854845137454],
     [-0.861136311594053, 0.347854845137454]
                       ])
 
@@ -74,7 +73,7 @@ def _gauss_jacobi(n: int, alpha: float = 0.0):
     return x, w
 
 
-@lru_cache(maxsize=None)
+@cache
 def _rule(cell: str, degree: int) -> QuadratureRule:
     n = max(1, (degree + 2) // 2)                    # 2n − 1 ≥ degree
     if cell == "line":

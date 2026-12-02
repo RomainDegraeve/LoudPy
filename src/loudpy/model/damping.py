@@ -28,7 +28,7 @@ class Rayleigh:
         check(self.beta, "rayleigh_beta", "Rayleigh.beta")
 
     @classmethod
-    def from_loss_factor(cls, eta: float, band: tuple[float, float] = (100.0, 1000.0)) -> "Rayleigh":
+    def from_loss_factor(cls, eta: float, band: tuple[float, float] = (100.0, 1000.0)) -> Rayleigh:
         """
         The Rayleigh damping whose loss factor equals `eta` at the two frequencies of `band` [Hz]
         (η(ω) = α/ω + βω, lower in between, higher outside):

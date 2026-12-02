@@ -12,17 +12,16 @@ loudpy.results — the outcome of a study, independent of how it was computed.
   description       the model description and study settings stored with the results
   SweepResults      the results of a parametric sweep (one file, one run per value)
 """
-from loudpy.results.reference import ReferenceTable, Comparison, compare, read_reference
+from loudpy import hooks as _hooks
 from loudpy.results.data import Data, Field, load_data, spl
-from loudpy.results.output import Output
 from loudpy.results.io import load
+from loudpy.results.output import Output
+from loudpy.results.places import parts_nodes as _parts_nodes
 from loudpy.results.quantities import Quantity, quantity
+from loudpy.results.reference import Comparison, ReferenceTable, compare, read_reference
 from loudpy.results.results import Block, FrequencyResults, ModeResults, Results, TimeResults
 from loudpy.results.selection import Arc, Line, On, Plane, Point, Points, Polar
 from loudpy.results.sweep import SweepResults
-
-from loudpy import hooks as _hooks
-from loudpy.results.places import parts_nodes as _parts_nodes
 
 _hooks.register("load_results", load)                                # (lp.Driver.from_modes: the scene layer)
 _hooks.register("parts_nodes", _parts_nodes)

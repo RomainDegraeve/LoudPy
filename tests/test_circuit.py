@@ -9,8 +9,25 @@ import numpy as np
 import pytest
 
 import loudpy as lp
-from loudpy.circuit import (Capacitor, Coil, Filter, Inductor, Leach, LR2, Resistor, Semi, Source, Wright,
-                            butterworth, delay, gain, high_shelf, linkwitz_riley, low_shelf, peq)
+from loudpy.circuit import (
+    LR2,
+    Capacitor,
+    Coil,
+    Filter,
+    Inductor,
+    Leach,
+    Resistor,
+    Semi,
+    Source,
+    Wright,
+    butterworth,
+    delay,
+    gain,
+    high_shelf,
+    linkwitz_riley,
+    low_shelf,
+    peq,
+)
 
 F = np.array([50.0, 400.0, 1000.0, 3000.0, 12000.0])
 S = 2j * np.pi * F

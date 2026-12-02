@@ -426,7 +426,7 @@ def _values(res, name: str, on, reduce, curves=None, groups=None):
         kind, label, tags, rows, s, w, _ = _place(res, b, on, mesh, curves, groups)
         here = np.asarray(mesh.coords, float)[rows]
         if reduce is None and first is not None and (len(tags) != len(first) or not np.allclose(here, first)):
-            from loudpy.results.results import at_rows                 # another mesh (a sweep remeshed per band):
+            from loudpy.results.results import at_rows  # another mesh (a sweep remeshed per band):
             v = at_rows(b.fields[name], mesh.interpolation(first))      # read at the first block's nodes
         else:
             v = _read(b.fields[name], rows)                           # (n, nodes[, dpn])

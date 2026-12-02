@@ -34,6 +34,7 @@ from __future__ import annotations
 from math import factorial
 
 import numpy as np
+
 from loudpy.errors import MeshError
 from loudpy.fem.kernels import boundary_load_kernel, quadrature_points, tabulate
 from loudpy.fem.quadrature import quadrature

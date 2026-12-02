@@ -10,18 +10,17 @@
 """
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
 import fnmatch
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import numpy as np
 
-from loudpy.geometry.naming import FRONT, driver_surface
-from loudpy.geometry.frame import as_frame, is_single
-from loudpy.geometry.gmsh_session import gmsh_module as _gmsh
 from loudpy.atomic import write_atomic
 from loudpy.errors import MeshError
+from loudpy.geometry.frame import as_frame, is_single
+from loudpy.geometry.gmsh_session import gmsh_module as _gmsh
+from loudpy.geometry.naming import FRONT, driver_surface
 
 if TYPE_CHECKING:                                        # annotations only (physics is a higher layer)
     from loudpy.physics.exterior import HalfSpaceDtN

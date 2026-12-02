@@ -216,6 +216,7 @@ def test_the_model_item_names_are_places(fsi):
     """A region item named apart from its domains ("paper" on two of them, read back from the model description
     with from_text, never run) is a place: its values those of the union of its domains."""
     import copy
+
     from loudpy.geometry.selectors import Group, SelectionError, from_text
     mesh = fsi.blocks[0].meshes["solid"]
     g = mesh.names(2)[:2]

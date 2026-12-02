@@ -511,6 +511,7 @@ def balloon_view(res, f, radius: float | None = None, center=None, range_db: flo
     1), coloured by the SPL; the drivers' axes drawn from the centre (their direction).
     """
     import pyvista as pv
+
     from loudpy.errors import ResultsError
     h = res.scene.get("hemisphere")
     if not h:

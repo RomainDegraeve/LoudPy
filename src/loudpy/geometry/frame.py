@@ -31,7 +31,7 @@ class Frame:
             raise ValueError("rotation must be right-handed (det = +1)")
 
     @classmethod
-    def from_axis(cls, origin, axis, ref=None) -> "Frame":
+    def from_axis(cls, origin, axis, ref=None) -> Frame:
         """Frame with z_l along `axis` and x_l (θ = 0) towards `ref` (projected; default: global x, or y)."""
         z = np.asarray(axis, float)
         z = z / np.linalg.norm(z)

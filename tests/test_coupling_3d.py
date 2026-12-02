@@ -11,14 +11,14 @@ import numpy as np
 import pytest
 
 import loudpy as lp
-
 from support import current_api as api
+from support.reference import RTOL_COUPLED_MODES
+from support.reference import RTOL_RESPONSE as RTOL_3D
 
 pytestmark = pytest.mark.slow
 FREQS = np.array([60.0, 120.0, 300.0, 900.0, 1500.0])
 # CavityModes.solve starts ARPACK from a fixed vector: identical runs give identical cavity modes on one
 # machine. Across machines the forced responses near resonances spread by ~3e-8 (support.reference).
-from support.reference import RTOL_COUPLED_MODES, RTOL_RESPONSE as RTOL_3D  # noqa: E402
 
 
 def test_rect_cavity(mesh_dir, reference):
@@ -90,8 +90,9 @@ def test_two_drivers_transfer(two_drivers, coil, reference):
 def test_frame_rotation_invariance(two_drivers, coil):
     """Rotating + translating the whole model (and the frames) leaves the coupling unchanged."""
     from scipy.spatial.transform import Rotation
+
     from loudpy.geometry.frame import Frame as DriverFrame
-    from loudpy.physics.modal import MultiDriver, CavityModes
+    from loudpy.physics.modal import CavityModes, MultiDriver
     cav, drivers, cpl = two_drivers
     Rg = Rotation.from_euler("zyx", [37, -61, 23], degrees=True).as_matrix()
     t = np.array([0.3, -1.2, 0.7])

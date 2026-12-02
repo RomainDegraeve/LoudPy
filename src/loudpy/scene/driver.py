@@ -18,15 +18,14 @@ select the wet edges of the meridian mesh.
 """
 from __future__ import annotations
 
-from typing import Any
-
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
-from loudpy.geometry.frame import Frame, as_frame
 from loudpy.errors import ModelError
+from loudpy.geometry.frame import Frame, as_frame
 
 
 @dataclass(frozen=True, eq=False)
@@ -210,7 +209,7 @@ class Driver:
     @classmethod
     def from_modes(cls, path, orders, f_max=None, *, geometry, rear: Profile, front: Profile | None = None,
                    coil: str | None = None, name: str | None = None, motor=None,
-                   mesh_size: float | None = None) -> "Driver":
+                   mesh_size: float | None = None) -> Driver:
         """A driver from an eigen result file of its axisymmetric model: the modes of the azimuthal orders
         `orders` (up to f_max), the coil nodes (the boundary of the model's lp.Coil item, or the boundary named
         `coil`) and the wet profiles `rear` / `front` selected on its 2D geometry (a path, a builder or its lp.Model).
@@ -219,7 +218,7 @@ class Driver:
         from loudpy.physics.modal import DriverModes
         if motor is not None:
             raise ModelError(MOTOR_MOVED.format(where="lp.Driver.from_modes"))
-        from loudpy import hooks                                      # (the results layer's: called by name)
+        from loudpy import hooks  # (the results layer's: called by name)
         res = hooks.call("load_results", path)                        # (read once: its modes, its coil, its source)
         modes = DriverModes.from_results(res, list(orders), f_max=f_max)
         modes.parts = hooks.call("parts_nodes", res.order(list(orders)[-1]), "u")   # (its parts, read in 3D:
@@ -275,7 +274,7 @@ class Driver:
         """Local z of the start of the front profile [m]."""
         return float(self.front[0][0][1]) if self.front else self.z_baffle
 
-    def place(self, name: str, at=(0.0, 0.0), axis=None, ref=None, mount=None) -> "PlacedDriver":
+    def place(self, name: str, at=(0.0, 0.0), axis=None, ref=None, mount=None) -> PlacedDriver:
         """This driver in a scene: axis along `axis` (default +z) through `at` (origin of meridian z); or mounted on a
         panel of the cabinet (mount=lp.Mount: panel, position, tilt, flush / surface / recessed / rear), its frame
         then set by the cabinet."""

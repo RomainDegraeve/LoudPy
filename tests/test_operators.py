@@ -6,7 +6,6 @@ the assemblers: these numbers must not change (rtol 1e-10, the cross-platform fl
 import pytest
 
 from support import current_api as api
-
 from support.reference import RTOL_OPERATOR as RTOL
 
 

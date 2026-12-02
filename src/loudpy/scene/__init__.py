@@ -10,13 +10,12 @@ loudpy.scene — 3D scenes: axisymmetric drivers (from their modes) placed in a 
 
 Solve with lp.FrequencyResponse(scene, drive=...) (lp.Modes(scene) for drivers + cavity modes).
 """
+from loudpy import hooks as _hooks
 from loudpy.scene import cabinets, rooms
 from loudpy.scene.driver import Driver, PlacedDriver, Profile
 from loudpy.scene.mount import Mount
 from loudpy.scene.rooms import Absorption
 from loudpy.scene.scene import Cabinet, Scene
-
-from loudpy import hooks as _hooks
 
 _hooks.register("scene", Scene)                                      # (lp.Model(cabinet, dim=3): the model layer)
 

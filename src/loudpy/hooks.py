@@ -11,7 +11,8 @@ scene written as code (to_script), loudpy.physics.parts a model's physics parts 
 from __future__ import annotations
 
 import importlib
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 _HOOKS: dict[str, Callable] = {}
 _PROVIDERS = {"whole_export": "loudpy.exports", "export_spec": "loudpy.exports",   # where each one is registered

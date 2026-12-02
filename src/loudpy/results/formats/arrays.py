@@ -118,6 +118,7 @@ def _back(st: dict, entry: dict, sheets: list) -> Table:
 def write_mat(table: Table, path, shape):
     """A Table as a MATLAB / Octave .mat file (module docstring)."""
     from scipy.io import savemat
+
     from loudpy.results.data import write_atomic
     d = _entry_arrays(table, shape)
     names = _unique([var(s.name) for s in table.sheets])
@@ -189,6 +190,7 @@ def read_npz(path) -> Table:
 def write_h5(table: Table, path, shape):
     """Every column written one entry at a time (a field at every entry, any size)."""
     import h5py
+
     from loudpy.results.data import write_atomic
     n = len(table)
 
@@ -252,6 +254,7 @@ def write_nc(table: Table, path, shape):
     mode) and "point"; the entry keys along the first, the ids and coordinates along the second, each column
     (entry, point) — complex values as _real and _imag (or _abs / _dB / _spl and _phase_deg)."""
     from scipy.io import netcdf_file
+
     import loudpy
     from loudpy.results.data import write_atomic
     from loudpy.results.netcdf import attr

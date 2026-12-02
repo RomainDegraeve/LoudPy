@@ -117,9 +117,8 @@ def probe_names(res) -> list[str]:
 def probe_signal(res, name: str, field: str = "u", component: str | None = None):
     """The full-rate values of a field at a probe (lp.Output(probes=…)) as an lp.Data over the coordinate."""
     from loudpy.results.data import Data
-    from loudpy.results.quantities import quantity
     from loudpy.results.places import field_dim
-    from loudpy.results.quantities import component_index, component_names
+    from loudpy.results.quantities import component_index, component_names, quantity
     att = res.attachments.get(PROBES)
     if not att:
         raise ResultsError("these results have no probes (solve with output=lp.Output(probes={…}))")

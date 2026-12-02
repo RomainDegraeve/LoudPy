@@ -25,9 +25,10 @@ from pathlib import Path
 
 import numpy as np
 
-from loudpy.results.quantities import P_REF, VALUES, Quantity, db, quantity as as_quantity, spl  # noqa: F401  (lp.spl)
-from loudpy.errors import ResultsError, SelectionError
 from loudpy.atomic import write_atomic  # noqa: F401  (results' writers import it from here)
+from loudpy.errors import ResultsError, SelectionError
+from loudpy.results.quantities import P_REF, VALUES, Quantity, db, spl  # noqa: F401  (lp.spl)
+from loudpy.results.quantities import quantity as as_quantity
 
 PARTS = VALUES[:3]                                 # how complex values are written to text (quantities.VALUES)
 
@@ -112,7 +113,7 @@ class Data:
             raise ResultsError(f"no dimension {dim!r} (dimensions: {list(self.coords)})")
         return list(self.coords).index(dim)
 
-    def isel(self, **index) -> "Data":
+    def isel(self, **index) -> Data:
         """Select by position along dimensions: d.isel(angle=0), d.isel(f=slice(0, 10))."""
         values, coords = self.values, dict(self.coords)
         for dim, i in index.items():
@@ -126,7 +127,7 @@ class Data:
                 coords[dim] = c
         return Data(values, coords, self.quantity, self.label, self.meta)
 
-    def sel(self, **value) -> "Data":
+    def sel(self, **value) -> Data:
         """
         Select by coordinate value: the nearest one (d.sel(f=1000)), several (d.sel(angle=[0, 30, 60]))
         or a range (d.sel(t=slice(0, 0.05)), d.sel(f=slice(100, None))).
@@ -151,39 +152,39 @@ class Data:
                     {**self.meta, **meta})
 
     # ── parts of complex amplitudes ────────────────────────────────────────
-    def abs(self) -> "Data":
+    def abs(self) -> Data:
         """Modulus |values|."""
         return self._new(np.abs(self.values), self.quantity.part("abs") if np.iscomplexobj(self.values)
                          else self.quantity)
 
     @property
-    def real(self) -> "Data":
+    def real(self) -> Data:
         """Real part."""
         return self._new(self.values.real, self.quantity.part("real"))
 
     @property
-    def imag(self) -> "Data":
+    def imag(self) -> Data:
         """Imaginary part."""
         return self._new(self.values.imag, self.quantity.part("imag"))
 
-    def phase(self, deg: bool = False, unwrap: bool = True) -> "Data":
+    def phase(self, deg: bool = False, unwrap: bool = True) -> Data:
         """Phase angle (unwrapped along the first dimension) [rad], or [°] with deg=True."""
         ph = np.angle(self.values)
         if unwrap and ph.ndim:
             ph = np.unwrap(ph, axis=0)
         return self._new(np.rad2deg(ph) if deg else ph, self.quantity.part("phase_deg" if deg else "phase"))
 
-    def db(self, ref: float = 1.0) -> "Data":
+    def db(self, ref: float = 1.0) -> Data:
         """20 log10(|values| / ref)."""
         return self._new(db(self.values, ref), self.quantity.part("db"))
 
-    def spl(self, rms: bool = True) -> "Data":
+    def spl(self, rms: bool = True) -> Data:
         """Sound pressure level [dB re 20 µPa] of a pressure (RMS by default)."""
         return self._new(spl(self.values, rms), "spl" if rms else
                          Quantity("spl_peak", "Sound pressure level (peak)", "L_p", "dB re 20 µPa", "spl"))
 
     # ── operations ─────────────────────────────────────────────────────────
-    def normalize(self, **at) -> "Data":
+    def normalize(self, **at) -> Data:
         """
         Relative to the values at a coordinate (e.g. normalize(angle=0): re on axis) or, with no
         argument, to the maximum modulus. dB quantities are subtracted, others divided.
@@ -196,7 +197,7 @@ class Data:
         out = self.values - ref if self.quantity.unit.startswith("dB") else self.values / ref
         return self._new(out, self.quantity.relative(), reference=str(at or "max"))
 
-    def mirror(self, dim: str = "angle") -> "Data":
+    def mirror(self, dim: str = "angle") -> Data:
         """The data mirrored about 0 along `dim` (≥ 0): the values at −x are those at x, e.g. the directivity of an
         axisymmetric result on both sides of the axis (−θ … θ)."""
         a = np.asarray(self.coords[dim], float)
@@ -225,13 +226,13 @@ class Data:
         """The time derivative along "t" (second-order differences)."""
         return np.gradient(values, np.asarray(self.coords["t"], float), axis=self._axis("t"))
 
-    def velocity(self) -> "Data":
+    def velocity(self) -> Data:
         """The velocity of a displacement: jω u (harmonic, over "f"), or du/dt (a transient, over "t")."""
         if "f" not in self.coords and "t" in self.coords:
             return self._new(self._dt(self.values), self._vector_quantity("v"))
         return self._new(self._jw() * self.values, self._vector_quantity("v"))
 
-    def acceleration(self) -> "Data":
+    def acceleration(self) -> Data:
         """The acceleration of a displacement: −ω² u (harmonic, over "f"), or d²u/dt² (a transient, over "t")."""
         if "f" not in self.coords and "t" in self.coords:
             return self._new(self._dt(self._dt(self.values)), self._vector_quantity("a"))
@@ -266,13 +267,13 @@ class Data:
     def __rsub__(self, o):
         return self._new(np.asarray(o) - self.values)
 
-    def rename(self, quantity=None, label=None) -> "Data":
+    def rename(self, quantity=None, label=None) -> Data:
         """The same values with another quantity (name or Quantity) and / or legend label."""
         return Data(self.values, self.coords, self.quantity if quantity is None else quantity,
                     self.label if label is None else label, self.meta)
 
     # ── signal processing ──────────────────────────────────────────────────
-    def spectrum(self, start: float | None = None, window: str | None = "hann") -> "Data":
+    def spectrum(self, start: float | None = None, window: str | None = "hann") -> Data:
         """
         Single-sided amplitude spectrum of time data (dimension "t"), from t ≥ start (default: the
         last three quarters). window="hann" (amplitude-corrected) or None (rectangular: exact
@@ -293,7 +294,7 @@ class Data:
         coords = {"f": f, **{k: v for k, v in self.coords.items() if k != "t"}}
         return Data(X, coords, self.quantity, self.label, {**self.meta, "window": window or "rectangular"})
 
-    def impulse_response(self, fs: float | None = None, df: float | None = None, taper: bool = True) -> "Data":
+    def impulse_response(self, fs: float | None = None, df: float | None = None, taper: bool = True) -> Data:
         """
         Impulse response (dimension "t") of a one-sided frequency response (dimension "f"; other dimensions: one
         response each): modulus and unwrapped phase interpolated on a uniform grid 0…fs/2 (fs: twice the highest
@@ -462,14 +463,14 @@ class Field:
         """True for a vector field (values (n, components))."""
         return self.values.ndim > 1
 
-    def with_values(self, values, quantity, **meta) -> "Field":
+    def with_values(self, values, quantity, **meta) -> Field:
         """The same mesh, coordinate and metadata with other nodal values and quantity (a derived scalar or
         component; meta updates the metadata)."""
         return Field(self.name, self.mesh, values, self.coordinate, self.coord, self.extra, quantity,
                      {**self.meta, **meta})
 
     # ── scalar views ───────────────────────────────────────────────────────
-    def component(self, c: str) -> "Field":
+    def component(self, c: str) -> Field:
         """One component: "r", "z" or "theta" of a vector field ("x", "y", "z" on a 3D mesh); "rr", "zz", "rz", "tt"
         of strain / stress."""
         if not self.is_vector:
@@ -485,38 +486,38 @@ class Field:
         from loudpy.results.quantities import component_names
         return component_names(self.mesh.dim, self.values.shape[1], self.meta.get("components"))
 
-    def magnitude(self) -> "Field":
+    def magnitude(self) -> Field:
         """Modulus per node (Euclidean norm of the component moduli for a vector field)."""
         v = np.abs(self.values)
         return self.with_values(v if v.ndim == 1 else np.linalg.norm(v, axis=1), self.quantity.part("abs"))
 
-    def spl(self, rms: bool = True) -> "Field":
+    def spl(self, rms: bool = True) -> Field:
         """Sound pressure level [dB re 20 µPa] of a pressure field."""
         return self.with_values(spl(self.values, rms), "spl")
 
     @property
-    def real(self) -> "Field":
+    def real(self) -> Field:
         """Real part."""
         return self.with_values(np.real(self.values), self.quantity.part("real"))
 
     @property
-    def imag(self) -> "Field":
+    def imag(self) -> Field:
         """Imaginary part."""
         return self.with_values(np.imag(self.values), self.quantity.part("imag"))
 
-    def phase(self, deg: bool = False) -> "Field":
+    def phase(self, deg: bool = False) -> Field:
         """Phase [rad, or degrees with deg=True]; for a vector field, of its largest component at each node."""
         v = self.values if not self.is_vector else self.values[np.arange(len(self.values)),
                                                                 np.argmax(np.abs(self.values), axis=1)]
         ph = np.angle(v)
         return self.with_values(np.rad2deg(ph) if deg else ph, self.quantity.part("phase_deg" if deg else "phase"))
 
-    def at_phase(self, phi: float) -> "Field":
+    def at_phase(self, phi: float) -> Field:
         """Instantaneous real field Re(value · e^{iφ}) of a harmonic amplitude (φ [rad])."""
         return self.with_values(np.real(self.values * np.exp(1j * phi)), self.quantity.part("real"), phase=phi)
 
     # ── where ──────────────────────────────────────────────────────────────
-    def restrict(self, region) -> "Field":
+    def restrict(self, region) -> Field:
         """The field on the mesh groups selected by `region`: a label ("surround"; naming rules) or a selector
         of domains (lp.Group, lp.Box, lp.Near and their combinations, evaluated on this field's mesh)."""
         from loudpy.geometry.mesh import Mesh
@@ -542,7 +543,7 @@ class Field:
         rows = rows[rows >= 0]
         return self.mesh.coords[rows], self.values[rows]
 
-    def at(self, at) -> "Data | complex":
+    def at(self, at) -> Data | complex:
         """Values at a point (a number or a vector) or along a selection (lp.Line, lp.Arc, …): Data."""
         from loudpy.results.selection import as_selection
         sel = as_selection(at)

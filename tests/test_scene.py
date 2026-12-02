@@ -13,8 +13,7 @@ import pytest
 
 import loudpy as lp
 from support import current_api as api
-from support.reference import RTOL_COUPLED_MODES, RTOL_RESPONSE
-from support.reference import ReferenceStore
+from support.reference import RTOL_COUPLED_MODES, RTOL_RESPONSE, ReferenceStore
 
 pytestmark = pytest.mark.slow
 FREQS = np.array([60.0, 120.0, 300.0, 900.0, 1500.0])
@@ -175,7 +174,7 @@ def test_cavity_elastic_walls(driver, mesh_dir, tmp_path):
     f_w = walls.frequencies
     assert len(f_w) >= 3 and f_w[0] > 500.0
     assert walls.blocks[0].fields["u_n"].shape[0] == len(f_w)
-    from loudpy.plot.where import places                              # the walls' modes on the walls (or a panel)
+    from loudpy.plot.where import places  # the walls' modes on the walls (or a panel)
     assert "walls" in places(walls, "u")
     top = walls.displacement(at=lp.On("walls", reduce="max"))
     assert top.dims == ("mode", "component") and np.all(top.values.max(axis=1) > 0)
@@ -205,7 +204,7 @@ def test_cavity_elastic_walls(driver, mesh_dir, tmp_path):
     rms = PlotSpec.from_dict({"quantity": "wall displacement"}).evaluate(res)   # the walls' RMS u_n against f
     np.testing.assert_array_equal(rms.values, res.wall_displacement().values)
     assert places(res, "panel") == ["walls"]
-    from loudpy.plot.presets import presets                            # what moves the air, together: a curve each
+    from loudpy.plot.presets import presets  # what moves the air, together: a curve each
     ready = presets(res)
     motion = PlotSpec.from_dict(ready["Wall motion: volume velocity"]).resolve(res)
     assert motion.data.dims == ("f", "part") and list(motion.data.coords["part"]) == ["drivers", "walls"]
@@ -216,7 +215,7 @@ def test_cavity_elastic_walls(driver, mesh_dir, tmp_path):
     import matplotlib.pyplot as plt
     motion.plot()
     plt.close("all")
-    from loudpy.plot.scene3d import layered_view                     # the cavity in layers, its walls deformed
+    from loudpy.plot.scene3d import layered_view  # the cavity in layers, its walls deformed
     from loudpy.plot.spec import options
     assert options(res, {"quantity": "field", "field": "p"})["view"] == ["field", "view3d"]
     layered = {"quantity": "field", "field": "p", "view": "view3d", "at": {"f": {"index": 2}}}
@@ -568,7 +567,7 @@ def test_scene_view_choices(driver, mesh_dir, tmp_path):
     assert len(np.loadtxt(path, delimiter=",", comments="#")) == walls.values.size
     from loudpy.plot.where import kinds, places
     assert "on" in kinds(res, "p") and {"walls", "main"} <= set(places(res, "p"))
-    from loudpy.plot.presets import presets                           # the scene in layers, as a plot spec
+    from loudpy.plot.presets import presets  # the scene in layers, as a plot spec
     from loudpy.plot.scene3d import layered_view
     from loudpy.plot.spec import PlotSpec
     spec = presets(res)["3D view: a cut, the surfaces, the drivers and walls"]
@@ -662,7 +661,7 @@ def test_walls_radiate_into_the_outside_air(driver, mesh_dir, tmp_path):
     p_rad = _radiated_power(soft, scene)
     np.testing.assert_allclose(p_in, p_d + p_rad, rtol=1e-4)
     assert np.all(p_rad > 0)
-    from loudpy.plot.scene3d import layered_view                     # the walls deformed in the layered view
+    from loudpy.plot.scene3d import layered_view  # the walls deformed in the layered view
     from loudpy.plot.spec import PlotSpec
     layered = {"quantity": "field", "field": "p", "view": "view3d", "at": {"f": {"index": 1}}}
     with_walls = layered_view(PlotSpec.from_dict(layered).resolve(soft))
@@ -860,8 +859,8 @@ def test_voltage_drive_two_drivers(driver, mesh_dir):
         lp.FrequencyResponse(scene, drive={"left": v}).solve(freqs)
     with pytest.raises(lp.errors.ResultsError, match="name one"):
         both.impedance()
-    from loudpy.plot.presets import presets                           # per driver: plots on a part, the first one
-    from loudpy.plot.spec import PlotSpec, options                    # unless one is named
+    from loudpy.plot.presets import presets  # per driver: plots on a part, the first one
+    from loudpy.plot.spec import PlotSpec, options  # unless one is named
     ready = presets(both)
     assert {"Impedance (Bode)", "Coil current", "Coil excursion", "Volume velocity"} <= set(ready)
     z = PlotSpec.from_dict(ready["Impedance (Bode)"]).evaluate(both)
@@ -906,7 +905,7 @@ def test_circuit_drive(driver, mesh_dir, kind, tmp_path):
     np.testing.assert_allclose(Zc, volt.impedance().values, rtol=1e-8)
     np.testing.assert_allclose(res.voltage("c").values, lp_.response(freqs) * U * Zc / (Zc + 1.5), rtol=1e-8)
     np.testing.assert_allclose(res.transfer("f").values, lp_.response(freqs), rtol=1e-10)
-    from loudpy.plot.catalog import quantities                        # over its nodes, its parts (coils first)
+    from loudpy.plot.catalog import quantities  # over its nodes, its parts (coils first)
     from loudpy.plot.presets import presets
     from loudpy.plot.spec import PlotSpec
     assert {"node voltage", "part current", "transfer"} <= set(quantities(res)) and \

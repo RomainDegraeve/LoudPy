@@ -15,8 +15,8 @@ def finish(study, results):
     results.study = settings(study)
     return results
 
-from loudpy.model.model import Model
 from loudpy.errors import ModelError, StateError
+from loudpy.model.model import Model
 
 
 class Study:

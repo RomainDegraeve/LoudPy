@@ -4,6 +4,7 @@ positions (build_mapping), duplicate summation of COO entries and the scatter-ad
 """
 from numba import njit
 
+
 @njit(cache=True)
 def build_mapping(I, J, indptr, indices, mapping):
     for k in range(len(I)):

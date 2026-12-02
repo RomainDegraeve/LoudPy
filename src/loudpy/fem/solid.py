@@ -21,7 +21,7 @@ from __future__ import annotations
 import numpy as np
 from numba import njit, prange
 
-from loudpy.fem.kernels import TWO_PI, det_inv, physical_gradients, cell_jacobian, point_radius
+from loudpy.fem.kernels import TWO_PI, cell_jacobian, det_inv, physical_gradients, point_radius
 
 __all__ = ["axisymmetric_kernel", "fourier_kernel", "total_lagrangian_kernel", "material_matrix_D",
            "material_matrix_D6"]

@@ -27,10 +27,10 @@ from __future__ import annotations
 
 import numpy as np
 
+from loudpy.errors import ResultsError, SelectionError
 from loudpy.results.data import Data
 from loudpy.results.results import FrequencyResults
 from loudpy.results.selection import Arc, as_selection, shaped
-from loudpy.errors import ResultsError, SelectionError
 
 
 class DriverResponse:
@@ -49,7 +49,7 @@ class DriverResponse:
         label = self.label if self.label != self.name else ""                # in-vacuo responses say so
         return Data(values, {"f": self.frequencies, **coords}, q, label, {"driver": self.name, **meta})
 
-    def in_vacuo(self) -> "DriverResponse":
+    def in_vacuo(self) -> DriverResponse:
         """The same driver under the same drive, without air (in vacuo modal response)."""
         if self.force is None:
             raise ResultsError("these results do not store the drive (re-run the study)")
@@ -362,7 +362,7 @@ class SceneResults(FrequencyResults):
         return self._pressure_data(self._far(pts), sel)
 
     def _pressure_data(self, P, sel):
-        from loudpy.results.selection import positions                # (each point's coordinates, for exports)
+        from loudpy.results.selection import positions  # (each point's coordinates, for exports)
         coords = {"f": self.frequencies}
         P = shaped(P, sel, coords)
         return Data(P, coords, "p", meta=self._meta(at=sel.describe(), **positions(sel, 3)))
@@ -516,8 +516,8 @@ class SceneResults(FrequencyResults):
         if "tets" in att:
             W = self._modes_mesh(which).interpolation(pts, outside=outside).tocsr()
         else:
-            from scipy.spatial import cKDTree
             import scipy.sparse as sp
+            from scipy.spatial import cKDTree
             rows = cKDTree(np.asarray(att["nodes"])).query(pts)[1]
             W = sp.csr_matrix((np.ones(len(pts)), (np.arange(len(pts)), rows)), shape=(len(pts), len(att["nodes"])))
         cols = np.unique(W.indices)                                    # (lazy datasets: only the nodes used)

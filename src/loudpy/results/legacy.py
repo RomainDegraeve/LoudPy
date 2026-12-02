@@ -13,9 +13,9 @@ import json
 import h5py
 import numpy as np
 
+from loudpy.errors import ResultsFormatError
 from loudpy.geometry.mesh import Mesh, MeshGroup
 from loudpy.results.results import Block, FrequencyResults, ModeResults, TimeResults, canonical
-from loudpy.errors import ResultsFormatError
 
 PHYSICS_PREFIX = {"solid": "subdomainmeca", "air": "subdomainacou"}
 

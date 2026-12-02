@@ -58,7 +58,8 @@ def html(fields, path, show: str | None = None, mirror: bool = False, title: str
     sections on −r … r; range_db: SPL range below the top. Returns the path.
     """
     import matplotlib as mpl
-    from loudpy.plot.fields import scalar_values, field_title
+
+    from loudpy.plot.fields import field_title, scalar_values
     frames = list(fields) if isinstance(fields, (list, tuple)) else [fields]
     if not frames:
         raise ResultsError("lp.plot.html: no field")
@@ -122,6 +123,7 @@ def html_view(view, path, title: str | None = None) -> Path:
     """
     import matplotlib as mpl
     from matplotlib.colors import to_rgb
+
     from loudpy.plot import style
     P, T, C = [], [], []
     n = 0

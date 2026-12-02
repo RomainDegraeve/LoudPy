@@ -35,6 +35,7 @@ def test_selector_rules(selector, group, expected):
 def test_names_are_labels_only():
     """A group name selects; it sets nothing physical (components are parameters, normals come from the mesh)."""
     from types import SimpleNamespace
+
     from loudpy.physics.parts import boundary_part
     group = SimpleNamespace(name="interface_constrained_r_1", node_tags=np.arange(3), node_coords=np.zeros((3, 3)),
                             edges=np.array([[0, 1, 2]]))
@@ -81,6 +82,7 @@ def test_material_library():
 
 def test_library_formats(tmp_path):
     import json
+
     from loudpy.errors import LoudpyWarning
     v1 = {"Air": {"type": "acoustic", "rho": 1.204, "c": 343.2, "alpha": 3, "n": 1},
           "Paper": {"type": "elastic", "rho": 1200, "E": 1e9, "nu": 0.3, "eta": 0.03, "alpha_ray": 18.0,

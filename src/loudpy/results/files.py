@@ -126,6 +126,7 @@ def results_of(folder, study: str | None = None, simulation: str | None = None) 
                     made = info(p).get("provenance") or {}
                 except Exception as e:                               # noqa: BLE001  (a file being written, broken)
                     import warnings
+
                     from loudpy.errors import LoudpyWarning
                     warnings.warn(f"{p.name} left out of the results of {study!r}: it cannot be read ({e})",
                                   LoudpyWarning, stacklevel=2)

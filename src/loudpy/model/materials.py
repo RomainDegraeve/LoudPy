@@ -101,7 +101,7 @@ class Material:
                            ("pressure", "pressure"), ("humidity", "relative_humidity")):
             check(getattr(self, attr), kind, f"material {self.name!r}: {attr}")
 
-    def with_(self, **overrides) -> "Material":
+    def with_(self, **overrides) -> Material:
         """A copy with some properties changed (None values are ignored)."""
         return replace(self, **{k: v for k, v in overrides.items() if v is not None})
 
@@ -115,7 +115,7 @@ class Material:
 
     # ── library entries ────────────────────────────────────────────────────
     @classmethod
-    def from_dict(cls, d: dict) -> "Material":
+    def from_dict(cls, d: dict) -> Material:
         """A material from a library entry (format 2, or the flat format 1)."""
         d = dict(d)
         if d.get("model") == "air":
@@ -213,7 +213,7 @@ class MaterialLibrary(Mapping):
         self.path = Path(path) if path is not None else None
 
     @classmethod
-    def load(cls, path) -> "MaterialLibrary":
+    def load(cls, path) -> MaterialLibrary:
         """Read a material library file (JSON, formats 1 and 2)."""
         path = Path(path)
         with open(path) as fh:
@@ -241,7 +241,7 @@ class MaterialLibrary(Mapping):
     def __len__(self):
         return len(self._m)
 
-    def with_(self, *materials: Material, path=None) -> "MaterialLibrary":
+    def with_(self, *materials: Material, path=None) -> MaterialLibrary:
         """A new library with these materials added or replaced (by name); path: where save() writes it by
         default (the library itself is read-only).
             mine = lp.materials.with_(dataclasses.replace(lp.materials["Paper"], E=4.2e9), path="my.json")"""
@@ -252,7 +252,7 @@ class MaterialLibrary(Mapping):
             lib[m.name] = m
         return MaterialLibrary(lib, path if path is not None else self.path)
 
-    def resolve(self, material: "str | Material") -> Material:
+    def resolve(self, material: str | Material) -> Material:
         """The Material itself, or the library's material of that name."""
         return material if isinstance(material, Material) else self[material]
 

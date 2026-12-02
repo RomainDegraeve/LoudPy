@@ -15,8 +15,8 @@ parameter values attached; it plots and exports like any lp.Data (.export("x.nc"
 """
 from __future__ import annotations
 
-from typing import Any
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 

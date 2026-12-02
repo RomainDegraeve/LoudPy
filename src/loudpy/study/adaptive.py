@@ -269,7 +269,7 @@ def _order(h, q):
             continue
         ratio = d1 / d2
 
-        def f(r):
+        def f(r, ratio=ratio):
             return (h[0] ** r - h[1] ** r) / (h[1] ** r - h[2] ** r) - ratio
         try:
             out[j] = brentq(f, 0.05, 30.0)
@@ -285,7 +285,7 @@ def _fit(h, q):
     for j in range(q.shape[1]):
         y = q[:, j]
 
-        def solve(r):
+        def solve(r, y=y):
             A = np.column_stack([np.ones_like(h), h ** r])
             c, *_ = np.linalg.lstsq(A, y, rcond=None)
             return c, float(np.sum((A @ c - y) ** 2))

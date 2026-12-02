@@ -20,9 +20,8 @@ import numpy as np
 import scipy.sparse as sp
 from scipy.sparse.linalg import ArpackNoConvergence, LinearOperator, eigs
 
-from loudpy.errors import ConvergenceWarning, LoudpyWarning
+from loudpy.errors import ConvergenceWarning, LoudpyWarning, SolverError
 from loudpy.solvers.linear import QEPShiftInvert, factorize
-from loudpy.errors import SolverError
 
 log = logging.getLogger("loudpy.solvers")
 
@@ -138,10 +137,10 @@ def mac_deduplicate(s_vals: np.ndarray, phi: np.ndarray,
     Remove numerical duplicates (from ARPACK, or modes found by several
     shifts) using the MAC, while preserving genuine degeneracies
     (modes close in frequency but with different shapes → low MAC).
- 
+
     No physical filtering here: the half-plane / damping / frequency-band
     selection is done once, in filter_modes.
- 
+
     Parameters
     ----------
     s_vals : complex array, shape (n_modes,)
@@ -168,7 +167,7 @@ def mac_deduplicate(s_vals: np.ndarray, phi: np.ndarray,
                         break
         if not is_dup:
             keep.append(i)
- 
+
     idx = np.array(keep, dtype=int)
     log.debug(f"  Dedup | {len(s_vals)} candidates → {len(idx)} after MAC dedup")
     return s_vals[idx], phi[:, idx]

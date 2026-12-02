@@ -24,7 +24,7 @@ against `gmsh.model.mesh.getElementProperties`.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from functools import lru_cache
+from functools import cache
 from itertools import product
 
 import numpy as np
@@ -128,7 +128,7 @@ def cell_type_name(dim: int, n_nodes: int) -> str:
     raise ValueError(f"no {dim}D cell type with {n_nodes} nodes")
 
 
-def element_for_cells(dim: int, n_nodes: int) -> "LagrangeElement":
+def element_for_cells(dim: int, n_nodes: int) -> LagrangeElement:
     """The Lagrange element of cells of dimension `dim` with `n_nodes` nodes."""
     return element_for_gmsh_type(CELL_NAMES[cell_type_name(dim, n_nodes)])
 
@@ -228,7 +228,7 @@ class LagrangeElement:
         return tuple(out)
 
 
-@lru_cache(maxsize=None)
+@cache
 def lagrange(cell: str, order: int) -> LagrangeElement:
     """The (cached) Lagrange element of `order` on `cell`."""
     return LagrangeElement(cell, order)

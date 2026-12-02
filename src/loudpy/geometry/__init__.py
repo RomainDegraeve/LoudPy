@@ -10,10 +10,10 @@ loudpy.geometry — meshes and geometry, no physics.
   Frame               placement and orientation of an axisymmetric part in 3D
   gmsh_session        gmsh access (context manager, quiet defaults)
 """
-from loudpy.geometry.frame import Frame
-from loudpy.geometry.mesh import Mesh, MeshGroup
-from loudpy.geometry.gmsh_session import gmsh_session, physical_groups
 from loudpy.geometry import naming
+from loudpy.geometry.frame import Frame
+from loudpy.geometry.gmsh_session import gmsh_session, physical_groups
+from loudpy.geometry.mesh import Mesh, MeshGroup
 from loudpy.geometry.selectors import BoundaryOf, Box, Group, Interface, Near, Selector
 
 __all__ = ["Frame", "Mesh", "MeshGroup", "gmsh_session", "physical_groups", "naming",

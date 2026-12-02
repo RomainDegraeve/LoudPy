@@ -30,18 +30,18 @@ their physics: "u", "v", "a" on the "solid" mesh, "p" on the "air" mesh.
 """
 from __future__ import annotations
 
-from typing import Self
-
-from dataclasses import dataclass, field as dc_field
+from dataclasses import dataclass
+from dataclasses import field as dc_field
 from pathlib import Path
+from typing import Self
 
 import numpy as np
 
+from loudpy.errors import ResultsError
 from loudpy.geometry.mesh import Mesh
 from loudpy.results.data import Data, Field, mat_name, spl  # noqa: F401  (spl re-exported)
 from loudpy.results.quantities import component_index, component_names, quantity
 from loudpy.results.selection import as_selection, shaped
-from loudpy.errors import ResultsError
 
 PHYSICS_OF = {"u": "solid", "v": "solid", "a": "solid", "p": "air"}
 ELECTRIC_EXTRA = ("weights", "e", "I_coil", "U", "Ze", "Bl", "Re", "Le", "n", "I")    # set by the drive (redrive)
@@ -75,7 +75,7 @@ class Block:
         block keeps none (one force on several drivers at once)."""
         return self.meta.get("basis", {}).get("coils") if self.basis else None
 
-    def driven(self, W) -> "Block":
+    def driven(self, W) -> Block:
         """This block driven by the coil forces W (n, K): its fields and per-entry arrays the unit responses
         weighted and summed (fields read on demand when they are), "weights" W."""
         from loudpy.results.lazy import combine
@@ -323,7 +323,7 @@ class Results:
         v = shaped(v, sel, coords)
         if v.ndim == len(coords) + 1:
             coords["component"] = np.array(component_names(dim, v.shape[-1]))
-        from loudpy.results.selection import positions                # (each point's coordinates, for exports)
+        from loudpy.results.selection import positions  # (each point's coordinates, for exports)
         return Data(v, coords, q, meta=self._meta(at=sel.describe(),
                                                   **positions(sel, self.blocks[0].mesh_of(name).dim)))
 
@@ -398,7 +398,7 @@ class Results:
         """
         if Path(path).suffix.lower() in (".h5", ".hdf5"):
             return self.save(path)
-        from loudpy import hooks                                      # (loudpy.exports: lp.exports.write_whole)
+        from loudpy import hooks  # (loudpy.exports: lp.exports.write_whole)
         return hooks.call("whole_export", self, path, fields)
 
 
@@ -648,14 +648,14 @@ class ModeResults(Results):
         """Azimuthal orders m of the mode sets that have one."""
         return sorted(int(b.meta["order"]) for b in self.blocks if "order" in b.meta)
 
-    def order(self, m: int) -> "ModeResults":
+    def order(self, m: int) -> ModeResults:
         """The modes of azimuthal order m."""
         sel = [b for b in self.blocks if int(b.meta.get("order", -1)) == int(m)]
         if not sel:
             raise ResultsError(f"no modes of order m = {m} (orders: {self.orders})")
         return self._like(sel)
 
-    def set(self, label: str) -> "ModeResults":
+    def set(self, label: str) -> ModeResults:
         """The modes of one set (by label)."""
         sel = [b for b in self.blocks if b.label == label]
         if not sel:
@@ -698,6 +698,7 @@ class ModeResults(Results):
         """pandas DataFrame, one row per mode: set, order m, frequency f [Hz], damping ratio ζ, Q = 1/(2ζ) — the
         mode table of loudpy.results.table.entries_of (the one that plots and exports show)."""
         import pandas as pd
+
         from loudpy.results.table import entries_of
         keys = entries_of(self).keys
         n = len(keys["mode"])

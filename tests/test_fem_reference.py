@@ -76,7 +76,7 @@ def test_reproduces_its_polynomials(cell, order):
         if simplex and sum(e) > order:
             continue
         e = np.array(e)
-        f = lambda x: np.prod(x ** e, axis=1)                                   # noqa: E731
+        f = lambda x, e=e: np.prod(x ** e, axis=1)                              # noqa: E731
         N, dN = elem.tabulate(pts)
         u = elem.interpolate(f)
         np.testing.assert_allclose(N @ u, f(pts), atol=1e-12)

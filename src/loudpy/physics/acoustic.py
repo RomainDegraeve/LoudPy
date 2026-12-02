@@ -9,8 +9,7 @@ from __future__ import annotations
 import numpy as np
 
 from loudpy.fem.assembly import ElementAssembler
-from loudpy.fem.kernels import (diffusion_diag_kernel, laplace_kernel, mass_kernel, coefficient,
-                                quadrature_points)
+from loudpy.fem.kernels import coefficient, diffusion_diag_kernel, laplace_kernel, mass_kernel, quadrature_points
 from loudpy.physics.registry import select
 
 

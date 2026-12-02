@@ -242,8 +242,8 @@ BOX = (0.26, 0.20, 0.15)                                # inner box W × H × D 
 
 def rect_cavity_modes(mesh_dir: Path, size=(0.30, 0.20, 0.14), h=0.03, f_max=2000.0):
     """Rigid rectangular box: CavityModes frequencies."""
-    from loudpy.physics.modal import CavityModes
     from loudpy.geometry.gmsh_session import gmsh_module as _gmsh
+    from loudpy.physics.modal import CavityModes
     msh = mesh_dir / "rect_box.msh"
     if not msh.exists():
         g = _gmsh()
@@ -269,10 +269,10 @@ def hemisphere_radiation(mesh_dir: Path, freqs, a=0.10, R=0.25, h=0.04, curved=F
     FE pressure at 7 points at 1 m and the exact one, per frequency. curved=True: gmsh puts the P2
     mid-edge nodes on the spheres (isoparametric cells); False: straight-sided cells (faceted spheres).
     """
-    from loudpy.geometry.gmsh_session import gmsh_module as _gmsh
     from loudpy.fem.tet10 import surface_quadrature
-    from loudpy.model.materials import RHO_AIR, C_AIR
-    from loudpy.physics.exterior import HalfSpaceDtN, ExteriorFE, _h2
+    from loudpy.geometry.gmsh_session import gmsh_module as _gmsh
+    from loudpy.model.materials import C_AIR, RHO_AIR
+    from loudpy.physics.exterior import ExteriorFE, HalfSpaceDtN, _h2
     msh = mesh_dir / ("dtn_shell_curved.msh" if curved else "dtn_shell.msh")
     if not msh.exists():
         g = _gmsh()
@@ -403,11 +403,12 @@ def operator_fingerprint(problem, A, row_map, col_map):
 
 def assembled_operators(mesh_dir: Path):
     """All the operators the studies assemble, on the committed meshes, as fingerprints."""
+    import scipy.sparse as sp
+
     from loudpy.physics.acoustic import AcouAssembler
     from loudpy.physics.coupling import FsiAssembler
     from loudpy.physics.forcing import ForceAssembler
     from loudpy.physics.structural import MecaAssembler, MecaAssemblerFourier, MecaAssemblerNL
-    import scipy.sparse as sp
     out = {}
     p = speaker_problem(mesh_dir, acoustic=True)
     fo = p.parts

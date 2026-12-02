@@ -4,6 +4,7 @@ sparse assembly (square blocks, rectangular coupling blocks, DOF tables).
 """
 from numba import njit, prange
 
+
 @njit(parallel=True, cache=True)
 def fill_ij_square(gdofs, I, J, s0):
     n_e, m = gdofs.shape

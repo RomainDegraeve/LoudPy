@@ -55,7 +55,7 @@ class Quantity:
         """Column name of exports: "spl [dB re 20 µPa]"."""
         return f"{self.name} [{self.unit}]" if self.unit else self.name
 
-    def part(self, which: str) -> "Quantity":
+    def part(self, which: str) -> Quantity:
         """The quantity of a part of a complex amplitude: "abs", "real", "imag", "phase", "db"."""
         s = self.symbol or self.name
         if which == "abs":
@@ -74,7 +74,7 @@ class Quantity:
             return Quantity(f"{self.name} dB", "Level", rf"20\log_{{10}}|{s}|", f"dB re 1 {self.unit}".strip(), "level")
         raise ValueError(f"unknown part {which!r}")
 
-    def relative(self) -> "Quantity":
+    def relative(self) -> Quantity:
         """Level relative to a reference (normalised data): dB re reference, or ratio."""
         if self.unit.startswith("dB"):
             return Quantity(f"{self.name} rel", f"{self.label}, relative", rf"\Delta {self.symbol}" if self.symbol

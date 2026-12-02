@@ -14,8 +14,8 @@ reports to that thread's own (contextvars), so two runs at once do not mix their
 from __future__ import annotations
 
 import contextvars
+from collections.abc import Callable
 from contextlib import contextmanager
-from typing import Callable
 
 _callback: contextvars.ContextVar = contextvars.ContextVar("loudpy_progress", default=None)
 

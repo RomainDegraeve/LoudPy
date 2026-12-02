@@ -7,10 +7,9 @@ imaginary parts differ for complex values, the phase of an instant moves it, a d
 not all NaN. A program that offers only what options() / every_spec() say therefore offers nothing that fails.
 """
 import collections
-
-import matplotlib
 from pathlib import Path
 
+import matplotlib
 import numpy as np
 import pytest
 
@@ -173,7 +172,7 @@ def test_spectrum_and_impulse_response(kinds):
 def test_every_offered_spec_works_on_a_scene(air, mesh_dir, cache_dir, tmp_path):
     """A 3D scene (a driver in a box: cavity modes, no stored pressure field; or the box in a room): pressure and SPL
     at points, along a line, on an arc and on planes; its cavity pressure field."""
-    from test_scene import FRONT, H, REAR, W, box_cabinet
+    from test_scene import FRONT, REAR, H, W, box_cabinet
     api.driver_modes(mesh_dir, cache_dir)
     driver = lp.Driver.from_modes(cache_dir / "driver_modes.h5", [0, 1, 2], f_max=5000.0,
                                   geometry=api.SPEAKER_GEO, rear=REAR, front=FRONT)
@@ -346,6 +345,7 @@ def test_a_figure_with_its_script(kinds, tmp_path):
     import os
     import subprocess
     import sys
+
     from loudpy.plot.spec import export_figure
     path = kinds["voltage"].save(tmp_path / "results" / "fr.h5")
     res = lp.load(path)

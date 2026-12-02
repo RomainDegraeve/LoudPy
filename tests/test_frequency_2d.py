@@ -1,9 +1,8 @@
 """Frequency studies (2D axisymmetric): in-vacuo forced response and the coupled FSI system."""
 import numpy as np
-
-import loudpy as lp
 import pytest
 
+import loudpy as lp
 from support import current_api as api
 from support.reference import RTOL_RESPONSE
 
@@ -90,7 +89,7 @@ def test_redrive_2d(mesh_dir, tmp_path):
     res_a = lp.FrequencyResponse(model, drive=a).solve(freqs)
     direct = lp.FrequencyResponse(model, drive=b).solve(freqs)
     assert res_a.redrivable
-    from loudpy.plot.catalog import quantities                        # plotted: each node (a control), or all
+    from loudpy.plot.catalog import quantities  # plotted: each node (a control), or all
     from loudpy.plot.spec import PlotSpec
     q = quantities(res_a)
     assert {"node voltage", "part current", "transfer"} <= set(q) and "input impedance" not in q   # (a filter first)

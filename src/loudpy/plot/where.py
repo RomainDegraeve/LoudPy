@@ -146,7 +146,7 @@ def places(res, field: str | None = None) -> list[str]:
         if field == "u" and _driver_parts(res):                       # a scene's drivers' parts ("woofer cone" …)
             return list(_driver_parts(res))
         if not is_scene(res):                                         # 3D fields on their own mesh (the walls'
-            from loudpy.results.places import surfaces_3d             # modes: the walls, each panel)
+            from loudpy.results.places import surfaces_3d  # modes: the walls, each panel)
             mesh = _mesh(res, field)
             return [] if mesh is None or field not in getattr(res.blocks[0], "fields", {}) else \
                 list(surfaces_3d(res, mesh))
@@ -172,7 +172,7 @@ def places(res, field: str | None = None) -> list[str]:
                 return False
         return True
     out = [name for name in (getattr(res, "boundaries", {}) or {}) if on_every_mesh(name)]
-    from loudpy.results.places import region_items                    # the domains by their items' names (cone),
+    from loudpy.results.places import region_items  # the domains by their items' names (cone),
     items = region_items(res, mesh)                                   # the others by the mesh's (surface_3)
     covered = {g for groups in items.values() for g in groups}
     return out + [n for n in items if n not in out] + [n for n in mesh.names(2) if n not in out and n not in covered]

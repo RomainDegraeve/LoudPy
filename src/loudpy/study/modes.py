@@ -32,11 +32,11 @@ import warnings
 import numpy as np
 
 from loudpy.checks import check
+from loudpy.errors import ModelError
 from loudpy.physics.registry import select
 from loudpy.results.results import Block, ModeResults
 from loudpy.solvers import eigen as eig
 from loudpy.study.base import Study
-from loudpy.errors import ModelError
 
 log = logging.getLogger("loudpy.study")
 

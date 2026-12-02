@@ -30,9 +30,9 @@ EMBED_LIMIT = 2_000_000                # bytes of geometry files embedded in a r
 
 def _value(v):
     """A JSON-friendly form of an item field (selectors, materials, damping, parameter references…)."""
+    from loudpy.geometry.selectors import Selector
     from loudpy.model.materials import Material
     from loudpy.model.parameters import P
-    from loudpy.geometry.selectors import Selector
     if v is None or isinstance(v, (bool, int, float, str)):
         return v
     if isinstance(v, (np.integer, np.floating)):
@@ -151,8 +151,7 @@ def _source_files(source) -> list[Path]:
 def embedded_paths(model) -> list[Path]:
     """The files a result embeds to rebuild its model (module docstring), unique names, within EMBED_LIMIT (else
     none: the script then refers to them where they are)."""
-    from loudpy.geometry.sources import GeometrySource
-    from loudpy.geometry.sources import builder_module
+    from loudpy.geometry.sources import GeometrySource, builder_module
     from loudpy.model.materials import default_library
     from loudpy.scene.cabinets import Step
     from loudpy.scene.scene import Scene
@@ -198,8 +197,8 @@ def geometry_files(model) -> dict:
 
 def model_script(model) -> tuple[str | None, str]:
     """(the model or scene as code using the embedded files, or None; why not)."""
+    from loudpy import hooks  # (loudpy.scripts: the document layer)
     from loudpy.errors import ModelError
-    from loudpy import hooks                                          # (loudpy.scripts: the document layer)
     from loudpy.scene.scene import Scene
     flat = set(embedded_paths(model))
     try:
@@ -298,6 +297,7 @@ class ModelDescription:
         """
         import runpy
         import tempfile
+
         from loudpy.errors import ResultsError
         script = self.data.get("script")
         if not script:

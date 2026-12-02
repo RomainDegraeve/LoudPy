@@ -3,14 +3,16 @@ loudpy.geometry.meshing2d — the 2D (axisymmetric) mesher: MeshManager loads a 
 builds the planned domains and the PML layers, applies the size fields, meshes and extracts the mesh
 groups (MeshPart, NodeSet); the mesh signature decides reuse.
 """
-import gmsh
 import json
 import logging
-import os
 import multiprocessing
-import numpy as np
+import os
 from dataclasses import dataclass
-from typing import List, Tuple, Dict, Any, Optional
+from typing import Any
+
+import gmsh
+import numpy as np
+
 from loudpy.errors import MeshError
 
 log = logging.getLogger("loudpy.mesh")
@@ -23,14 +25,14 @@ SIGNATURE_VERSION = 2
 REUSE_IGNORES = ("deterministic",)
 
 
-def ordered_loop(curve_tags: List[int]) -> List[int]:
+def ordered_loop(curve_tags: list[int]) -> list[int]:
     """
     Constructs an ordered, continuously-connected, closed loop of curves.
 
     Raises MeshError if the loop cannot be closed — this replaces the
     silent `or curve_tags` fallback that used to hide topology errors.
     """
-    def get_endpoints(tag: int) -> Tuple[Optional[int], Optional[int]]:
+    def get_endpoints(tag: int) -> tuple[int | None, int | None]:
         bnd = gmsh.model.getBoundary([(1, abs(tag))], oriented=True)
         return (bnd[0][1], bnd[1][1]) if len(bnd) >= 2 else (None, None)
 
@@ -94,8 +96,8 @@ class DomainSizing:
     None: from the thickness of each of its parts, MeshManager._solid_sizes) and, for a PML, its thickness t [m]."""
     name: str
     kind: str
-    size: Optional[float]
-    t: Optional[float] = None
+    size: float | None
+    t: float | None = None
 
     @property
     def is_structure(self) -> bool:
@@ -138,7 +140,7 @@ class DomainPlan:
     sizing: DomainSizing
     name: str
     kind: str
-    tags: List[int]
+    tags: list[int]
 
 
 @dataclass
@@ -146,8 +148,8 @@ class PMLBase:
     """The base of a PML region: the curves (gmsh tags) its layers grow from, in order, and the name of the
     layer surface of each curve (several curves with one name get _1, _2 …)."""
     sizing: DomainSizing
-    curves: List[int]
-    names: Dict[int, str]
+    curves: list[int]
+    names: dict[int, str]
 
 
 class MeshManager:
@@ -176,10 +178,10 @@ class MeshManager:
     same triangulation twice for the same .geo.
     """
 
-    def __init__(self, source, domains: List[DomainSizing], plan: List[DomainPlan], mesh_order: int = 2,
-                 grading: Optional[float] = DEFAULT_MESH_GRADING, interfaces: Optional[List[str]] = None,
-                 deterministic: bool = False, groups: Optional[Dict[str, Any]] = None,
-                 pml: Optional[List[PMLBase]] = None, size_field: Optional[str] = None, warn_thin: bool = True):
+    def __init__(self, source, domains: list[DomainSizing], plan: list[DomainPlan], mesh_order: int = 2,
+                 grading: float | None = DEFAULT_MESH_GRADING, interfaces: list[str] | None = None,
+                 deterministic: bool = False, groups: dict[str, Any] | None = None,
+                 pml: list[PMLBase] | None = None, size_field: str | None = None, warn_thin: bool = True):
         self.source = source          # geometry.sources.GeometrySource
         self.size_field = size_field  # a gmsh size view (.pos, loudpy.fem.adapt), combined (Min) with the sizes
         self.warn_thin = warn_thin    # say when a solid's size leaves fewer than ELEMENTS_ACROSS across a part
@@ -191,7 +193,7 @@ class MeshManager:
         self.deterministic = deterministic
         self.groups = groups          # what is meshed: {"domains": [[group, kind, size, t]], "boundaries": [group]}
         self.pml = list(pml or [])    # PML bases (PMLBase)
-        self.pml_layers: Optional[Dict[str, Dict[str, Any]]] = None   # {PML surface: geometry}; None: not known
+        self.pml_layers: dict[str, dict[str, Any]] | None = None   # {PML surface: geometry}; None: not known
 
     # =========================================================================
     # CORE MESH GENERATION
@@ -250,7 +252,7 @@ class MeshManager:
         """Path of the signature file of a mesh (<mesh>.json)."""
         return msh_path + ".json"
 
-    def mesh_signature(self) -> Dict[str, Any]:
+    def mesh_signature(self) -> dict[str, Any]:
         """What the mesh depends on (see the section comment)."""
         if self.groups is None:
             raise MeshError("MeshManager.mesh_signature needs the meshed groups (groups=)")
@@ -271,7 +273,7 @@ class MeshManager:
         with open(self.signature_path(msh_path), "w") as fh:
             json.dump(sig, fh, indent=1)
 
-    def can_reuse(self, msh_path: str) -> Tuple[bool, str]:
+    def can_reuse(self, msh_path: str) -> tuple[bool, str]:
         """(True, "") if msh_path was written from this geometry and these specs."""
         sig = self.signature_path(msh_path)
         if not os.path.exists(msh_path):
@@ -285,7 +287,7 @@ class MeshManager:
                    and not (k == "boundaries" and set(current[k]) <= set(stored.get(k) or []))]
         return (not changed), ("" if not changed else "changed: " + ", ".join(changed))
 
-    def load_mesh(self, msh_path: str) -> Tuple[List[MeshPart], List[MeshPart], NodeSet]:
+    def load_mesh(self, msh_path: str) -> tuple[list[MeshPart], list[MeshPart], NodeSet]:
         """Read a mesh written by generate_mesh (same data as generate_mesh(..., extract_mesh_data=True))."""
         if not os.path.exists(msh_path):
             raise FileNotFoundError(f"The file {msh_path} could not be found.")
@@ -302,7 +304,7 @@ class MeshManager:
     # DATA EXTRACTION
     # =========================================================================
 
-    def extract_mesh_data(self) -> Tuple[List[MeshPart], List[MeshPart], NodeSet]:
+    def extract_mesh_data(self) -> tuple[list[MeshPart], list[MeshPart], NodeSet]:
         """Domain parts, edge parts and the node set of the current gmsh mesh."""
         try:
             node_tags, node_coords, _ = gmsh.model.mesh.getNodes()
@@ -365,7 +367,7 @@ class MeshManager:
     # FIX 1 — Ordered loop with hard closure validation (no silent fallback)
     # -------------------------------------------------------------------------
 
-    def _build_ordered_loop(self, curve_tags: List[int]) -> List[int]:
+    def _build_ordered_loop(self, curve_tags: list[int]) -> list[int]:
         """The curves ordered into a closed loop (ordered_loop)."""
         return ordered_loop(curve_tags)
 
@@ -374,7 +376,7 @@ class MeshManager:
     # -------------------------------------------------------------------------
 
     @staticmethod
-    def _signed_area_2d(pts: List[Tuple[float, float]]) -> float:
+    def _signed_area_2d(pts: list[tuple[float, float]]) -> float:
         """
         Computes the signed area of a polygon via the Shoelace formula.
         Positive result  →  counter-clockwise (CCW) winding  →  correct for gmsh OCC.
@@ -388,7 +390,7 @@ class MeshManager:
 
     # -------------------------------------------------------------------------
 
-    def _build_domains(self, surfaces_by_obj: Dict) -> List[Tuple[int, str]]:
+    def _build_domains(self, surfaces_by_obj: dict) -> list[tuple[int, str]]:
         """(surface, mesh group name) of every domain of the plan: a plane surface from each curve loop (its
         curves ordered into a closed loop), or the existing surfaces."""
         surfaces = []
@@ -419,16 +421,16 @@ class MeshManager:
     # mesh signature: nothing is read from the names.
     # -------------------------------------------------------------------------
 
-    def _build_pml_surfaces(self, normal_surfaces: List[Tuple[int, str]],
-                            surfaces_by_obj: Dict) -> List[Tuple[int, str]]:
+    def _build_pml_surfaces(self, normal_surfaces: list[tuple[int, str]],
+                            surfaces_by_obj: dict) -> list[tuple[int, str]]:
         from collections import Counter
-        surfaces: List[Tuple[int, str]] = []
+        surfaces: list[tuple[int, str]] = []
         self.pml_layers = {}
         if not self.pml:
             return surfaces
         built = {s: name for s, name in normal_surfaces}
         kind_of = {s: obj.kind for obj, s_list in surfaces_by_obj.items() for s in s_list}
-        corners: Dict[int, List[Dict[str, Any]]] = {}
+        corners: dict[int, list[dict[str, Any]]] = {}
 
         def unique(name):
             if name in self.pml_layers or name in built.values():
@@ -529,18 +531,18 @@ class MeshManager:
             surfaces_by_obj[i1["obj"]].append(s)
         return surfaces
 
-    def _assign_physical_groups(self, surfaces_list: List[Tuple[int, str]]):
+    def _assign_physical_groups(self, surfaces_list: list[tuple[int, str]]):
         """One physical surface group per name (with all its surfaces), in order of appearance."""
         from loudpy.geometry.sources import drop_physical_groups
         drop_physical_groups(gmsh, 2)
-        by_name: Dict[str, List[int]] = {}
+        by_name: dict[str, list[int]] = {}
         for s, name in surfaces_list:
             by_name.setdefault(name, []).append(s)
         for name, tags in by_name.items():
             pg = gmsh.model.addPhysicalGroup(2, tags)
             gmsh.model.setPhysicalName(2, pg, name)
 
-    def _prune_unused(self, surfaces_list: List[Tuple[int, str]]) -> None:
+    def _prune_unused(self, surfaces_list: list[tuple[int, str]]) -> None:
         """Keep only the built surfaces, the curve groups named in `interfaces`, and the curves / points
         bounding the built surfaces (see the class docstring)."""
         kept_surfaces = [s for s, _ in surfaces_list]
@@ -572,7 +574,7 @@ class MeshManager:
     def _is_structure(obj: DomainSizing) -> bool:
         return obj.is_structure
 
-    def _grading_fields(self, surfaces_by_obj: Dict) -> List[int]:
+    def _grading_fields(self, surfaces_by_obj: dict) -> list[int]:
         """One field per structural domain: its size + grading · (distance to its boundary)."""
         if not self.grading:
             return []
@@ -591,7 +593,7 @@ class MeshManager:
             fields.append(f_ramp)
         return fields
 
-    def _solid_sizes(self, surfaces_by_obj: Dict) -> Dict:
+    def _solid_sizes(self, surfaces_by_obj: dict) -> dict:
         """{(sizing, surface): element size}: the region's size; for a solid of size None, a third
         (ELEMENTS_ACROSS) of each surface's thickness 2·area / perimeter (exact for a thin strip, smaller for a
         compact part). A solid given a size that leaves fewer than ELEMENTS_ACROSS elements across a part is said
@@ -616,7 +618,7 @@ class MeshManager:
                                     t / obj.size, t * 1e3, ELEMENTS_ACROSS)
         return out
 
-    def _apply_mesh_sizes(self, surfaces_by_obj: Dict):
+    def _apply_mesh_sizes(self, surfaces_by_obj: dict):
         restrict_fields = []
         self._sizes = self._solid_sizes(surfaces_by_obj)
         for (obj, s), size in self._sizes.items():
@@ -665,10 +667,10 @@ class MeshManager:
         self,
         dim: int,
         phys_tag: int,
-        target_types: Dict[int, tuple],
-        nodes_per_elem: Dict[int, int],
+        target_types: dict[int, tuple],
+        nodes_per_elem: dict[int, int],
         name: str = "",
-    ) -> Optional[np.ndarray]:
+    ) -> np.ndarray | None:
         """Cells of a physical group (one element type per group: mixed triangles and quadrangles are
         refused)."""
         group_elements, types = [], set()

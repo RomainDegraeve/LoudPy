@@ -167,6 +167,7 @@ def test_the_drawing_version_follows_the_drawing():
     hashed: a comment or a typing note made every mesh stale): a change that moves a line of the drawing must bump
     DRAWING and write what it draws again (tests/data/air2d_drawing.json, with DRAWING)."""
     import json
+
     from loudpy.geometry import air2d
     got = _drawing_rows()
     kept = json.loads(DRAWN.read_text())

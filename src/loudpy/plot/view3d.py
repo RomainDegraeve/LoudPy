@@ -33,7 +33,7 @@ from pathlib import Path
 
 import numpy as np
 
-from loudpy.geometry.mesh import SUB_TET10 as _SUB_TET                                 # gmsh TET10 → 8 tetrahedra
+from loudpy.geometry.mesh import SUB_TET10 as _SUB_TET  # gmsh TET10 → 8 tetrahedra
 from loudpy.plot import style
 from loudpy.results.quantities import quantity as as_quantity
 
@@ -120,6 +120,7 @@ def shown_3d(grid, in3d: str = "auto", cut=None, slices=None):
     of the cabinet and drivers: inner_surface), "whole" (the air's outer skin); "auto": cut with a plane, else
     slices."""
     import pyvista as pv
+
     from loudpy.errors import ResultsError
     if in3d not in IN3D:
         raise ResultsError(f"in3d: one of {IN3D}, got {in3d!r}")
@@ -176,7 +177,7 @@ class View3D:
         self.labels: list = []                                       # [(points (n, 3), texts)]: names drawn
 
     def add(self, dataset, scalars: str | None = None, quantity=None, cmap=None, clim=None, colorbar: bool | str = True,
-            label: str | None = None, **kwargs) -> "View3D":
+            label: str | None = None, **kwargs) -> View3D:
         """
         Add a pyvista dataset. scalars: point-data name (default: its active scalars); quantity: the
         quantity of the values (name or Quantity) for the colormap and the colour-bar label; clim:
@@ -200,7 +201,7 @@ class View3D:
         self.items.append((dataset, dict(scalars=scalars, cmap=cmap, clim=clim, **kwargs), bar))
         return self
 
-    def label(self, points, texts) -> "View3D":
+    def label(self, points, texts) -> View3D:
         """Names drawn at points (n, 3) (always visible, on a light box): the panels of walls, parts …"""
         pts = np.atleast_2d(np.asarray(points, float))
         texts = [str(x) for x in texts]
@@ -211,14 +212,14 @@ class View3D:
         return self
 
     def camera(self, position, focus=(0.0, 0.0, 0.0), up=(0.0, 0.0, 1.0), view_angle: float | None = None,
-               parallel: float | None = None, zoom: float | None = None) -> "View3D":
+               parallel: float | None = None, zoom: float | None = None) -> View3D:
         """Camera position, focal point, view-up vector, view angle [°] (perspective) or parallel
         projection with `parallel` = half the visible height [m]; zoom: keep the direction but fit the
         scene to the view, then zoom by this factor."""
         self.cam = (tuple(position), tuple(focus), tuple(up), view_angle, parallel, zoom)
         return self
 
-    def view(self, plane: str = "iso", azimuth: float = 0.0, elevation: float = 0.0, zoom: float = 1.0) -> "View3D":
+    def view(self, plane: str = "iso", azimuth: float = 0.0, elevation: float = 0.0, zoom: float = 1.0) -> View3D:
         """A standard view ("iso", "xy", "xz", "yz", …), then turned by azimuth / elevation [°] and zoomed."""
         self.cam = ("preset", plane, azimuth, elevation, zoom)
         return self

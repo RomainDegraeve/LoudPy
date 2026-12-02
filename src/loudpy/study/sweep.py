@@ -46,6 +46,7 @@ def mechanical_parameters(target) -> set[str]:
     """The parameters a model or scene feeds to its structure and air: those of its items, of its geometry (a .geo's DefineConstant, all of them for a builder taking the parameters), of a
     scene's cabinet (all of them for a cabinet written as a builder) and air settings."""
     import dataclasses
+
     from loudpy.model.parameters import names_in
     out: set = set()
     if hasattr(target, "regions"):                                    # a 2D model
@@ -188,6 +189,7 @@ class Sweep:
     def _solve_by_redrive(self, *args, **kwargs) -> SweepResults:
         """The first run solved, the others that result driven by the circuit with their values (no new solve)."""
         import logging
+
         from loudpy import progress
         from loudpy.physics.electric import as_circuit
         from loudpy.results.description import ModelDescription

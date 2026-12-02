@@ -17,12 +17,12 @@ from pathlib import Path
 import numpy as np
 
 from loudpy.checks import check
+from loudpy.errors import ModelError, StateError
 from loudpy.model.drives import Force, Voltage
 from loudpy.model.regions import PML, Air
 from loudpy.results.results import Block, FrequencyResults
 from loudpy.study import records
 from loudpy.study.base import Study
-from loudpy.errors import ModelError, StateError
 
 
 @dataclass
@@ -253,6 +253,7 @@ class FrequencyResponse(Study):
             circuit.check(freqs)
             meta["circuit"] = circuit.to_dict()
         from dataclasses import replace
+
         from loudpy.results.output import Output, apply
         if output is not None and not isinstance(output, Output):
             raise ModelError(f"output= takes an lp.Output, got {type(output).__name__}")

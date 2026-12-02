@@ -6,8 +6,8 @@ from __future__ import annotations
 
 import numpy as np
 
-from loudpy.fem.indexing import fill_dof_idx
 from loudpy.fem.assembly import cell_tabulation
+from loudpy.fem.indexing import fill_dof_idx
 from loudpy.fem.kernels import boundary_load_kernel
 from loudpy.fem.sparse import local_coords
 from loudpy.fem.sparse_kernels import scatter_add

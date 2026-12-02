@@ -30,13 +30,15 @@ Shape: how a Table is written.
 from __future__ import annotations
 
 import dataclasses
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any, Callable
+from typing import Any
 
 import numpy as np
 
 from loudpy.errors import ResultsError
-from loudpy.results.quantities import P_REF, VALUES, Quantity, db, quantity as as_quantity, spl  # noqa: F401
+from loudpy.results.quantities import P_REF, VALUES, Quantity, db, spl  # noqa: F401
+from loudpy.results.quantities import quantity as as_quantity
 
 ENTRY_DIMS = ("run", "f", "t", "mode")              # coordinates that are entries; any other one runs over points
 LAYOUTS = ("long", "by point", "by entry")
@@ -200,7 +202,7 @@ class Sheet:
         """Whether this sheet holds entry k."""
         return self.only is None or bool(np.any(self.only == k))
 
-    def at(self, c: "Column", k: int) -> np.ndarray:
+    def at(self, c: Column, k: int) -> np.ndarray:
         """Column c's values at entry k (points,): NaN when this sheet does not hold entry k."""
         if not self.has(k):
             return np.full(len(self.points), np.nan, complex if c.complex else float)
@@ -208,7 +210,7 @@ class Sheet:
             return c.at(k)
         return c.at(int(np.searchsorted(self.only, k)))
 
-    def every(self, c: "Column", n: int) -> np.ndarray:
+    def every(self, c: Column, n: int) -> np.ndarray:
         """Column c at every entry (n, points): NaN where this sheet does not hold it."""
         if self.only is None:
             return c.every(n)
@@ -251,7 +253,7 @@ class Table:
 
     # ── from what exists ────────────────────────────────────────────────────
     @classmethod
-    def of(cls, obj) -> "Table":
+    def of(cls, obj) -> Table:
         """A Table of an lp.Data, an lp.Field, curves (a list of 1D lp.Data over one axis) or rows (a list of
         dicts); a Table as it is."""
         if isinstance(obj, Table):
@@ -269,7 +271,7 @@ class Table:
         raise ResultsError(f"no table of a {type(obj).__name__}")
 
     # ── parts of it ─────────────────────────────────────────────────────────
-    def take(self, index) -> "Table":
+    def take(self, index) -> Table:
         """The entries `index` (in that order) only."""
         idx = np.asarray(index, np.int64).reshape(-1)
         keys = {k: v[idx] for k, v in self.entries.keys.items()}
@@ -288,7 +290,7 @@ class Table:
         return Table(Entries(keys, self.entries.dims) if self.entries.keys else self.entries, sheets,
                      dict(self.meta), list(self.skipped))
 
-    def select(self, sheets=None, columns=None) -> "Table":
+    def select(self, sheets=None, columns=None) -> Table:
         """These sheets (indices) and these columns (names) only."""
         out = []
         for i, s in enumerate(self.sheets):
@@ -312,7 +314,7 @@ class Table:
                   for s in self.sheets for c in s.columns)
         return int(len(self) * max(per, 1))
 
-    def allclose(self, other: "Table", rtol: float = 1e-8, atol: float = 0.0) -> bool:
+    def allclose(self, other: Table, rtol: float = 1e-8, atol: float = 0.0) -> bool:
         """The same entries, points and values (to rtol): a written file read back against what was written."""
         a, b = self, Table.of(other)
         if len(a) != len(b) or len(a.sheets) != len(b.sheets) or list(a.entries.keys) != list(b.entries.keys):

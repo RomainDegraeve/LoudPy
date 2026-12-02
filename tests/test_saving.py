@@ -35,7 +35,7 @@ def test_one_folder_convention_and_provenance(tmp_path, mesh_dir):
     res = lp.load(tmp_path, study="modes")
     assert res.provenance == {"study": "modes", "simulation": tmp_path.name}     # no document: no fingerprint
     assert info(path)["provenance"] == res.provenance and info(path)["count"] == len(res)
-    from loudpy.results import schema                                    # a file's head read once while unchanged
+    from loudpy.results import schema  # a file's head read once while unchanged
     reads = []
     real = schema._read_head
     schema._read_head = lambda p: reads.append(p) or real(p)

@@ -46,15 +46,13 @@ from pathlib import Path
 import numpy as np
 import scipy.sparse as sp
 import scipy.sparse.linalg as spla
-from scipy.special import spherical_jn, spherical_yn, sph_harm_y
+from scipy.special import sph_harm_y, spherical_jn, spherical_yn
 
-from loudpy.errors import ConvergenceWarning, MeshError, ModelError
+from loudpy.errors import ConvergenceWarning, MeshError, ModelError, SelectionError, StateError
 from loudpy.fem.tet10 import assemble_p2, surface_quadrature
 from loudpy.geometry.meshing3d import read_p2_mesh
 from loudpy.model.materials import C_AIR, RHO_AIR
 from loudpy.physics.modal import as_drivers, couple_drivers
-from loudpy.errors import SelectionError, StateError
-
 
 # ════════════════════════════════════════════════════════════════════════════
 #  Half-space DtN on a hemisphere

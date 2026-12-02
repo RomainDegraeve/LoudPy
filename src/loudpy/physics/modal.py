@@ -35,21 +35,20 @@ through the off-diagonal blocks of S D Sᵀ + R, i.e. through the air.
 """
 from __future__ import annotations
 
-
 import numpy as np
 import scipy.linalg as sla
 import scipy.sparse as sp
 import scipy.sparse.linalg as spla
 from scipy.spatial import cKDTree
 
+from loudpy.atomic import write_atomic
+from loudpy.errors import ModelError, SelectionError
 from loudpy.fem.tet10 import assemble_p2, surface_quadrature
 from loudpy.geometry.frame import as_frame
 from loudpy.geometry.meshing3d import read_p2_mesh
 from loudpy.model.materials import C_AIR, RHO_AIR
-from loudpy.atomic import write_atomic
 from loudpy.physics.room import modal_denominator
 from loudpy.solvers.eigen import modes_up_to
-from loudpy.errors import ModelError, SelectionError
 
 
 # ════════════════════════════════════════════════════════════════════════════

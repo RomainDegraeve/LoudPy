@@ -15,9 +15,8 @@ loudpy.physics — physics objects and the operators they contribute (no file I/
   exterior      half-space DtN on a hemisphere, exterior FE, add_exterior, scene_builder, coupled sweeps,
                 1D port (scenes)
 """
+from loudpy.physics.parts import AirPart, ClampedEdge, CoilEdge, CouplingEdge, Part, PMLPart, RadiationEdge, SolidPart
 from loudpy.physics.registry import ROLES, role_of, select
-from loudpy.physics.parts import (Part, SolidPart, AirPart, PMLPart, ClampedEdge, CoilEdge, CouplingEdge,
-                                  RadiationEdge)
 
 __all__ = ["ROLES", "role_of", "select", "Part", "SolidPart", "AirPart", "PMLPart", "ClampedEdge",
            "CoilEdge", "CouplingEdge", "RadiationEdge"]

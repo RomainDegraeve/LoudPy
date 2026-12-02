@@ -34,8 +34,9 @@ def options(res, spec) -> dict:
         size          the number of values written; skipped: what is left out and why; problem: why nothing
     """
     from loudpy.plot.catalog import QUANTITIES, quantities
+    from loudpy.plot.spec import options as plot_options
+    from loudpy.plot.spec import orders_of
     from loudpy.plot.where import kinds, places
-    from loudpy.plot.spec import options as plot_options, orders_of
     s = _spec(spec)
     run = res.results[0] if getattr(res, "is_sweep", False) and len(res) else res
     out: dict = {"quantity": quantities(run) + ["entries"], "values": list(EXPORT_VALUES), "include": list(INCLUDE),

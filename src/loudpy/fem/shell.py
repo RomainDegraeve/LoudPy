@@ -382,6 +382,7 @@ def modes(K, M, n, fixed=(), sigma=0.0, f_max=None):
     [Hz] (ascending) and mass-normalised vectors on all DOFs (zero on the fixed ones).
     """
     import scipy.sparse.linalg as spla
+
     from loudpy.solvers.eigen import start_vector
     N = K.shape[0]
     free = np.setdiff1d(np.arange(N), np.asarray(fixed, np.int64))

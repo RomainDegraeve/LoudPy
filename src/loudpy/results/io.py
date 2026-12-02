@@ -21,9 +21,9 @@ from pathlib import Path
 
 import h5py
 
+from loudpy.errors import ResultsFormatError
 from loudpy.results import legacy, schema
 from loudpy.results.results import KINDS
-from loudpy.errors import ResultsFormatError
 
 
 def _read_one(path):

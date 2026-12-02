@@ -12,14 +12,14 @@ No study logic and no files here.
 from __future__ import annotations
 
 import logging
-from typing import Any
 from dataclasses import dataclass, field
+from typing import Any
 
 import numpy as np
 import scipy.sparse as sp
 
-from loudpy.physics.registry import select
 from loudpy.errors import ModelError
+from loudpy.physics.registry import select
 
 log = logging.getLogger("loudpy.physics")
 

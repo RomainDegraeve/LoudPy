@@ -336,6 +336,7 @@ def _read_head(path) -> dict:
 def _say_incomplete(f, path) -> None:
     """Warn that a streamed file was never closed: how many entries each block holds (the others are zeros)."""
     import warnings
+
     from loudpy.errors import LoudpyWarning
     parts = []
     for k in sorted(f.get("blocks", {})):

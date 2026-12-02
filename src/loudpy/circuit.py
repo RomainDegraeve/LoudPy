@@ -34,8 +34,16 @@ from typing import Any
 import numpy as np
 
 from loudpy.errors import ModelError
-from loudpy.model.motors import (COIL_MODELS, LR2, Leach, Semi, Wright, motor_from_dict,  # noqa: F401
-                                 motor_to_dict, unplain)  # (the coil models: a drive's, re-exported here)
+from loudpy.model.motors import (  # noqa: F401
+    COIL_MODELS,
+    LR2,
+    Leach,
+    Semi,
+    Wright,
+    motor_from_dict,
+    motor_to_dict,  # (the coil models: a drive's, re-exported here)
+    unplain,
+)
 
 GROUND = "0"
 
@@ -58,7 +66,7 @@ class Transfer:
         """Whether a stage's values are parameters (lp.P) not given yet: with_parameters makes it."""
         return any(_uses_parameters(p.get("params")) for p in self.parts)
 
-    def with_parameters(self, params) -> "Transfer":
+    def with_parameters(self, params) -> Transfer:
         """This transfer function with its stages' parameters (lp.P) given their values (params: a mapping)."""
         if not self.deferred:
             return self
@@ -77,7 +85,7 @@ class Transfer:
             h = h * np.polyval(n, s) / np.polyval(d, s)
         return h
 
-    def __mul__(self, other: "Transfer") -> "Transfer":
+    def __mul__(self, other: Transfer) -> Transfer:
         return Transfer(self.num + other.num, self.den + other.den, self.gain * other.gain, self.delay + other.delay,
                         self.parts + other.parts)
 
@@ -305,7 +313,7 @@ class Circuit:
         self.parts: list = []
         self.add(*parts)
 
-    def add(self, *parts) -> "Circuit":
+    def add(self, *parts) -> Circuit:
         """Add parts (or lists of parts); each name once, a coil with a known model."""
         for p in parts:
             if isinstance(p, (list, tuple)):
@@ -482,10 +490,11 @@ class Circuit:
         """The parameters (lp.P) its values refer to."""
         return sorted(set().union(*(_parameter_names(p) for p in self.parts))) if self.parts else []
 
-    def with_parameters(self, params) -> "Circuit":
+    def with_parameters(self, params) -> Circuit:
         """This circuit with its parameters (lp.P: in part values, filter stages, coil models) given their values
         (params: the model's or the scene's lp.Parameters, or a mapping)."""
         import dataclasses
+
         from loudpy.model.parameters import resolve
         if not self.parameters:
             return self
@@ -590,7 +599,7 @@ class Circuit:
                           for p in self.parts]}
 
     @classmethod
-    def from_dict(cls, data: dict) -> "Circuit":
+    def from_dict(cls, data: dict) -> Circuit:
         """The circuit of to_dict."""
         types = {t.__name__: t for t in PARTS}
         parts = []
@@ -611,7 +620,7 @@ class Circuit:
         return cls(*parts)
 
     # ── alone (no mechanics: blocked coils) ─────────────────────────────────────────────────────────────────────
-    def solve(self, freqs) -> "CircuitResponse":
+    def solve(self, freqs) -> CircuitResponse:
         """The circuit alone at the frequencies [Hz], its coils blocked (no back-EMF): the filters, the loads."""
         self.check()
         freqs = np.atleast_1d(np.asarray(freqs, float))
@@ -626,7 +635,7 @@ class CircuitResponse:
         self.circuit, self.frequencies, self.x = circuit, np.asarray(freqs, float), np.asarray(x, complex)
 
     def _data(self, values, quantity, **meta):
-        from loudpy import hooks                                      # (lp.Data: the results layer's)
+        from loudpy import hooks  # (lp.Data: the results layer's)
         return hooks.call("data", np.asarray(values), {"f": self.frequencies}, quantity, meta=meta)
 
     def _v(self, node) -> np.ndarray:
@@ -737,7 +746,7 @@ def _laplace_text(H: Transfer) -> str:
     return "*".join(out)
 
 
-def to_spice(circuit: "Circuit", title: str = "loudpy circuit") -> str:
+def to_spice(circuit: Circuit, title: str = "loudpy circuit") -> str:
     """
     The circuit as a SPICE netlist (LTspice reads it): R, L, C as they are; the amplifier as V (AC) behind its
     output resistance; a filter block as a Laplace voltage source (E … Laplace=…, LTspice's); a coil as its blocked
@@ -781,7 +790,7 @@ def to_spice(circuit: "Circuit", title: str = "loudpy circuit") -> str:
     return "\n".join(lines + [".end", ""])
 
 
-def from_spice(text: str) -> "Circuit":
+def from_spice(text: str) -> Circuit:
     """
     A circuit from a SPICE netlist (LTspice's, ngspice's): R, L, C; V (its AC amplitude and phase, else its DC
     value) as the amplifier; E (a voltage-controlled source to ground: its gain, or LTspice's Laplace=…) as a filter

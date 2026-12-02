@@ -99,6 +99,7 @@ def _blocks_problem(rank_core):
 def test_block_solver_matches_direct_solve():
     """Schur complement + GMRES with a LowRank block = the dense direct solve of the same system."""
     import scipy.sparse.linalg as spla
+
     from loudpy.physics.builder import BlockSolver
     core = lambda z: np.array([0.3, -0.2j, 0.1]) * (1 + 0.001 * z.imag)               # noqa: E731
     b, (Kp, Bqp, rows, U) = _blocks_problem(core)

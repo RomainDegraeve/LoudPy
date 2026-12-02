@@ -28,18 +28,18 @@ from pathlib import Path
 
 import numpy as np
 
+from loudpy.errors import MeshError, ModelError, SelectionError, StateError
 from loudpy.geometry import naming
+from loudpy.geometry.mesh import Mesh
+from loudpy.geometry.meshing2d import DEFAULT_MESH_GRADING, DomainSizing
 from loudpy.geometry.naming import PMLLayer
 from loudpy.geometry.selectors import Curves, Domains, Edges, as_selector
 from loudpy.geometry.sources import GeometryIndex, GeometrySource
-from loudpy.geometry.mesh import Mesh
-from loudpy.geometry.meshing2d import DEFAULT_MESH_GRADING, DomainSizing
 from loudpy.model.boundaries import Boundary
 from loudpy.model.materials import MaterialLibrary, load_materials
 from loudpy.model.mesh_controls import MeshSize
 from loudpy.model.parameters import Parameters, resolve
 from loudpy.model.regions import PML, Air, DomainSelection, Region, Solid
-from loudpy.errors import MeshError, ModelError, SelectionError, StateError
 
 log = logging.getLogger("loudpy.model")
 
@@ -97,7 +97,7 @@ class Model:
         self._plan_names: dict = {}            # {region: its mesh group names}
 
     # ── description ────────────────────────────────────────────────────────
-    def add(self, *items) -> "Model":
+    def add(self, *items) -> Model:
         """Add regions, boundaries, domain selections (lp.DomainSelection) and mesh controls (lp.MeshSize), or lists
         of them. Returns the model."""
         for it in items:
@@ -133,13 +133,13 @@ class Model:
         or a copy holds."""
         return [*self.named(), *self.mesh_controls]
 
-    def unmesh(self) -> "Model":
+    def unmesh(self) -> Model:
         """Drop the mesh and what was read from it (its parts, its file, the groups each item selected): the
         geometry or the items changed, the next study meshes again. Returns the model."""
         self.meshed, self.parts, self._mesh_path, self._selection = None, [], None, {}
         return self
 
-    def copy(self) -> "Model":
+    def copy(self) -> Model:
         """A new, unmeshed model with the same geometry, materials, settings and copies of the items (the
         studies change copies, never the user's model)."""
         import copy as _copy
@@ -152,7 +152,7 @@ class Model:
         m.add([_copy.copy(it) for it in self.items()])
         return m
 
-    def with_parameters(self, **values) -> "Model":
+    def with_parameters(self, **values) -> Model:
         """A copy of the model (unmeshed) with other parameter values."""
         m = self.copy()
         m.parameters = self.parameters.with_(**values)
@@ -160,7 +160,7 @@ class Model:
                                   m.parameters)
         return m
 
-    def resolved(self) -> "Model":
+    def resolved(self) -> Model:
         """A copy of the model whose items hold values instead of lp.P references."""
         m = self.copy()                                     # its own item copies, resolved below
         m.regions, m.boundaries, m.mesh_controls = m._resolved_items()
@@ -220,7 +220,7 @@ class Model:
         for r in self.regions:
             if isinstance(r, PML):
                 continue
-            sel = self._evaluate(r, lambda: r.selector.domains(ctx))
+            sel = self._evaluate(r, lambda r=r: r.selector.domains(ctx))
             if not sel:
                 raise SelectionError(f"{type(r).__name__}({r.name!r}) selects no domain group of "
                                      f"{self.source.name}; domain groups: {domains}")
@@ -243,7 +243,7 @@ class Model:
                 sel |= set(found)
             out[b.name] = [g for g in bounds if g in sel]
         for s in self.selections:                                     # (any domain, owned or not: a label only)
-            sel = self._evaluate(s, lambda: s.selector.domains(ctx))
+            sel = self._evaluate(s, lambda s=s: s.selector.domains(ctx))
             if not sel:
                 raise SelectionError(f"DomainSelection({s.name!r}) selects no domain group of {self.source.name}; "
                                      f"domain groups: {domains}")
@@ -264,7 +264,7 @@ class Model:
         bases: dict = {}
         taken: dict = {}
         for r in pmls:
-            tags = self._evaluate(r, lambda: r.selector.edges(curves))
+            tags = self._evaluate(r, lambda r=r: r.selector.edges(curves))
             if not tags:
                 raise SelectionError(f"PML({r.name!r}) selects no curve of {self.source.name} "
                                      f"(selector {r.selector!r})")
@@ -364,7 +364,7 @@ class Model:
             path = self.source.path.with_name(self.source.path.stem + "_preview.msh")
         return self.placeholder(elements).mesh(path)
 
-    def placeholder(self, elements: int = 60, *, prefix: str = "", curves: bool = False) -> "Model":
+    def placeholder(self, elements: int = 60, *, prefix: str = "", curves: bool = False) -> Model:
         """
         An unmeshed copy of the model made for showing its geometry alone: a placeholder solid on every domain group
         (named prefix + the group, elements of about 1/`elements` of the geometry's diagonal); with curves=True every
@@ -389,7 +389,7 @@ class Model:
     def to_script(self, folder=None, title: str | None = None) -> str:
         """The model as Python code that builds it again (loudpy.scripts); folder: where the script will be
         (paths written relative to it), title: its first docstring line."""
-        from loudpy import hooks                                      # (loudpy.scripts: the document layer)
+        from loudpy import hooks  # (loudpy.scripts: the document layer)
         return hooks.call("model_script", self, folder, title)
 
     def uses(self, name: str) -> list[str]:
@@ -540,7 +540,7 @@ class Model:
         part per named curve group when its selector is made of labels only (lp.Group), else one part named
         after the boundary with the selected edges.
         """
-        from loudpy import hooks                                      # (loudpy.physics.parts: called by name)
+        from loudpy import hooks  # (loudpy.physics.parts: called by name)
         from loudpy.geometry.meshing2d import MeshPart
 
         def region_part(*a, **k):
@@ -556,7 +556,7 @@ class Model:
         self._item_parts = {b.name: [] for b in self.boundaries}
         edges = {}
         for b in self.boundaries:
-            codes = self._evaluate(b, lambda: b.selector.edges(self._edges))
+            codes = self._evaluate(b, lambda b=b: b.selector.edges(self._edges))
             if not codes:
                 raise SelectionError(f"{type(b).__name__}({b.name!r}) selects no edge of the mesh "
                                      f"(selector {b.selector!r})")
@@ -611,8 +611,8 @@ class Model:
         damping asks for them) and plausible, a PML has its tuning frequency, the mesh controls select
         meshed groups. Raises ModelError listing every problem; returns the notes (e.g. no coil).
         """
-        from loudpy.model.regions import region_parameters
         from loudpy.model.boundaries import Coil, FluidStructure
+        from loudpy.model.regions import region_parameters
         problems, notes = [], []
         if not self.regions:
             problems.append("no region (add lp.Solid / lp.Air …)")

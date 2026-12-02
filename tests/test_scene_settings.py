@@ -126,6 +126,7 @@ def test_the_air_as_two_choices():
     on an air of the same kind kept, the walls kept where they can be; a pair not offered, or one the cabinet refuses,
     leaves the scene as it was."""
     import dataclasses
+
     from loudpy.scene.scene import AIR_TABLE, CONFIGURATION_AIRS
     assert len(AIR_TABLE) == len(CONFIGURATION_AIRS) == 6
     scene = _scene()
@@ -173,7 +174,7 @@ def test_named_places_in_the_airs_are_settings(tmp_path):
     assert list(scene.selections) == ["front_faces"]
     scene.restore(before)
     assert list(scene.selections) == ["front_faces", "in_front"]
-    from loudpy import schema                                                  # (the block a document holds)
+    from loudpy import schema  # (the block a document holds)
     other = _scene()
     schema.build({"type": "Scene.selection", "params": {"name": "in_front", "of": "volume", "box": {
         "type": "Box", "params": {"x": [0.0, W], "y": [0.0, H], "z": [api.Z_F, api.Z_F + 0.03]}}}}, scene=other)

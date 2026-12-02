@@ -28,24 +28,22 @@ and the meshes (one per frequency band for the FE air, sized per wavelength).
 """
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
-
 import copy
 import hashlib
 import inspect
 import json
+import logging
 from dataclasses import dataclass, field
 from pathlib import Path
-
-import logging
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
+from loudpy.errors import MeshError, ModelError, StateError
 from loudpy.geometry.gmsh_session import gmsh_module
 from loudpy.geometry.mesh_files import same_signature, write_sidecar
 from loudpy.geometry.naming import FRONT, driver_surface
 from loudpy.model.materials import Material, materials
-from loudpy.errors import MeshError, ModelError, StateError
 
 if TYPE_CHECKING:
     from loudpy.scene.driver import PlacedDriver
@@ -311,7 +309,7 @@ class Scene:
         scene = lp.Scene(cabinet, [hp.place("main", at=(x0, y0))])
         scene.cavity(...) / scene.exterior(...) / scene.merged(...)
         scene.mesh(folder)"""
-    def __init__(self, cabinet, drivers, air: "str | Material" = "Air", parameters=None):
+    def __init__(self, cabinet, drivers, air: str | Material = "Air", parameters=None):
         """cabinet: callable(occ) → Cabinet, or cabinet(occ, p) receiving the parameters;
         drivers: PlacedDriver list (Driver.place);
         air: a fluid of the material library or an lp.Material (lp.air(temperature=…, humidity=…));
@@ -373,19 +371,19 @@ class Scene:
         return self._resolved("sizes")
 
     @property
-    def _cavity(self) -> "_Cavity | None":
+    def _cavity(self) -> _Cavity | None:
         return self._resolved("cavity")
 
     @property
-    def _open(self) -> "_OpenAir | None":
+    def _open(self) -> _OpenAir | None:
         return self._resolved("open")
 
     @property
-    def _walls(self) -> "_Walls | None":
+    def _walls(self) -> _Walls | None:
         return self._resolved("walls")
 
     @property
-    def _room(self) -> "_RoomAir | None":
+    def _room(self) -> _RoomAir | None:
         return self._resolved("room")
 
     @property
@@ -419,7 +417,7 @@ class Scene:
     @classmethod
     def sealed_box(cls, cabinet, driver, at=None, *, f_max: float = 3000.0, radiating: bool = False,
                    ground: str = "y", eta: float = 0.02, air="Air", name: str = "main", cavity_file="cavity.msh",
-                   air_file="exterior_{f_hi:.0f}Hz.msh") -> "Scene":
+                   air_file="exterior_{f_hi:.0f}Hz.msh") -> Scene:
         """
         A driver in a closed cabinet: the inside air as cavity modes (to 2 f_max, loss factor eta); radiating=True
         adds the outside air on a rigid ground (FE + exact half-space DtN, 1 kHz bands to f_max). cabinet: an
@@ -436,7 +434,7 @@ class Scene:
 
     @classmethod
     def vented_box(cls, cabinet, driver, at=None, *, f_max: float = 3000.0, ground: str = "y", air="Air",
-                   name: str = "main", air_file="air_{f_hi:.0f}Hz.msh") -> "Scene":
+                   name: str = "main", air_file="air_{f_hi:.0f}Hz.msh") -> Scene:
         """
         A driver in an open cabinet (ports, slots, a transmission line): one FE air domain inside, through the
         openings and outside on a rigid ground (exact half-space DtN), 1 kHz bands to f_max; every driver wetted
@@ -463,7 +461,7 @@ class Scene:
 
     def cameras(self) -> dict:
         """Default cameras of the scene's 3D views (lp.plot.default_cameras of its bounds and drivers)."""
-        from loudpy import hooks                                      # (loudpy.plot: called by name)
+        from loudpy import hooks  # (loudpy.plot: called by name)
         return hooks.call("plot.default_cameras", self.bounds(), [d.frame.origin for d in self.drivers])
 
     def parts(self) -> list[str]:
@@ -481,7 +479,7 @@ class Scene:
             out.append("ground")
         return out
 
-    def mesh_size(self, on: str, size=None, near=None) -> "Scene":
+    def mesh_size(self, on: str, size=None, near=None) -> Scene:
         """
         The air's element size on the faces of one part, in every air mesh that has them (the inside air's modes,
         the outside or merged air, the room): on = a driver's name, "walls" (the cabinet's faces), a panel of the
@@ -505,7 +503,7 @@ class Scene:
         self._sizes_spec = sizes
         return self
 
-    def selection(self, name: str, box=None, of: str = "surfaces", surfaces=None) -> "Scene":
+    def selection(self, name: str, box=None, of: str = "surfaces", surfaces=None) -> Scene:
         """
         A named place in the airs for plots and exports — lp.On(name): its points, its mean or its integral over its
         area or volume — with no physics and the meshes unchanged; found on whichever air mesh a field lies on (each
@@ -732,7 +730,7 @@ class Scene:
         return {"cavity": self._cavity_spec, "air": self._open_spec, "walls": self._walls_spec, "room": self._room_spec,
                 "sizes": dict(self._sizes_spec), "selections": dict(self._selections_spec), "keep": self._keep}
 
-    def restore(self, settings: dict) -> "Scene":
+    def restore(self, settings: dict) -> Scene:
         """Set the air, the walls and the kept meshes from a dict like scene.settings (a key left out: none)."""
         cav, air, walls = settings.get("cavity"), settings.get("air"), settings.get("walls")
         if cav is not None and air is not None and getattr(air, "kind", None) == "merged":
@@ -776,7 +774,7 @@ class Scene:
         return CONFIGURATION_AIRS[self.configuration]
 
     def set_air(self, inside: str, outside: str, f_max: float = 3000.0, eta: float = 0.02, room=None,
-                walls="keep") -> "Scene":
+                walls="keep") -> Scene:
         """
         The scene's air as two choices (AIR_TABLE: what combines, what each pair is): inside — "modes" (the cabinet's
         air as its rigid-wall modes, to 2 f_max), "joined" (one FE air with the outside, through the openings) or
@@ -1007,6 +1005,7 @@ class Scene:
     def _cabinet(self):
         """The cabinet with its lp.P references resolved (lp.cabinets dataclasses; a builder as it is)."""
         from dataclasses import replace
+
         from loudpy.model.parameters import has_references, resolve
         cab = resolve(self.cabinet, self.parameters)
         mounted = [d for d in self.drivers if getattr(d, "mount", None) is not None]
@@ -1057,7 +1056,7 @@ class Scene:
                     refine=ramps, parts=self._panel_surfaces(vols))
         g.clear()
 
-    def _walls_sizes(self) -> "_Cavity":
+    def _walls_sizes(self) -> _Cavity:
         """The sizes of the inside-air mesh the shells lie on in a merged air domain (walls(mesh_size=), else the
         cavity's defaults)."""
         w = self._walls
@@ -1295,10 +1294,10 @@ class Scene:
     def to_script(self, folder=None, title: str | None = None) -> str:
         """The scene as Python code that builds it again (loudpy.scripts): an lp.cabinets.Box / Step cabinet and
         drivers made by lp.Driver.from_modes; folder: where the script will be (paths relative to it)."""
-        from loudpy import hooks                                      # (loudpy.scripts: the document layer)
+        from loudpy import hooks  # (loudpy.scripts: the document layer)
         return hooks.call("scene_script", self, folder, title)
 
-    def copy(self) -> "Scene":
+    def copy(self) -> Scene:
         """A new, unmeshed scene with the same cabinet, drivers, air, parameters and settings."""
         import copy as _copy
         s = Scene(self.cabinet, self.drivers, self.air, self.parameters)
@@ -1307,7 +1306,7 @@ class Scene:
         s._sizes_spec = dict(self._sizes_spec)
         return s
 
-    def with_parameters(self, **values) -> "Scene":
+    def with_parameters(self, **values) -> Scene:
         """A copy of the scene (unmeshed) with other parameter values."""
         s = self.copy()
         s.parameters = self.parameters.with_(**values)

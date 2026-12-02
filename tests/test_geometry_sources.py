@@ -170,8 +170,8 @@ def test_speaker_from_the_step_sketch(tmp_path, mesh_dir):
         lengths = [np.linalg.norm(np.diff(m.coords_of(e[:, :2]), axis=1), axis=-1).sum()
                    for m, e in [(mesh, E), (ref.meshed, F)]]
         assert lengths[0] == pytest.approx(lengths[1], rel=1e-12), label
-    from test_selections import LEGACY_LAYERS, same_layer
     from loudpy.geometry.naming import PMLLayer
+    from test_selections import LEGACY_LAYERS, same_layer
     key = lambda L: (L.use_r, round(L.r0, 9), L.use_z, round(L.z0, 9))
     got = sorted((p.layer for p in model.parts if p.role == "pml"), key=key)
     exp = sorted((PMLLayer(**kw) for kw in LEGACY_LAYERS.values()), key=key)

@@ -13,13 +13,18 @@ from __future__ import annotations
 import numpy as np
 from scipy.sparse import issparse
 
+from loudpy.errors import ModelError, StateError
 from loudpy.fem.assembly import ElementAssembler
 from loudpy.fem.dofs import DirichletElimination
-from loudpy.fem.kernels import mass_kernel, coefficient, expand_components
-from loudpy.fem.solid import (axisymmetric_kernel, fourier_kernel, material_matrix_D, material_matrix_D6,
-                              total_lagrangian_kernel)
+from loudpy.fem.kernels import coefficient, expand_components, mass_kernel
+from loudpy.fem.solid import (
+    axisymmetric_kernel,
+    fourier_kernel,
+    material_matrix_D,
+    material_matrix_D6,
+    total_lagrangian_kernel,
+)
 from loudpy.physics.registry import select
-from loudpy.errors import ModelError, StateError
 
 
 class _Structural(DirichletElimination, ElementAssembler):

@@ -52,13 +52,12 @@ import sys
 import types
 
 from loudpy import hooks
+from loudpy.plot import catalog, display, options, where
+from loudpy.plot.presets import presets
 
 # the data layer — PlotSpec, its catalog of quantities and places, presets, style options: no matplotlib (a
 # document's plots are checked, exports written, the interface's forms filled without it)
 from loudpy.plot.spec import PlotSpec, export_figure, export_spec, save_plots
-from loudpy.plot.presets import presets
-from loudpy.plot import options
-from loudpy.plot import catalog, display, where
 
 # the drawing — matplotlib, pyvista: imported on first use (lp.plot.field, lp.plot.style …)
 _DRAWING = {"style": ("loudpy.plot.style", None), "animate": ("loudpy.plot.animate", "animate"),

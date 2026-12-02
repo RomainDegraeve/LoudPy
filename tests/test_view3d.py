@@ -10,6 +10,7 @@ def test_how_a_3d_field_is_shown():
     """loudpy.plot.view3d.shown_3d: a box of air around a cube (the cabinet): slices are planes, "surfaces" the
     cube's faces only (not the outer bound), the model's edges the cube's twelve edges; a cut needs its plane."""
     import pyvista as pv
+
     from loudpy.errors import ResultsError
     from loudpy.plot.view3d import inner_surface, shown_3d, slice_planes
     outer = pv.Box(bounds=(-1, 1, -1, 1, -1, 1)).triangulate()

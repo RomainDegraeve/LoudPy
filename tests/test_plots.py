@@ -233,6 +233,7 @@ def test_plot_caches_keep_no_result_alive():
     weakly: a result dropped by the program is freed (a 3D result is gigabytes)."""
     import gc
     import weakref
+
     from loudpy.plot.spec import PlotSpec
     res = lp.load(_legacy("freq_meca.h5"))
     spec = next(iter(lp.plot.presets(res).values()))

@@ -68,7 +68,7 @@ class Document:
 
     # ── from objects ───────────────────────────────────────────────────────────────────────────────────────────────
     @classmethod
-    def of(cls, target, studies=None, name: str | None = None, folder=None, circuits=None, plots=None) -> "Document":
+    def of(cls, target, studies=None, name: str | None = None, folder=None, circuits=None, plots=None) -> Document:
         """The document of an lp.Model or lp.Scene (and study nodes, named circuits: {name: lp.Circuit or its node},
         and the plots and exports kept with it: PlotSpec / ExportSpec dicts); paths kept absolute until save()."""
         import loudpy as lp
@@ -113,14 +113,14 @@ class Document:
         return path
 
     @classmethod
-    def load(cls, path) -> "Document":
+    def load(cls, path) -> Document:
         """Read a document (its relative paths are read from its folder)."""
         path = Path(path).resolve()
         data = json.loads(path.read_text())
         return cls.from_dict(data, path.parent)
 
     @classmethod
-    def from_dict(cls, data: dict, folder=None) -> "Document":
+    def from_dict(cls, data: dict, folder=None) -> Document:
         """A document from its JSON content."""
         if data.get("format") != FORMAT:
             raise ModelError(f"not a loudpy document (format {data.get('format')!r}, expected {FORMAT!r})")
@@ -131,7 +131,7 @@ class Document:
                    Path(folder) if folder is not None else None, dict(data.get("circuits") or {}),
                    list(data.get("plots") or []), notes)
 
-    def copy(self) -> "Document":
+    def copy(self) -> Document:
         """A deep copy (the nodes are not shared)."""
         return Document(self.name, copy.deepcopy(self.model), copy.deepcopy(self.scene), copy.deepcopy(self.studies),
                         self.folder, copy.deepcopy(self.circuits), copy.deepcopy(self.plots))
@@ -441,7 +441,7 @@ class Document:
 RESERVED = {"model", "scene", "cabinet", "study", "res", "lp", "np", "Path", "HERE", "sys"}   # the script's names
 
 
-def folder_document(folder, name: str | None = None) -> "Document | None":
+def folder_document(folder, name: str | None = None) -> Document | None:
     """The simulation document of a folder: <name>.loudpy.json, or with no name its only one — None when there is
     none, several and no name says which, or one being written."""
     found = [Path(folder) / f"{name}{SUFFIX}"] if name else sorted(Path(folder).glob(f"*{SUFFIX}"))
@@ -710,6 +710,7 @@ def place_params(d) -> dict:
 
 def _describe_scene(s) -> dict:
     import dataclasses
+
     from loudpy.geometry.sources import builder_module
     from loudpy.scene.cabinets import Box, Step
     if isinstance(s.cabinet, (Box, Step)):

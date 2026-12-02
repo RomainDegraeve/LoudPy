@@ -13,13 +13,13 @@ from __future__ import annotations
 
 import numpy as np
 
+from loudpy.errors import StateError
+from loudpy.fem.assembly import cell_tabulation
 from loudpy.fem.batch_coupling import fsi_local_to_V
 from loudpy.fem.indexing import fill_ij_rect
-from loudpy.fem.assembly import cell_tabulation
 from loudpy.fem.kernels import boundary_normal_mass_kernel
 from loudpy.fem.sparse import SparseAssemblerBase, local_coords
 from loudpy.physics.registry import select
-from loudpy.errors import StateError
 
 
 class FsiAssembler(SparseAssemblerBase):

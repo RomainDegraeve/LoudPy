@@ -32,7 +32,7 @@ with more than two boundary edges) and changes of the adjacent domains.
 """
 from __future__ import annotations
 
-from typing import Callable
+from collections.abc import Callable
 
 import numpy as np
 
@@ -50,12 +50,12 @@ class Selector:
     """Base class: a selection of domain groups (`domains`) or of boundary edges (`edges`), combined with
     `|` (union), `&` (intersection) and `-` (difference)."""
 
-    def domains(self, ctx: "Domains") -> set[str]:
+    def domains(self, ctx: Domains) -> set[str]:
         """Names of the domain groups the selector selects in the context `ctx` (a Domains). Selectors of edges
         only raise a SelectionError."""
         raise SelectionError(f"{self!r} selects boundary edges, not domains (use it for a boundary)")
 
-    def edges(self, ctx: "Edges | Curves") -> set[int]:
+    def edges(self, ctx: Edges | Curves) -> set[int]:
         """Codes of the boundary edges the selector selects in the context `ctx` (an Edges or a Curves).
         Selectors of domains only raise a SelectionError."""
         raise SelectionError(f"{self!r} selects domains, not boundary edges (lp.BoundaryOf(…) gives its edges)")
@@ -416,14 +416,14 @@ class Domains:
         self.where = where
 
     @classmethod
-    def from_geometry(cls, index, names, regions=None) -> "Domains":
+    def from_geometry(cls, index, names, regions=None) -> Domains:
         """The domain groups `names` of a 2D geometry (its sources.GeometryIndex): outlines sampled on their
         boundary curves."""
         return cls(names, lambda: {n: index.segments(index.outline[n]) for n in names}, dim=2, regions=regions,
                    where=index.name)
 
     @classmethod
-    def from_mesh(cls, mesh, regions=None) -> "Domains":
+    def from_mesh(cls, mesh, regions=None) -> Domains:
         """The 2D groups of a Mesh (outline: the boundary edges of each group)."""
         names = mesh.names(2)
 

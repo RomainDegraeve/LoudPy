@@ -41,6 +41,7 @@ def attr(v) -> bytes:
 def write_data(data, path) -> Path:
     """Write an lp.Data as a netCDF file (classic 64-bit offset format)."""
     from scipy.io import netcdf_file
+
     import loudpy
     from loudpy.results.data import write_atomic
     q = data.quantity
@@ -94,6 +95,7 @@ def read_data(path):
     """Read a netCDF file written by data.export("x.nc") (or any file with one data variable, its coordinate
     variables and optionally <name>_real / <name>_imag) as an lp.Data."""
     from scipy.io import netcdf_file
+
     from loudpy.results.data import Data
     with netcdf_file(str(path), "r", mmap=False) as f:
         variables = dict(f.variables)

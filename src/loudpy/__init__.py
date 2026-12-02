@@ -18,34 +18,79 @@ API reference.
 """
 
 # ── public API ───────────────────────────────────────────────────────────────
-from .model import (
-    Model, MeshSize, Parameters, P, Solid, Air, PML, Clamped, Coil, FluidStructure, Radiation, Selection,
-    DomainSelection,
-    Rayleigh, Hysteretic, Undamped, Force, Voltage,
-    Material, MaterialLibrary, air, load_materials, materials,
-)
-from .geometry import Frame, Mesh, Group, Box, Near, Interface, BoundaryOf
-from .geometry.mesh_files import mesh_info
-from .results import (load, load_data, spl, compare, read_reference, Output, Results, FrequencyResults, ModeResults, TimeResults, Data, Field,
-                      Point, Points, Polar, Arc, Line, On, Plane)
-from .study import (Modes, FrequencyResponse, PerWavelength, Transient, Sweep, SweepResults, Adaptive,
-                    Convergence, convergence)
-from .scene import Driver, Profile, Mount, Scene, Cabinet, cabinets, rooms, Absorption
-from .geometry.air2d import FreeAir, InBaffle
-
-from . import circuit, docpath, errors, progress, schema, signals
+from . import circuit, docpath, errors, exports, progress, schema, signals
+from ._log import set_verbosity
 from .circuit import Circuit
 from .document import Document
-from .readiness import readiness, suggest
-from .results.exporters import export
-from .results.table import Table
-from .results.formats import read as read_table
-from . import exports
 from .exports import ExportSpec
+from .geometry import BoundaryOf, Box, Frame, Group, Interface, Mesh, Near
+from .geometry.air2d import FreeAir, InBaffle
+from .geometry.mesh_files import mesh_info
+from .model import (
+    PML,
+    Air,
+    Clamped,
+    Coil,
+    DomainSelection,
+    FluidStructure,
+    Force,
+    Hysteretic,
+    Material,
+    MaterialLibrary,
+    MeshSize,
+    Model,
+    P,
+    Parameters,
+    Radiation,
+    Rayleigh,
+    Selection,
+    Solid,
+    Undamped,
+    Voltage,
+    air,
+    load_materials,
+    materials,
+)
+from .readiness import readiness, suggest
+from .results import (
+    Arc,
+    Data,
+    Field,
+    FrequencyResults,
+    Line,
+    ModeResults,
+    On,
+    Output,
+    Plane,
+    Point,
+    Points,
+    Polar,
+    Results,
+    TimeResults,
+    compare,
+    load,
+    load_data,
+    read_reference,
+    spl,
+)
+from .results.exporters import export
 from .results.files import result_path
+from .results.formats import read as read_table
+from .results.table import Table
+from .scene import Absorption, Cabinet, Driver, Mount, Profile, Scene, cabinets, rooms
+from .study import (
+    Adaptive,
+    Convergence,
+    FrequencyResponse,
+    Modes,
+    PerWavelength,
+    Sweep,
+    SweepResults,
+    Transient,
+    convergence,
+)
 from .study.describe import how_solved
 from .workspace import Workspace
-from ._log import set_verbosity
 
 __version__ = "0.2.0"
 

@@ -188,7 +188,7 @@ class Mount:
         b = v - v0 if "bottom" in origin else v1 - v if "top" in origin else v
         return (round(a, 6), round(b, 6))
 
-    def moved(self, face: PanelFace, uv) -> "Mount":
+    def moved(self, face: PanelFace, uv) -> Mount:
         """This mount with its driver's centre on (u, v) of `face` (another panel too), measured as before."""
         from dataclasses import replace
         return replace(self, panel=face.name, at=self.at_of(face, uv, self.origin))

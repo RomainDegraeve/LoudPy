@@ -16,9 +16,9 @@ Every writer goes through a temporary file renamed at the end (safe on synced fo
 """
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable
 
 import numpy as np
 
@@ -154,6 +154,7 @@ def write_field_table(f, path, values: str = "re/im"):
 def write_field_mat(f, path):
     """Coordinates, triangles (1-based), node tags and values for MATLAB / Octave."""
     from scipy.io import savemat
+
     from loudpy.results.data import mat_name, write_atomic
     tri = f.mesh.triangles(refine=True) if f.mesh.dim == 2 else np.zeros((0, 3), int)
     d = {mat_name(k): v for k, v in f.table().items()}
@@ -165,6 +166,7 @@ def write_field_mat(f, path):
 def write_field_npz(f, path):
     """Values, coordinates, triangles, node tags and the header (JSON) for NumPy."""
     import json
+
     from loudpy.results.data import write_atomic
     tri = f.mesh.triangles(refine=True) if f.mesh.dim == 2 else np.zeros((0, 3), int)
     return write_atomic(path, lambda tmp: np.savez(tmp, values=f.values, coords=f.mesh.coords, triangles=tri,

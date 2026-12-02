@@ -21,9 +21,9 @@ from pathlib import Path
 import numpy as np
 
 from loudpy.codefmt import wrap_lines
+from loudpy.errors import ModelError
 from loudpy.geometry.sources import builder_module  # noqa: F401  (re-exported)
 from loudpy.model.materials import default_library  # noqa: F401  (re-exported)
-from loudpy.errors import ModelError
 
 NAMES = ["Model", "Parameters", "P", "Material", "Solid", "Air", "PML", "Clamped", "Coil", "FluidStructure",
          "Radiation", "Selection", "DomainSelection", "MeshSize", "Rayleigh", "Hysteretic", "Undamped", "Group", "Box", "Near", "Interface",

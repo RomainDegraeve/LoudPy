@@ -11,11 +11,11 @@ from __future__ import annotations
 
 import numpy as np
 
+from loudpy.errors import ModelError
 from loudpy.model.drives import Force
 from loudpy.physics.registry import select
 from loudpy.results.results import Block, TimeResults
 from loudpy.study.base import Study
-from loudpy.errors import ModelError
 
 
 class Transient(Study):
@@ -50,7 +50,7 @@ class Transient(Study):
         """Integrate in time (generalized-α, Newton for the geometric nonlinearity) for n_steps steps or a
         duration [s]; returns TimeResults. output: an lp.Output (fields kept, every n-th step, full-rate probes)."""
         from loudpy.physics.structural import MecaAssemblerNL
-        from loudpy.physics.systems import meshes, nodal, System
+        from loudpy.physics.systems import System, meshes, nodal
         from loudpy.solvers.time import free_dof_reducer, generalized_alpha_newton
         if n_steps is not None and not int(n_steps) >= 1:
             raise ModelError(f"Transient.solve: n_steps must be ≥ 1, got {n_steps!r}")
@@ -87,6 +87,7 @@ class Transient(Study):
             return K_T, C, F_int
 
         from dataclasses import replace
+
         from loudpy.results.output import Output
         if output is not None and not isinstance(output, Output):
             raise ModelError(f"output= takes an lp.Output, got {type(output).__name__}")

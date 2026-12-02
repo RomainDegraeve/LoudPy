@@ -24,7 +24,8 @@ def _run(res):
 def whole(res, format: str = "HDF5", fields=None, name: str = "result") -> ExportSpec:
     """Every field of results (or those named) at every entry, in a format of loudpy.results.formats (several meshes:
     a place each — VTKHDF a file each)."""
-    from loudpy.plot.catalog import COUPLED, fields as fields_of
+    from loudpy.plot.catalog import COUPLED
+    from loudpy.plot.catalog import fields as fields_of
     from loudpy.results.formats import FORMATS
     names = [f for f in fields_of(_run(res)) if f != COUPLED and (fields is None or f in fields)]   # (p and u apart)
     fmt = FORMATS[format]
@@ -48,7 +49,8 @@ def write_whole(res, path, fields=None):
 def presets(res) -> dict:
     """The ready-made exports that apply to these results (module docstring): {name: ExportSpec}."""
     from loudpy.plot.catalog import fields, quantities
-    from loudpy.plot.where import default as default_where, kinds, places
+    from loudpy.plot.where import default as default_where
+    from loudpy.plot.where import kinds, places
     run = _run(res)
     names = quantities(run)
     kind = getattr(run, "kind", "")

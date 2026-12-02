@@ -392,7 +392,7 @@ class WallModes:
         self.labels: np.ndarray | None = None                     # each shell cell's panel (walls with panels)
         A = walls.coupling(n_air)
         self.rows = np.unique(walls.faces)
-        self.B = np.asarray((A.T @ self.phi))[self.rows]
+        self.B = np.asarray(A.T @ self.phi)[self.rows]
         self.volume_disp = self.B.sum(axis=0)                     # ∫ φ_k·n dS (into the air)
 
     def __len__(self):

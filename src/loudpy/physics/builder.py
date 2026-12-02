@@ -23,8 +23,8 @@ Frequency-domain form (time convention e^{st}, s = jω):
 """
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Callable
 
 import numpy as np
 import scipy.sparse as sp
@@ -230,7 +230,7 @@ class SystemBuilder:
                              f"polynomial eigenproblem")
         out = []
         for p in (0, 1, 2):
-            rows = self._blocks(lambda t: sp.csr_matrix(t.matrix) if t.power == p else None)
+            rows = self._blocks(lambda t, p=p: sp.csr_matrix(t.matrix) if t.power == p else None)
             out.append(sp.bmat(rows, format="csc") if len(rows) > 1 else sp.csc_matrix(rows[0][0]))
         return tuple(out)
 
@@ -383,8 +383,8 @@ def _radiation(b, s, parts, drive, form, extra):
     kernel at each frequency). Symmetric form: Dk, Dc on ψ, auxiliaries φ with G, Gᵀ, Zaa, Caa (pieces computed by
     physics.systems.dtn_system, passed as extra["dtn"])."""
     if form == "frequency":
-        from loudpy.physics.registry import select
         from loudpy.physics.radiation import ArcDtN
+        from loudpy.physics.registry import select
         for bd in select(parts, "radiation"):
             b.add(Term("p", "p", ArcDtN(bd, s.acou.tag_to_local, s.n_acou, s.speed_of_sound()).matrix))
         return

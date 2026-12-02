@@ -234,11 +234,12 @@ def test_each_study_on_each_kind_of_model(kinds_of_model, study):
     for kind in KINDS:
         model, expect = kinds_of_model[kind], ANSWER[(study, kind)]
         if study == "FrequencyResponse":
-            run = lambda: lp.FrequencyResponse(model, drive=lp.Force(1.0)).solve([300.0])        # noqa: E731
+            run = lambda model=model: lp.FrequencyResponse(model, drive=lp.Force(1.0)).solve([300.0])  # noqa: E731
         else:
             physics = study.split()[1]
             kw = dict(n_modes=4, f_target=500.0) if physics == "acoustic" else {}
-            run = lambda: lp.Modes(model, physics=physics).solve(f_max=1200.0, **kw)            # noqa: E731
+            run = lambda model=model, physics=physics, kw=kw: lp.Modes(model, physics=physics).solve(  # noqa: E731
+                f_max=1200.0, **kw)
         if expect == "runs":
             res = run()
             assert len(res) > 0, (study, kind)
@@ -283,7 +284,7 @@ def test_each_scene_air_with_each_cabinet(air):
             scene = lp.Scene(box, [_driver_stub().place("main", at=(0.15, 0.12))])
             for step in AIRS[air]:
                 {"cavity": scene.cavity, "exterior": scene.exterior, "merged": scene.merged,
-                 "room": lambda: scene.room(lp.rooms.Box(3.0, 2.5, 4.0, at=(-1.0, -1.5)))}[step]()
+                 "room": lambda scene=scene: scene.room(lp.rooms.Box(3.0, 2.5, 4.0, at=(-1.0, -1.5)))}[step]()
             if walls == "elastic":
                 scene.walls()
             expect = SCENE_ANSWER[(air, cab, walls)]

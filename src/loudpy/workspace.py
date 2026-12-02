@@ -24,9 +24,10 @@ results in its folder with what made them. The interface works through it; a scr
 from __future__ import annotations
 
 import contextlib
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 from loudpy import docpath, schema
 from loudpy.document import SUFFIX, Document
@@ -48,7 +49,7 @@ class Change:
     after: Any = docpath.MISSING
     index: int | None = None
 
-    def inverse(self) -> "Change":
+    def inverse(self) -> Change:
         """The change that undoes this one."""
         if self.kind in (SET, FILE):
             return Change(self.kind, self.path, self.after, self.before)
@@ -88,7 +89,7 @@ class Workspace:
 
     # ── opening ────────────────────────────────────────────────────────────────────────────────────────────────────
     @classmethod
-    def open(cls, path) -> "Workspace":
+    def open(cls, path) -> Workspace:
         """A workspace from a simulation folder (its document) or a document file."""
         path = Path(path).resolve()
         if path.is_dir():
@@ -99,7 +100,7 @@ class Workspace:
         return cls(Document.load(path), path.parent, path)
 
     @classmethod
-    def of(cls, target, folder, studies=None, circuits=None, name: str | None = None) -> "Workspace":
+    def of(cls, target, folder, studies=None, circuits=None, name: str | None = None) -> Workspace:
         """A workspace for a model or scene (and studies, circuits) in `folder`."""
         doc = Document.of(target, studies, name=name, folder=folder, circuits=circuits)
         return cls(doc, folder)

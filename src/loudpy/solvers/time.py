@@ -10,14 +10,12 @@ numbering; blocked DOFs stay 0.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
-
 import warnings
+from dataclasses import dataclass
 
 import numpy as np
 
 from loudpy.errors import ConvergenceWarning
-
 from loudpy.solvers.linear import factorize
 
 

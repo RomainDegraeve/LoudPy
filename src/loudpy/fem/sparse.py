@@ -1,7 +1,9 @@
 """Sparse assembly: COO element blocks → CSR with a precomputed scatter map (pattern built once)."""
 import numpy as np
-from scipy.sparse import csr_matrix, coo_matrix
+from scipy.sparse import coo_matrix, csr_matrix
+
 from loudpy.fem.sparse_kernels import build_mapping, sum_duplicates_coo
+
 
 def _build_csr_mapping(I, J, V_size, shape):
     """Build CSR sparsity pattern + scatter mapping for COO→CSR accumulation."""

@@ -9,8 +9,13 @@ import pytest
 from loudpy.fem import kernels as fk
 from loudpy.fem.quadrature import quadrature
 from loudpy.fem.reference import element_for_gmsh_type
-from loudpy.fem.solid import (axisymmetric_kernel, fourier_kernel, material_matrix_D, material_matrix_D6,
-                              total_lagrangian_kernel)
+from loudpy.fem.solid import (
+    axisymmetric_kernel,
+    fourier_kernel,
+    material_matrix_D,
+    material_matrix_D6,
+    total_lagrangian_kernel,
+)
 from loudpy.fem.space import Space
 from support import fem_meshes
 
@@ -120,6 +125,7 @@ def test_pml_coefficients():
     """Outside the layer nothing is stretched; inside Im s < 0, Im r̃ < 0 growing with depth, as
     s = 1 − iαλ (n/t) ξ^(n−1), r̃ = r − iαλ ξⁿ (sign +)."""
     from types import SimpleNamespace
+
     from loudpy.physics.acoustic import pml_coefficients
     layer = SimpleNamespace(use_r=True, r0=1.0, tr=0.5, sgn_r=1.0, use_z=False, z0=0.0, tz=1.0, sgn_z=1.0)
     x = np.array([[0.5, 0.2], [1.0, 0.0], [1.25, 0.1], [1.5, 0.3], [1.7, 0.3]])

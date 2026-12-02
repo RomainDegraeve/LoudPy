@@ -61,7 +61,7 @@ class Space:
             self.cell_coords.append(np.ascontiguousarray(self.node_coords[local]))
 
     @classmethod
-    def from_mesh(cls, mesh, groups, components: int = 1) -> "Space":
+    def from_mesh(cls, mesh, groups, components: int = 1) -> Space:
         """Space over named groups of a `loudpy.geometry.mesh.Mesh` (one cell type)."""
         names = [groups] if isinstance(groups, str) else list(groups)
         types = {mesh.groups[n].cell_type for n in names}

@@ -21,9 +21,9 @@ from pathlib import Path
 
 import numpy as np
 
+from loudpy.errors import ModelError, SelectionError, StateError
 from loudpy.geometry.mesh import Mesh, MeshGroup
 from loudpy.model.drives import Force
-from loudpy.errors import ModelError, SelectionError, StateError
 
 
 def multidriver(scene):
@@ -106,10 +106,10 @@ def wall_panels(scene, nodes, tets, faces):
     """(panel of each wall face, {panel: (material, thickness, damping)}) of the scene's walls: the cabinet's panels
     (lp.cabinets.Box sides, lp.cabinets.Step solids) with their measured thickness, each Panel's own values over
     the walls' (faces on no panel: None, rigid)."""
+    from loudpy._log import info as log
     from loudpy.fem import shell as fe
     from loudpy.physics.shell import wall_shells
     from loudpy.scene.cabinets import Box, Step
-    from loudpy._log import info as log
     w = scene._walls
     cab = scene._cabinet()
     if not isinstance(cab, (Box, Step)):
@@ -236,8 +236,8 @@ def _fe_mesh(ext) -> Mesh:
 def _driver_volume_disp(scene, drivers, mesh_path):
     """∫ φ·n dS of the driver modes on their rear patches of an inside-air mesh (merged air: the walls mesh)."""
     from loudpy.geometry.meshing3d import read_p2_mesh
-    from loudpy.physics.modal import couple_drivers
     from loudpy.geometry.naming import DRIVER, driver_surfaces
+    from loudpy.physics.modal import couple_drivers
     nodes, _, faces = read_p2_mesh(mesh_path, [DRIVER, f"{DRIVER}_*"])
     names = driver_surfaces([k for k, v in faces.items() if len(v)], len(scene.drivers))
     _, Bc, _, _ = couple_drivers(nodes, [faces[n] for n in names], drivers, [d.driver.rear for d in scene.drivers],
@@ -394,8 +394,8 @@ def _solve_rooms(scene, study, freqs, drivers, drive, cpl, kappa2, eta, meta, at
 def _air_bands(scene, freqs, drivers, cpl, walls_m, log) -> tuple[list, list]:
     """The FE air of each band that holds frequencies (ExteriorFE coupled to the drivers and walls): bands
     [(f_lo, f_hi, ext)] and their (band index, frequency indices)."""
-    from loudpy.physics.exterior import ExteriorFE
     from loudpy.geometry.naming import DRIVER, FRONT
+    from loudpy.physics.exterior import ExteriorFE
     if scene.configuration == "merged":
         profiles = [(d.driver.front, d.driver.rear) for d in scene.drivers]
         front_name = DRIVER

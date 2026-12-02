@@ -127,9 +127,9 @@ def test_a_sealed_box_in_a_room(driver, tmp_path):
     assert peak_damped < 0.5 * peak_rigid
     field = rigid.room_field(200.0)
     assert field.values.shape == (len(rm["nodes"]),)
-    from loudpy.plot.presets import presets                           # the scene in layers: the room's walls and
-    from loudpy.plot.scene3d import layered_view                     # the cabinet in the room's SPL, the cavity's
-    from loudpy.plot.spec import PlotSpec                            # inside, the driver, the cut's outline
+    from loudpy.plot.presets import presets  # the scene in layers: the room's walls and
+    from loudpy.plot.scene3d import layered_view  # the cabinet in the room's SPL, the cavity's
+    from loudpy.plot.spec import PlotSpec  # inside, the driver, the cut's outline
     spec = presets(rigid)["3D view: a cut, the surfaces, the drivers and walls"]
     v = layered_view(PlotSpec.from_dict({**spec, "at": {"f": {"index": 20}}}).resolve(rigid))
     spl = [ds for ds, kw, _ in v.items if kw.get("scalars") == "spl"]
@@ -143,7 +143,7 @@ def test_a_sealed_box_in_a_room(driver, tmp_path):
     assert np.mean(np.einsum("ij,ij->i", n, c - centre) > 0) > 0.99   # (its normals outward: culling picks the near)
     whole = PlotSpec.from_dict({"quantity": "field", "field": "p+u"}).resolve(rigid)
     assert whole.view == "view3d"
-    from loudpy.plot.where import places                              # the room's walls, a part: from its modes
+    from loudpy.plot.where import places  # the room's walls, a part: from its modes
     assert "room walls" in places(rigid, "p") and any(n.startswith("room ") and n != "room walls"
                                                       for n in places(rigid, "p"))
     on = rigid.pressure(at=lp.On("room walls"))
@@ -171,7 +171,7 @@ def test_a_vented_box_in_a_room_and_its_document(driver, tmp_path):
     res = lp.FrequencyResponse(scene, drive=lp.Force(1.0)).solve([40.0, 80.0, 120.0])
     p = res.spl(lp.Point(0.1, 1.2, 1.0)).values
     assert np.all(np.isfinite(p)) and np.all(p > 0)
-    from loudpy.plot.spec import PlotSpec, options                     # its plots, from the stored file too
+    from loudpy.plot.spec import PlotSpec, options  # its plots, from the stored file too
     stored = lp.load(res.save(tmp_path / "vented.h5"))
     assert {"spl", "pressure", "field"} <= set(options(stored, {})["quantity"])
     for spec in lp.plot.presets(stored).values():

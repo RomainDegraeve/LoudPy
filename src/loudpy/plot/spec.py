@@ -39,11 +39,24 @@ import numpy as np
 
 from loudpy.errors import ResultsError
 from loudpy.plot import display
-from loudpy.plot.catalog import (COUPLED, MISSING, QUANTITIES, STRICT, TRANSFORMS, Quantity,  # noqa: F401
-                                 ResultCache, field_at, fields, over_names, quantities, transform, transforms)
+from loudpy.plot.catalog import (  # noqa: F401
+    COUPLED,
+    MISSING,
+    QUANTITIES,
+    STRICT,
+    TRANSFORMS,
+    Quantity,
+    ResultCache,
+    field_at,
+    fields,
+    over_names,
+    quantities,
+    transform,
+    transforms,
+)
+from loudpy.plot.where import PARTS, dim_of, is_scene, kinds, places, where  # noqa: F401  (re-exported)
 from loudpy.plot.where import default as default_where
 from loudpy.results.quantities import pretty
-from loudpy.plot.where import PARTS, dim_of, is_scene, kinds, places, where  # noqa: F401  (re-exported)
 
 _CACHE = ResultCache(24)                                         # the last evaluations (weak: results not kept)
 VIEWS = ("curve", "map", "polar", "table", "field", "view3d", "bode", "nyquist", "balloon")
@@ -257,7 +270,7 @@ class PlotSpec:
         return out
 
     @classmethod
-    def from_dict(cls, d: dict) -> "PlotSpec":
+    def from_dict(cls, d: dict) -> PlotSpec:
         """A spec from plain data (unknown keys refused)."""
         known = {f for f in cls.__dataclass_fields__}
         bad = set(d) - known
@@ -461,7 +474,7 @@ class PlotSpec:
         return Resolved(f, "field", controls, what, style, comp, phase, deform, structure, cut)
 
     # ── stepping and animations ────────────────────────────────────────────
-    def step(self, res, dim: str, by: int = 1, wrap: bool = True) -> "PlotSpec":
+    def step(self, res, dim: str, by: int = 1, wrap: bool = True) -> PlotSpec:
         """The spec with the control `dim` moved by `by` positions (wrapping round, as a player does)."""
         out = self.resolve(res)
         c = out.control(dim)
@@ -479,8 +492,9 @@ class PlotSpec:
         and drawn by Resolved.plot (kwargs: passed to it). Returns the path."""
         import matplotlib.pyplot as plt
         from matplotlib import animation
-        from loudpy.plot.animate import writer as _movie_writer
+
         from loudpy.plot import style
+        from loudpy.plot.animate import writer as _movie_writer
         first = self.resolve(res)
         c = first.control(dim)
         if c is None:
