@@ -223,6 +223,19 @@ walls, ``scene.walls(…, mesh_size=(near, far))`` sets the inside-air mesh the 
 gives the air, walls and kept meshes as given and ``scene.restore(settings)`` sets them back.
 ``scene.air_hemisphere()`` measures the outside air's hemisphere without meshing.
 
+**Named places in the airs.** ``scene.selection(name, box, of=…, surfaces=…)`` names a part of the airs for plots and
+exports — ``lp.On(name)``: its points, its mean or its integral over its area or volume — without physics and without
+changing a mesh; it is found on whichever air mesh a field lies on (each band, the merged air). ``of="surfaces"``
+(default): the faces inside ``box`` (``lp.Box(x=…, y=…, z=…)``: a range or a value each, a value being a plane), of
+the named surfaces only when ``surfaces=`` gives some (``"walls"``, ``"openings"``, ``"ground"``, a driver's name);
+``of="volume"``: the tetrahedra inside the box. ``scene.selections`` lists them; the name alone removes one.
+
+.. code-block:: python
+
+   scene.selection("front_panel", lp.Box(z=(0.249, 0.251)), surfaces=["walls"])        # the front wall's outer face
+   scene.selection("in_front", lp.Box(x=(0, 0.3), y=(0, 0.4), z=(0.25, 0.3)), of="volume")
+   res.pressure(at=lp.On("in_front", reduce="mean"))                                  # the air's mean pressure there
+
 ``store=`` streams the 3D pressure field to the result file frequency by frequency (the field
 never has to fit in memory).
 

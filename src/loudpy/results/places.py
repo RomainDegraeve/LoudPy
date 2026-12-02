@@ -137,19 +137,71 @@ def surface_nodes(names, mesh):
     """(tags, rows, weights dA) of the face groups `names` of a 3D mesh: each node's share of the area (quadratic
     triangles: a third of each triangle's area at its mid-edge nodes — exact for quadratic fields on flat faces;
     linear ones: at its corners)."""
+    return face_nodes(np.vstack([np.asarray(mesh.groups[n].cells) for n in names]), mesh)
+
+
+def face_nodes(cells, mesh):
+    """(tags, rows, weights dA) of triangles of a 3D mesh (rows of node tags): surface_nodes' rule."""
     X = np.asarray(mesh.coords, float)
-    weights: dict[int, float] = {}
-    for n in names:
-        cells = np.asarray(mesh.groups[n].cells)
-        c = X[mesh.rows_of(cells[:, :3].ravel())].reshape(-1, 3, 3)
-        area = 0.5 * np.linalg.norm(np.cross(c[:, 1] - c[:, 0], c[:, 2] - c[:, 0]), axis=1)
-        cols = (3, 4, 5) if cells.shape[1] >= 6 else (0, 1, 2)
-        for j in cols:
-            np_t = cells[:, j]
-            for t, a in zip(np_t, area):
-                weights[int(t)] = weights.get(int(t), 0.0) + a / 3.0
-    tags = np.unique(np.concatenate([np.asarray(mesh.groups[n].cells).ravel() for n in names]))
-    return tags, mesh.rows_of(tags), np.array([weights.get(int(t), 0.0) for t in tags])
+    cells = np.asarray(cells)
+    c = X[mesh.rows_of(cells[:, :3].ravel())].reshape(-1, 3, 3)
+    area = 0.5 * np.linalg.norm(np.cross(c[:, 1] - c[:, 0], c[:, 2] - c[:, 0]), axis=1)
+    return _lumped(cells, area, (3, 4, 5) if cells.shape[1] >= 6 else (0, 1, 2), mesh)
+
+
+def volume_nodes(cells, mesh):
+    """(tags, rows, weights dV) of tetrahedra of a 3D mesh: a sixth of each one's volume at its mid-edge nodes
+    (quadratic: exact for linear fields, every weight positive), a quarter at its corners (linear)."""
+    X = np.asarray(mesh.coords, float)
+    cells = np.asarray(cells)
+    c = X[mesh.rows_of(cells[:, :4].ravel())].reshape(-1, 4, 3)
+    vol = np.abs(np.einsum("ij,ij->i", np.cross(c[:, 1] - c[:, 0], c[:, 2] - c[:, 0]), c[:, 3] - c[:, 0])) / 6.0
+    return _lumped(cells, vol, tuple(range(4, 10)) if cells.shape[1] >= 10 else (0, 1, 2, 3), mesh)
+
+
+def _lumped(cells, size, cols, mesh):
+    """Each cell's size shared equally among its nodes in cols: (tags, rows, weights)."""
+    tags = np.unique(cells.ravel())
+    w = np.zeros(len(tags))
+    for j in cols:
+        np.add.at(w, np.searchsorted(tags, cells[:, j]), size / len(cols))
+    return tags, mesh.rows_of(tags), w
+
+
+def selections_3d(res) -> dict:
+    """{name: {"of", "box", "surfaces"}}: a 3D scene's named places in its airs (Scene.selection)."""
+    scene = getattr(res, "scene", None)
+    return dict(scene.get("selections") or {}) if isinstance(scene, dict) else {}
+
+
+def selection_nodes(res, name: str, mesh):
+    """(kind, tags, rows, weights) of a scene's named place on a 3D mesh: the faces ("surface") or tetrahedra
+    ("region") inside its box, of its named surfaces only when it names some."""
+    from loudpy.geometry.selectors import Box
+    spec = selections_3d(res)[name]
+    X = np.asarray(mesh.coords, float)
+    bounds: dict = {k: tuple(v) for k, v in (spec.get("box") or {}).items()}
+    box = Box(**bounds) if bounds else None
+    if spec["of"] == "volume":
+        found = [np.asarray(g.cells) for g in mesh.groups.values() if getattr(g, "dim", 0) == 3 and len(g.cells)]
+        corners = 4
+    else:
+        named = surfaces_3d(res, mesh)
+        wanted = spec.get("surfaces") or [n for n, g in mesh.groups.items() if getattr(g, "dim", 2) == 2]
+        missing = [n for n in wanted if n not in named]
+        if missing:
+            raise ResultsError(f"selection {name!r}: no surface {missing} on this air mesh (surfaces: {list(named)})")
+        found = [np.asarray(mesh.groups[g].cells) for n in wanted for g in named[n] if len(mesh.groups[g].cells)]
+        corners = 3
+    cells = np.vstack(found) if found else np.zeros((0, corners), np.int64)
+    if box is not None and len(cells):
+        pts = X[mesh.rows_of(cells[:, :corners].ravel())].reshape(-1, corners, 3)
+        cells = cells[box.contains(pts, float(np.ptp(X, axis=0).max()))]
+    if not len(cells):
+        raise ResultsError(f"selection {name!r} holds nothing on this mesh (its {spec['of']} in its box)")
+    if corners == 4:
+        return ("region", *volume_nodes(cells, mesh))
+    return ("surface", *face_nodes(cells, mesh))
 
 
 _ITEMS: dict = {}
@@ -241,8 +293,13 @@ def _place(res, block, on, mesh, curves=None, groups=None):
     if np.asarray(mesh.coords).shape[1] == 3:
         named = surfaces_3d(res, mesh)
         many = list(names) if names is not None else [on]
+        chosen = selections_3d(res)
+        if len(many) == 1 and isinstance(many[0], str) and many[0] in chosen and many[0] not in named:
+            kind, tags, rows, w = selection_nodes(res, many[0], mesh)   # (a named place: Scene.selection)
+            return kind, many[0], tags, rows, None, w, None
         if not all(isinstance(n, str) and n in named for n in many):
-            raise ResultsError(f"lp.On: no surface {on!r} on this air mesh (surfaces and drivers: {list(named)})")
+            raise ResultsError(f"lp.On: no surface {on!r} on this air mesh (surfaces and drivers: {list(named)}; "
+                               f"selections: {list(chosen)})")
         tags, rows, w = surface_nodes(list(dict.fromkeys(g for n in many for g in named[n])), mesh)
         return "surface", " + ".join(many), tags, rows, None, w, None
     if isinstance(on, str):

@@ -150,3 +150,32 @@ def test_the_air_as_two_choices():
     assert scene.configuration == "cavity+room" and scene.settings["walls"] is None and scene._room.f_max == 200.0
     scene.set_air("modes", "room", f_max=150.0)                            # the room kept
     assert scene._room.f_max == 150.0 and scene.settings["room"].room.width == 4.0
+
+
+def test_named_places_in_the_airs_are_settings(tmp_path):
+    """Scene.selection: a named place in the airs (faces or a volume inside a box, of named surfaces only when given)
+    is a setting of the scene — checked, in settings / restore, kept in a document and a generated script."""
+    scene = _scene()
+    scene.selection("front_faces", lp.Box(z=(api.Z_F - 0.001, None)), surfaces=["walls"])
+    scene.selection("in_front", lp.Box(x=(0.0, W), y=(0.0, H), z=(api.Z_F, api.Z_F + 0.03)), of="volume")
+    assert scene.selections["in_front"] == {"of": "volume", "box": {"x": [0.0, W], "y": [0.0, H],
+                                                                    "z": [api.Z_F, api.Z_F + 0.03]}, "surfaces": None}
+    assert scene.selections["front_faces"]["box"] == {"z": [api.Z_F - 0.001, None]}
+    for bad, match in ((dict(of="volume", surfaces=["walls"], box=lp.Box(z=0.0)), "not with of='volume'"),
+                       (dict(of="volume"), "needs a box"), (dict(box=lp.Box(r=(0, 1))), "x=, y=, z="),
+                       (dict(box=lp.Box(z=0.0), of="faces"), "'surfaces' or 'volume'")):
+        with pytest.raises(lp.errors.ModelError, match=match):
+            scene.selection("x", **bad)
+    with pytest.raises(lp.errors.ModelError, match="already names a part"):
+        scene.selection("main", lp.Box(z=0.0))
+    before = scene.settings
+    scene.selection("in_front")                                               # (nothing given: removed)
+    assert list(scene.selections) == ["front_faces"]
+    scene.restore(before)
+    assert list(scene.selections) == ["front_faces", "in_front"]
+    from loudpy import schema                                                  # (the block a document holds)
+    other = _scene()
+    schema.build({"type": "Scene.selection", "params": {"name": "in_front", "of": "volume", "box": {
+        "type": "Box", "params": {"x": [0.0, W], "y": [0.0, H], "z": [api.Z_F, api.Z_F + 0.03]}}}}, scene=other)
+    assert other.selections["in_front"] == scene.selections["in_front"]
+

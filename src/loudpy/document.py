@@ -752,6 +752,13 @@ def _describe_scene(s) -> dict:
         settings.append({"type": "Scene.mesh_size", "params": {"on": part, "size": schema.to_value(sz.size),
                                                                **({"near": schema.to_value(list(sz.near))}
                                                                   if sz.near is not None else {})}})
+    for name, sel in getattr(s, "_selections_spec", {}).items():   # named places in the airs (Scene.selection)
+        place: dict = {"name": name, **({"box": schema.describe(sel.box)} if sel.box is not None else {})}
+        if sel.of != "surfaces":
+            place["of"] = sel.of
+        if sel.surfaces:
+            place["surfaces"] = list(sel.surfaces)
+        settings.append({"type": "Scene.selection", "params": place})
     if getattr(s, "_keep", ()):
         settings.append({"type": "Scene.keep", "params": {"meshes": list(s._keep)}})
     return {"type": "Scene", "params": params, "drivers": drivers, "settings": settings}

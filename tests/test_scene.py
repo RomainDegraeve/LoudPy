@@ -261,6 +261,39 @@ def _small(kind, driver, mesh_dir):
     return scene
 
 
+@pytest.mark.slow
+def test_named_places_in_the_air(driver, mesh_dir, tmp_path):
+    """Scene.selection on a merged air's result (its committed mesh names the driver the old way): the walls named
+    together equal lp.On("walls"); a volume in front of the box has its tetrahedra's points, weights summing to at
+    most its volume; both are places for plots and exports, kept in the result file."""
+    scene = _small("merged", driver, mesh_dir)
+    scene.selection("all_walls", surfaces=["walls"])
+    box = dict(x=(0.0, W), y=(0.0, H), z=(api.Z_F, api.Z_F + 0.03))
+    scene.selection("in_front", lp.Box(**box), of="volume")
+    res = lp.FrequencyResponse(scene, drive=lp.Force(1.0)).solve([200.0, 500.0], store=tmp_path / "m.h5")
+    np.testing.assert_allclose(res.pressure(at=lp.On("all_walls", reduce="mean")).values,
+                               res.pressure(at=lp.On("walls", reduce="mean")).values, rtol=1e-12)
+    from loudpy.results.places import selection_nodes
+    mesh = res.field("p", index=0).mesh
+    kind, tags, rows, w = selection_nodes(res, "in_front", mesh)
+    X = np.asarray(mesh.coords, float)[rows]
+    assert kind == "region" and len(tags) > 20 and np.all(w >= 0) and 0 < w.sum() <= W * H * 0.03 * (1 + 1e-9)
+    assert X[:, 2].min() >= api.Z_F - 1e-6 and X[:, 2].max() <= api.Z_F + 0.03 + 1e-6
+    p = res.pressure(at=lp.On("in_front", reduce="mean"))
+    assert p.dims == ("f",) and np.all(np.isfinite(p.values)) and np.all(np.abs(p.values) > 0)
+    from loudpy.plot.where import places
+    assert {"all_walls", "in_front"} <= set(places(res, "p"))
+    back = lp.load(tmp_path / "m.h5")
+    table = lp.ExportSpec(items=[{"quantity": "pressure"}], places=[{"kind": "on", "name": "in_front"}],
+                          format="CSV").gather(back)[0]
+    assert table.sheets[0].name == "in_front" and table.sheets[0].points.shape[0] == len(tags)
+    doc = lp.Document.of(scene, name="places")                                 # (kept in a document, a script)
+    again = lp.Document.from_dict(doc.to_dict(tmp_path), tmp_path).build()
+    assert again.selections == scene.selections
+    text = scene.to_script(tmp_path)
+    assert "scene.selection('in_front', box=lp.Box(" in text and "of='volume'" in text
+
+
 def slotted_cabinet(occ):
     """The test box with a mouth: a slot through the front at the bottom (merged air)."""
     cab = box_cabinet(occ)

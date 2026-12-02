@@ -140,6 +140,36 @@ PARTS = ("walls", "openings", "ground")                  # parts an air mesh is 
 
 
 @dataclass
+class _Selection:
+    """A named place in the airs (Scene.selection): the faces (of="surfaces") or tetrahedra (of="volume") inside box
+    (an lp.Box; None: everywhere), of the named surfaces only when given."""
+    box: Any = None
+    of: str = "surfaces"
+    surfaces: tuple | None = None
+
+    def __post_init__(self):
+        from loudpy.geometry.selectors import Box
+        if self.of not in ("surfaces", "volume"):
+            raise ModelError(f"selection: of= 'surfaces' or 'volume', got {self.of!r}")
+        if self.box is not None and not isinstance(self.box, Box):
+            raise ModelError(f"selection: box= an lp.Box(x=…, y=…, z=…), got {self.box!r}")
+        if self.box is not None and set(self.box.bounds) - {"x", "y", "z"}:
+            raise ModelError(f"selection: a scene's box takes x=, y=, z= (got {sorted(self.box.bounds)})")
+        if self.of == "volume" and self.box is None:
+            raise ModelError("selection: of='volume' needs a box (the part of the air it names)")
+        if self.of == "volume" and self.surfaces:
+            raise ModelError("selection: surfaces= names faces: not with of='volume'")
+        if self.box is None and not self.surfaces:
+            raise ModelError("selection: give a box, surfaces, or both")
+
+    def data(self) -> dict:
+        """As plain data, kept with the results (its box: {axis: [min or None, max or None]})."""
+        box = None if self.box is None else {k: [None if not np.isfinite(v) else float(v) for v in lohi]
+                                             for k, lohi in self.box.bounds.items()}
+        return {"of": self.of, "box": box, "surfaces": list(self.surfaces) if self.surfaces else None}
+
+
+@dataclass
 class _Size:
     """An air element size on a part's faces (Scene.mesh_size): size [m], near (d_near, d_far) [m] or None (the
     air's own)."""
@@ -309,6 +339,7 @@ class Scene:
         self._walls_spec: _Walls | None = None           # parameters' values), derived when read (_resolved)
         self._room_spec: _RoomAir | None = None
         self._sizes_spec: dict = {}                       # {part: _Size}: mesh_size(on=…), every air mesh
+        self._selections_spec: dict = {}                  # {name: _Selection}: selection(…), places in the airs
         self._overrides: dict = {}                        # (a resolved setting replaced while a mesh is built)
         self.folder: Path | None = None
         self.room_mesh: Path | None = None
@@ -473,6 +504,34 @@ class Scene:
             sizes[on] = _Size(size, near)
         self._sizes_spec = sizes
         return self
+
+    def selection(self, name: str, box=None, of: str = "surfaces", surfaces=None) -> "Scene":
+        """
+        A named place in the airs for plots and exports — lp.On(name): its points, its mean or its integral over its
+        area or volume — with no physics and the meshes unchanged; found on whichever air mesh a field lies on (each
+        band of the outside air, the cavity, the room). of="surfaces": the faces inside `box` (lp.Box(x=, y=, z=):
+        a range (min, max) or a value each; a value is a plane), of the named surfaces only when given (surfaces=:
+        "walls", "openings", "ground", a driver's name …); of="volume": the tetrahedra inside box. The name alone:
+        the selection removed.
+            scene.selection("port_mouth", lp.Box(x=(0.05, 0.10), y=(0.0, 0.05), z=0.25))
+            scene.selection("around_the_woofer", lp.Box(x=(0.0, 0.3), y=(0.0, 0.3), z=(0.25, 0.4)), of="volume")
+        """
+        if not isinstance(name, str) or not name.strip():
+            raise ModelError(f"selection: a name, got {name!r}")
+        if name in [d.name for d in self.drivers] or name in PARTS:
+            raise ModelError(f"selection: {name!r} already names a part of the scene: give it another name")
+        chosen = dict(self._selections_spec)
+        if box is None and not surfaces and of == "surfaces":         # (the name alone: removed)
+            chosen.pop(name, None)
+        else:
+            chosen[name] = _Selection(box, of, tuple(surfaces) if surfaces else None)
+        self._selections_spec = chosen
+        return self
+
+    @property
+    def selections(self) -> dict:
+        """What selection() named: {name: {"of", "box", "surfaces"}} (plain data)."""
+        return {k: v.data() for k, v in self._selections_spec.items()}
 
     @property
     def mesh_sizes(self) -> dict:
@@ -671,7 +730,7 @@ class Scene:
             before = scene.settings;  …;  scene.restore(before)          # undo
         """
         return {"cavity": self._cavity_spec, "air": self._open_spec, "walls": self._walls_spec, "room": self._room_spec,
-                "sizes": dict(self._sizes_spec), "keep": self._keep}
+                "sizes": dict(self._sizes_spec), "selections": dict(self._selections_spec), "keep": self._keep}
 
     def restore(self, settings: dict) -> "Scene":
         """Set the air, the walls and the kept meshes from a dict like scene.settings (a key left out: none)."""
@@ -684,6 +743,7 @@ class Scene:
             raise ModelError("a room replaces the open air: give air=None with it")
         self._room_spec = room
         self._sizes_spec = dict(settings.get("sizes") or {})
+        self._selections_spec = dict(settings.get("selections") or {})
         self._keep = tuple(settings.get("keep", ()))
         return self
 

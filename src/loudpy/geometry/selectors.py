@@ -183,8 +183,9 @@ class Box(Selector):
             raise TypeError("lp.Box needs at least one coordinate range (r=, z= in 2D; x=, y=, z= in 3D)")
         self.tol = tol
 
-    def _inside(self, pts: np.ndarray, scale: float) -> np.ndarray:
-        """(n, k, dim) points → (n,) all k points inside."""
+    def contains(self, pts: np.ndarray, scale: float) -> np.ndarray:
+        """(n, k, dim) points → (n,) whether all k points of each lie inside (scale: the size the tolerance is
+        relative to)."""
         dim = pts.shape[-1]
         axes = _AXES[dim]
         bad = [k for k in self.bounds if k not in axes]
@@ -198,10 +199,10 @@ class Box(Selector):
         return np.asarray(ok.all(axis=-1))
 
     def domains(self, ctx):
-        return {n for n in ctx.names if self._inside(ctx.points(n)[None], ctx.scale)[0]}
+        return {n for n in ctx.names if self.contains(ctx.points(n)[None], ctx.scale)[0]}
 
     def edges(self, ctx):
-        keep = self._inside(ctx.points(), ctx.scale)
+        keep = self.contains(ctx.points(), ctx.scale)
         return set(ctx.codes[keep].tolist())
 
     def __repr__(self):

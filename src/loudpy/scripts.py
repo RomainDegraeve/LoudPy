@@ -179,6 +179,15 @@ def scene_script(scene, folder=None, title: str | None = None, flat=None) -> str
         name = method or fields.pop("kind")
         args = [f"{k}={_room_code(v, folder, flat) if k == 'room' else repr(v)}" for k, v in fields.items()]
         lines.append(f"scene.{name}({', '.join(args)})")
+    for part, sz in getattr(s, "_sizes_spec", {}).items():         # (sizes on parts, then named places)
+        near = f", near={tuple(sz.near)!r}" if sz.near is not None else ""
+        lines.append(f"scene.mesh_size({part!r}, {sz.size!r}{near})")
+    for name, sel in getattr(s, "_selections_spec", {}).items():
+        from loudpy import schema
+        args = [repr(name)] + ([f"box={schema.code(schema.describe(sel.box))}"] if sel.box is not None else []) + \
+            ([f"of={sel.of!r}"] if sel.of != "surfaces" else []) + \
+            ([f"surfaces={list(sel.surfaces)!r}"] if sel.surfaces else [])
+        lines.append(f"scene.selection({', '.join(args)})")
     if getattr(s, "_keep", ()):
         lines.append(f"scene.keep({list(s._keep)!r})")
     lines.append("")

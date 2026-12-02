@@ -792,6 +792,14 @@ def _scene_air_blocks() -> list[Block]:
             _p("near", "pair", "m", "the size held to the first distance from the faces, growing to the mesh's far "
                "size at the second (empty: the air's)", optional=True)],
             context=("scene",)),
+        _make("Scene.selection", "scene.air", lp.Scene.selection, [
+            NAME,
+            _p("box", "selection", help="an lp.Box(x=, y=, z=): what lies inside it (a value is a plane)", optional=True),
+            _p("of", "choice", help="surfaces: the faces of the airs · volume: their tetrahedra", choices=("surfaces",
+               "volume")),
+            _p("surfaces", "texts", help="only the faces of these named surfaces (walls, openings, ground, a driver)",
+               optional=True)],
+            context=("scene",)),
         _make("Scene.keep", "scene.air", lp.Scene.keep, [
             _p("meshes", "texts", help="meshes used as they are while their file exists, even out of date: cavity, "
                "walls, air (every band), air <top frequency>, all")],

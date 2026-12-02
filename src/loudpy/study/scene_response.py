@@ -220,7 +220,7 @@ def _attachments(scene, drivers, extra=None):
                          rotation=d.frame.rotation.tolist()))
     att["scene"] = {"meta": dict(drivers=desc, configuration=scene.configuration, rho=scene.rho, c=scene.c,
                                  air=dict(name=scene.air.name, **scene.air.to_dict()),
-                                 hemisphere=scene.hemisphere, **(extra or {}))}
+                                 hemisphere=scene.hemisphere, selections=scene.selections, **(extra or {}))}
     return att
 
 

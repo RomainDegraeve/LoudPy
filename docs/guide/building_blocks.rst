@@ -2038,6 +2038,43 @@ Given by the context: scene.
      - ``None``
      - the size held to the first distance from the faces, growing to the mesh's far size at the second (empty: the air's)
 
+``lp.Scene.selection``
+^^^^^^^^^^^^^^^^^^^^^^
+
+A named place in the airs for plots and exports — lp.On(name): its points, its mean or its integral over its area or volume — with no physics and the meshes unchanged; found on whichever air mesh a field lies on (each band of the outside air, the cavity, the room). of="surfaces": the faces inside `box` (lp.Box(x=, y=, z=): a range (min, max) or a value each; a value is a plane), of the named surfaces only when given (surfaces=: "walls", "openings", "ground", a driver's name …); of="volume": the tetrahedra inside box. The name alone: the selection removed.     scene.selection("port_mouth", lp.Box(x=(0.05, 0.10), y=(0.0, 0.05), z=0.25))     scene.selection("around_the_woofer", lp.Box(x=(0.0, 0.3), y=(0.0, 0.3), z=(0.25, 0.4)), of="volume")
+
+Given by the context: scene.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 18 14 8 16 44
+
+   * - parameter
+     - value
+     - unit
+     - default
+     - meaning
+   * - ``name``
+     - text
+     - 
+     - required
+     - a label: nothing physical is read from it
+   * - ``box``
+     - selection
+     - 
+     - ``None``
+     - an lp.Box(x=, y=, z=): what lies inside it (a value is a plane)
+   * - ``of``
+     - choice
+     - 
+     - ``'surfaces'``
+     - surfaces: the faces of the airs · volume: their tetrahedra Choices: surfaces, volume.
+   * - ``surfaces``
+     - texts
+     - 
+     - ``None``
+     - only the faces of these named surfaces (walls, openings, ground, a driver)
+
 ``lp.Scene.keep``
 ^^^^^^^^^^^^^^^^^
 

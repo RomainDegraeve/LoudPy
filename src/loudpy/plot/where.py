@@ -152,10 +152,11 @@ def places(res, field: str | None = None) -> list[str]:
                 list(surfaces_3d(res, mesh))
         if field != "p":
             return []
-        from loudpy.results.places import room_surfaces, surfaces_3d
+        from loudpy.results.places import room_surfaces, selections_3d, surfaces_3d
         mesh = _mesh(res, "p") if "p" in (getattr(res, "names", None) or []) else None
         fe = [] if mesh is None else [n for n in surfaces_3d(res, mesh) if n != "dtn"]
-        return fe + [n for n in room_surfaces(res) if n not in fe]   # (a room's walls: from its modes)
+        mine = [n for n in selections_3d(res) if n not in fe] if mesh is not None else []   # (Scene.selection)
+        return fe + mine + [n for n in room_surfaces(res) if n not in fe]   # (a room's walls: from its modes)
     from loudpy.results.places import boundary_nodes
     mesh = _mesh(res, field)
     if mesh is None:
