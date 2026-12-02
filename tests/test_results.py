@@ -82,7 +82,8 @@ def test_results_interface():
     assert modes.orders == [0, 1] and np.all(np.isfinite(modes.zeta))
     assert modes.order(1).mode(0).values.shape[1] == 3            # (U_r, U_z, U_θ)
     t = modes.table()
-    assert list(t.columns) == ["set", "order", "f [Hz]", "zeta"] and len(t) == len(modes)
+    assert list(t.columns) == ["set", "order", "f [Hz]", "zeta", "Q"] and len(t) == len(modes)
+    assert sorted(set(t["order"])) == [0, 1] and np.allclose(t["Q"], 1 / (2 * t["zeta"]))   # (entries_of's)
     np.testing.assert_allclose(lp.spl(np.array([20e-6 * np.sqrt(2)])), [0.0], atol=1e-12)
 
 

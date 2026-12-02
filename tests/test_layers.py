@@ -75,6 +75,27 @@ def test_no_new_cycles_between_packages():
     assert not gone, f"cycles gone (good): take them out of KNOWN: {[sorted(c) for c in gone]}"
 
 
+def test_no_public_function_nothing_uses():
+    """Every public function, class and method of the kernel is named somewhere else — the kernel, the tests, the
+    examples or the docs (a decorated one is used through its registry): dead code is removed, not kept."""
+    import ast
+    import collections
+    import re
+    root = Path(__file__).resolve().parents[1]
+    texts = [f.read_text() for d in ("src", "tests", "examples") for f in (root / d).rglob("*.py")]
+    texts += [f.read_text() for f in (root / "docs").rglob("*.rst") if "_build" not in f.parts]
+    words = collections.Counter(re.findall(r"\w+", "\n".join(texts)))
+    unused = []
+    for f in (root / "src" / "loudpy").rglob("*.py"):
+        if "ui" in f.relative_to(root / "src" / "loudpy").parts:
+            continue
+        for node in ast.walk(ast.parse(f.read_text())):
+            if isinstance(node, (ast.FunctionDef, ast.ClassDef)) and not node.name.startswith("_") and \
+                    not node.decorator_list and words[node.name] <= 1:
+                unused.append(f"{f.relative_to(root)}:{node.lineno} {node.name}")
+    assert not unused, "public functions nothing names (remove them, or use them): " + ", ".join(unused)
+
+
 def test_plot_functions_not_hidden_by_their_modules():
     """lp.plot.selection, .html and .animate stay functions when their modules (loudpy.plot.selection …) were
     imported first — by another module, before lp.plot.selection was ever read."""

@@ -14,6 +14,26 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 
+import numpy as np
+
+P_REF = 20e-6                                          # [Pa] the reference of a sound pressure level
+VALUES = ("re/im", "abs/phase", "db/phase", "complex")  # how complex values are written: real and imaginary parts,
+#                                                   modulus and phase [°], dB (a pressure: its SPL) and phase [°], as
+#                                                   they are (a format that holds complex numbers)
+
+
+def db(values, ref: float = 1.0, floor: float = 1e-300) -> np.ndarray:
+    """20 log10(|values| / ref) [dB] — the one place a level is computed. |values| floored at `floor` (no −inf;
+    floor=0: −inf for a zero, as an export writes it)."""
+    a = np.abs(np.asarray(values))
+    with np.errstate(divide="ignore"):
+        return 20.0 * np.log10(np.maximum(a, floor) / ref)
+
+
+def spl(p, rms: bool = True, floor: float = 1e-300) -> np.ndarray:
+    """Sound pressure level [dB re 20 µPa] of complex amplitudes (RMS: |p|/√2; rms=False: |p|)."""
+    return db(np.abs(np.asarray(p)) / (np.sqrt(2.0) if rms else 1.0), P_REF, floor)
+
 
 @dataclass(frozen=True)
 class Quantity:

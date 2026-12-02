@@ -41,10 +41,6 @@ class EdgeSides:
                 for aa, bb, oo in zip(a, b, o):
                     self._sides.setdefault(edge_key(aa, bb), []).append((k, xy[rows[int(oo)]]))
 
-    def regions_of(self, a, b) -> list[int]:
-        """Indices of the regions with a triangle on the edge (a, b)."""
-        return [k for k, _ in self._sides.get(edge_key(a, b), [])]
-
     def outward(self, edges, node_xy, where=None) -> tuple[np.ndarray, np.ndarray]:
         """
         For each edge (rows of node tags, corners first) with coordinates node_xy[tag] → (r, z):

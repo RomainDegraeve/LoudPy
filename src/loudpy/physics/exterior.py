@@ -52,7 +52,7 @@ from loudpy.errors import ConvergenceWarning, MeshError, ModelError
 from loudpy.fem.tet10 import assemble_p2, surface_quadrature
 from loudpy.geometry.meshing3d import read_p2_mesh
 from loudpy.model.materials import C_AIR, RHO_AIR
-from loudpy.physics.modal import add_pistons, as_drivers, couple_drivers
+from loudpy.physics.modal import as_drivers, couple_drivers
 from loudpy.errors import SelectionError, StateError
 
 
@@ -201,11 +201,10 @@ class ExteriorFE:
         self.front = front
         self.pnodes = self.Bf = None
 
-    def couple_driver(self, drv, profile, center=(0.0, 0.0), map_tol=5e-4, pistons=(), patch=None):
+    def couple_driver(self, drv, profile, center=(0.0, 0.0), map_tol=5e-4, patch=None):
         """
         Coupling of the wet surface with the driver modes (profile: one wet profile, or a tuple
-        of them, e.g. (front, rear) when one air domain wets both faces), plus extra piston
-        coordinates appended after the modes (see add_pistons).
+        of them, e.g. (front, rear) when one air domain wets both faces).
 
         Several drivers: drv is a MultiDriver (frames inside, center ignored), profile a list
         with one profile (or tuple of profiles) per driver, and patch the wet surface of each
@@ -226,8 +225,6 @@ class ExteriorFE:
         self.pnodes, self.Bf, self.wet_areas, _ = couple_drivers(
             self.nodes, [self.faces[nm] for nm in names], drivers, profiles, map_tol)
         self.wet_area = float(sum(self.wet_areas))
-        if pistons:
-            self.pnodes, self.Bf = add_pistons(self.nodes, self.pnodes, self.Bf, pistons)
         return self
 
     def couple_walls(self, walls, gap=None):
@@ -299,28 +296,26 @@ def add_exterior(b, ext, c, field="p"):
 # ════════════════════════════════════════════════════════════════════════════
 #  Coupled sweep: driver + enclosure (modal) + exterior (FE + DtN)
 # ════════════════════════════════════════════════════════════════════════════
-def scene_builder(ext, F, w_s, zeta, S, R, kappa2, eta_air=0.0, rho=RHO_AIR, c=C_AIR, H_extra=None, coils=None,
-                  circuit=None):
+def scene_builder(ext, F, w_s, zeta, S, R, kappa2, eta_air=0.0, rho=RHO_AIR, c=C_AIR, coils=None, circuit=None):
     """
     The 3D scene system on a SystemBuilder (time convention e^{st}, s = jω, k = ω/c):
 
-      q row (driver modes + extra coordinates):
-          [diag(ω_s²) + s diag(2ζω_s) + s² I] q  + H_extra(ω) x  + ρ s² (S D(s) Sᵀ + R) q  + Bfᵀ p[Γ_f] = F
+      q row (driver modes, wall modes):
+          [diag(ω_s²) + s diag(2ζω_s) + s² I] q  + ρ s² (S D(s) Sᵀ + R) q  + Bfᵀ p[Γ_f] = F
           D(s) = 1/(κ² − k² + iη κ k): the cavity eliminated through its modes (S = 0: no cavity)
       p row (exterior FE):
           (K + s² M/c²) p − G γ(k) Gᵀ p (on Γ, the half-space DtN: a LowRank term)  − ρ s² Bf q = 0
 
     ext: an ExteriorFE with couple_driver done (pnodes, Bf). coils: a voltage drive, one current per driver
-    (modal.add_coils: dict(Fc, Bl, Re, Le, n, U)); F is then the force on the modes besides the coils (zero).
+    (builder.coil_terms: dict(Fc, Bl, Re, Le, n, U)); F is then the force on the modes besides the coils (zero).
     """
     from loudpy.physics.builder import Field, Load, SystemBuilder, Term
     from loudpy.physics.modal import add_driver_modes
-    n_x = 0 if H_extra is None else H_extra(1.0).shape[0]
-    n_y, n = len(w_s) + n_x, len(ext.nodes)
+    n_y, n = len(w_s), len(ext.nodes)
     b = SystemBuilder()
     b.add_field(Field("q", n_y))
     b.add_field(Field("p", n))
-    add_driver_modes(b, w_s, zeta, S, R, kappa2, rho, c, eta_air, H_extra)
+    add_driver_modes(b, w_s, zeta, S, R, kappa2, rho, c, eta_air)
     add_exterior(b, ext, c)
     # wet surface: structure ↔ exterior air
     pn, Bf = ext.pnodes, ext.Bf
@@ -333,16 +328,14 @@ def scene_builder(ext, F, w_s, zeta, S, R, kappa2, eta_air=0.0, rho=RHO_AIR, c=C
 
 
 def coupled_sweep(bands, freqs, F, w_s, zeta, S, R, kappa2, eta_air=0.0, rho=RHO_AIR, c=C_AIR,
-                  chunk_hz=50.0, rtol=1e-7, on_frequency=None, log=None, H_extra=None, coils=None, circuit=None):
+                  chunk_hz=50.0, rtol=1e-7, on_frequency=None, log=None, coils=None, circuit=None):
     """
     bands: list of (f_lo, f_hi, ExteriorFE with couple_driver done); each frequency is solved on
     the band containing it. Returns q (n_f, n_y) and, per frequency, the DtN coefficients c_h
     (list) — on_frequency(i, band_index, p, c_h, q) receives the full exterior field. F (n_y, K): K responses at
     once (e.g. a unit force per coil: loudpy.physics.electric), q (n_f, n_y, K), p (n, K), c_h (K, n_h).
-    H_extra(ω): dynamic matrix of extra generalised coordinates appended after the driver modes
-    (e.g. the two mouths of a port); S, R, Bf and F then have n_y = n_modes + n_extra columns.
     Without a cavity, pass S of shape (n_y, 0), R = 0 and an empty kappa2. coils (a voltage drive: one current
-    per driver, modal.add_coils) or circuit ((Circuit, forces), modal.add_circuit): its unknowns are eliminated
+    per driver, builder.coil_terms) or circuit ((Circuit, forces), builder.circuit_terms): its unknowns are eliminated
     with q, and returned too — (q, coefs, iters, E).
 
     The system is the scene builder (scene_builder) solved by the generic BlockSolver: the modal field q
@@ -352,12 +345,11 @@ def coupled_sweep(bands, freqs, F, w_s, zeta, S, R, kappa2, eta_air=0.0, rho=RHO
     from loudpy.physics.builder import BlockSolver
     if log is None:                                   # progress messages: logger "loudpy"
         from loudpy._log import info as log
-    n_x = 0 if H_extra is None else H_extra(1.0).shape[0]
     F = np.asarray(F, complex)
     multi = F.ndim == 2                                # one response per column (e.g. a unit force per coil)
     if multi and (coils is not None or circuit is not None):
         raise ModelError("several right-hand sides, or a voltage / circuit inside the system: not both")
-    q_all = np.zeros((len(freqs), len(w_s) + n_x) + F.shape[1:], complex)
+    q_all = np.zeros((len(freqs), len(w_s)) + F.shape[1:], complex)
     fld = "I" if coils is not None else "e" if circuit is not None else None
     n_e = np.shape(coils["Fc"])[1] if coils is not None else circuit[0].size if circuit is not None else 0
     I_all = None if fld is None else np.zeros((len(freqs), n_e), complex)
@@ -368,8 +360,8 @@ def coupled_sweep(bands, freqs, F, w_s, zeta, S, R, kappa2, eta_air=0.0, rho=RHO
             continue
         log(f"  band {f_lo:.0f}–{f_hi:.0f} Hz: {len(ext.nodes)} nodes, {len(ext.gnodes)} on Γ, "
             f"{len(ext.pnodes)} on the driver, n ≤ {ext.n_max_band}")
-        builder = scene_builder(ext, F[:, 0] if multi else F, w_s, zeta, S, R, kappa2, eta_air, rho, c, H_extra,
-                                coils, circuit)
+        builder = scene_builder(ext, F[:, 0] if multi else F, w_s, zeta, S, R, kappa2, eta_air, rho, c, coils,
+                                circuit)
         solver = BlockSolver(builder, small="q" if fld is None else ["q", fld], big="p", rtol=rtol, restart=150,
                              maxiter=20)
         rhs = None
@@ -401,24 +393,3 @@ def coupled_sweep(bands, freqs, F, w_s, zeta, S, R, kappa2, eta_air=0.0, rho=RHO
             if on_frequency is not None:
                 on_frequency(i, b, p, coefs[i], q_all[i])
     return (q_all, coefs, iters) if I_all is None else (q_all, coefs, iters, I_all)
-
-
-def port_block(length, radius, rho=RHO_AIR, c=C_AIR, losses=False, nu=1.5e-5, gamma=1.4, prandtl=0.71):
-    """
-    Dynamic matrix of a straight port (plane waves) for the coordinates X1, X2 = volume
-    displacements entering at the inner mouth and leaving at the outer mouth:
-        [p̄1, −p̄2] = H(ω) [X1, X2],   H = (Z_c ω / sin kL) [[cos kL, −1], [−1, cos kL]],
-    Z_c = ρc/S (no end correction: the 3D fields at both mouths provide it). losses: visco-thermal
-    boundary-layer attenuation (Kirchhoff, wide tube).
-    """
-    S = np.pi * radius ** 2
-    Zc = rho * c / S
-
-    def H(w):
-        k = w / c
-        if losses:
-            k = k * (1 + (1 - 1j) * np.sqrt(nu / (2 * w)) / radius * (1 + (gamma - 1) / np.sqrt(prandtl)))
-        s, co = np.sin(k * length), np.cos(k * length)
-        return Zc * w / s * np.array([[co, -1.0], [-1.0, co]])
-    return H
-

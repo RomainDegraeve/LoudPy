@@ -375,10 +375,11 @@ def symmetric_lu(A):
                      options=dict(SymmetricMode=True))
 
 
-def modes(K, M, n, fixed=(), sigma=0.0):
+def modes(K, M, n, fixed=(), sigma=0.0, f_max=None):
     """
-    Lowest `n` undamped modes above the shift `sigma` [rad²/s²] of K φ = ω² M φ with the DOFs `fixed` removed:
-    frequencies [Hz] (ascending) and mass-normalised vectors on all DOFs (zero on the fixed ones).
+    Lowest `n` undamped modes above the shift `sigma` [rad²/s²] of K φ = ω² M φ with the DOFs `fixed` removed —
+    or, f_max given, every mode up to f_max [Hz] (solvers.eigen.modes_up_to, the count grown from n): frequencies
+    [Hz] (ascending) and mass-normalised vectors on all DOFs (zero on the fixed ones).
     """
     import scipy.sparse.linalg as spla
     from loudpy.solvers.eigen import start_vector
@@ -388,10 +389,14 @@ def modes(K, M, n, fixed=(), sigma=0.0):
     Mf = sp.csc_matrix(M)[free][:, free]
     lu = symmetric_lu(Kf - sigma * Mf)
     op = spla.LinearOperator(Kf.shape, matvec=lu.solve, dtype=float)
-    lam, vec = spla.eigsh(Kf, k=min(n, len(free) - 2), M=Mf, sigma=sigma, which="LM", OPinv=op,
-                          v0=start_vector(len(free), complex_=False))
-    o = np.argsort(lam)
-    lam, vec = lam[o], vec[:, o]
+    if f_max is not None:
+        from loudpy.solvers.eigen import modes_up_to
+        lam, vec, _ = modes_up_to(Kf, Mf, (2 * np.pi * f_max) ** 2, n, -sigma, opinv=op)
+    else:
+        lam, vec = spla.eigsh(Kf, k=min(n, len(free) - 2), M=Mf, sigma=sigma, which="LM", OPinv=op,
+                              v0=start_vector(len(free), complex_=False))
+        o = np.argsort(lam)
+        lam, vec = lam[o], vec[:, o]
     vec /= np.sqrt(np.einsum("ik,ik->k", vec, Mf @ vec))
     full = np.zeros((N, len(lam)))
     full[free] = vec

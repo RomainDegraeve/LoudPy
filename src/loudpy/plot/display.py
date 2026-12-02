@@ -103,7 +103,8 @@ def show(x, show_: str | None = None, phase: float = 0.0, unwrap: bool = True):
             return _field_part(x, np.rad2deg(np.angle(_values(x))), "phase_deg")
         return x.phase(deg=True, unwrap=unwrap)
     if s == "db":
-        v = 20 * np.log10(np.maximum(np.abs(_values(x)), 1e-300))
+        from loudpy.results.quantities import db
+        v = db(_values(x))
         return _field_part(x, v, "db") if is_field(x) else x._new(v, x.quantity.part("db"))
     if s == "spl":
         return x.spl()

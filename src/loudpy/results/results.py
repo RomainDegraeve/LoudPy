@@ -695,15 +695,15 @@ class ModeResults(Results):
                      meta=self._meta(index=g, block=b.label, region="cavity"))
 
     def table(self):
-        """pandas DataFrame, one row per mode: set, order m, frequency f [Hz], damping ratio ζ."""
+        """pandas DataFrame, one row per mode: set, order m, frequency f [Hz], damping ratio ζ, Q = 1/(2ζ) — the
+        mode table of loudpy.results.table.entries_of (the one that plots and exports show)."""
         import pandas as pd
-        rows = []
-        for b in self.blocks:
-            z = b.extra.get("zeta", np.full(len(b), np.nan))
-            for k in range(len(b)):
-                rows.append({"set": b.label, "order": b.meta.get("order", np.nan), "f [Hz]": float(b.values[k]),
-                             "zeta": float(np.real(z[k]))})
-        return pd.DataFrame(rows, index=pd.RangeIndex(len(rows), name="mode"))
+        from loudpy.results.table import entries_of
+        keys = entries_of(self).keys
+        n = len(keys["mode"])
+        return pd.DataFrame({"set": [b.label for b in self.blocks for _ in range(len(b))],
+                             "order": keys.get("m", np.full(n, np.nan)), "f [Hz]": keys["f [Hz]"],
+                             "zeta": keys["zeta"], "Q": keys["Q"]}, index=pd.RangeIndex(n, name="mode"))
 
     def to_pandas(self):
         """The mode table (see table())."""

@@ -23,6 +23,7 @@ from pathlib import Path
 import numpy as np
 
 from loudpy.errors import ResultsError
+from loudpy.results.quantities import db
 
 _UNIT = re.compile(r"^(.*?)\s*\(([^()]*)\)\s*$")
 
@@ -180,7 +181,7 @@ def compare(ours, reference, rtol: float | None = None, metric: str = "relative"
     elif metric == "pointwise":
         err = np.abs(a - bi) / np.maximum(np.abs(bi), 1e-300)
     elif metric == "db":
-        err = np.abs(20 * np.log10(np.maximum(np.abs(a), 1e-300) / np.maximum(np.abs(bi), 1e-300)))
+        err = np.abs(db(a) - db(bi))
     else:
         raise ResultsError(f"compare: metric 'relative', 'pointwise' or 'db', not {metric!r}")
     k = int(np.argmax(err))

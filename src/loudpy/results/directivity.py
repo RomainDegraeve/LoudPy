@@ -38,7 +38,8 @@ def _air(res) -> list[np.ndarray]:
 
 
 def _check(res):
-    if getattr(res, "kind", "") == "scene" or type(res).__name__ == "SceneResults":
+    from loudpy.results.scene import SceneResults
+    if isinstance(res, SceneResults):
         raise ResultsError("3D scenes: res.spl(at=lp.Arc(radius, angles, center, axis, toward)) — no axis of symmetry")
     if _nodes(res, "p") is None:
         raise ResultsError("no pressure field in these results: the directivity needs the air")

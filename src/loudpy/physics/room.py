@@ -21,6 +21,17 @@ import numpy as np
 from loudpy.fem.tet10 import surface_quadrature
 
 
+def modal_denominator(kappa2, k, eta: float = 0.0) -> np.ndarray:
+    """κ² − k² + i η κ k: an air's modal impedance D inverted (rigid walls), each mode — the one place it is written.
+    k a wavenumber, or several (an array: then (n_k, n_modes))."""
+    kappa2 = np.asarray(kappa2, float)
+    kappa = np.sqrt(np.maximum(kappa2, 0.0))
+    k = np.asarray(k, float)
+    if k.ndim:
+        return kappa2[None, :] - k[:, None] ** 2 + 1j * eta * kappa[None, :] * k[:, None]
+    return kappa2 - k * k + 1j * eta * kappa * k
+
+
 def wall_matrices(modes, walls: dict) -> dict:
     """{wall name: M_w = ∫_wall ψ_n ψ_m dS (n_modes × n_modes)} of CavityModes on TRI6 faces {name: faces}."""
     out = {}
@@ -59,7 +70,7 @@ class AirModes:
     def inverse(self, f: float, c: float) -> np.ndarray:
         """D⁻¹(f) = diag(κ² − k² + i η κ k) + i k A(f) (dense; a vector of its diagonal when A is None)."""
         k = 2 * np.pi * f / c
-        d = self.kappa2 - k * k + 1j * self.eta * np.sqrt(np.maximum(self.kappa2, 0.0)) * k
+        d = modal_denominator(self.kappa2, k, self.eta)
         A = self.admittance(f)
         return d if A is None else np.diag(d) + 1j * k * A
 

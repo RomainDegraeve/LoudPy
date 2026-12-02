@@ -25,21 +25,11 @@ from pathlib import Path
 
 import numpy as np
 
-from loudpy.results.quantities import Quantity, quantity as as_quantity
+from loudpy.results.quantities import P_REF, VALUES, Quantity, db, quantity as as_quantity, spl  # noqa: F401  (lp.spl)
 from loudpy.errors import ResultsError, SelectionError
 from loudpy.atomic import write_atomic  # noqa: F401  (results' writers import it from here)
 
-P_REF = 20e-6
-
-
-PARTS = ("re/im", "abs/phase", "db/phase")        # how complex values are written: real and imaginary parts,
-#                                                   modulus and phase [°], dB (a pressure: its SPL) and phase [°]
-
-
-def spl(p, rms: bool = True) -> np.ndarray:
-    """Sound pressure level [dB re 20 µPa] of complex amplitudes (RMS: |p|/√2; rms=False: |p|)."""
-    a = np.abs(np.asarray(p)) / (np.sqrt(2.0) if rms else 1.0)
-    return 20.0 * np.log10(np.maximum(a, 1e-300) / P_REF)
+PARTS = VALUES[:3]                                 # how complex values are written to text (quantities.VALUES)
 
 
 def mat_name(s: str) -> str:
@@ -185,7 +175,7 @@ class Data:
 
     def db(self, ref: float = 1.0) -> "Data":
         """20 log10(|values| / ref)."""
-        return self._new(20 * np.log10(np.maximum(np.abs(self.values), 1e-300) / ref), self.quantity.part("db"))
+        return self._new(db(self.values, ref), self.quantity.part("db"))
 
     def spl(self, rms: bool = True) -> "Data":
         """Sound pressure level [dB re 20 µPa] of a pressure (RMS by default)."""

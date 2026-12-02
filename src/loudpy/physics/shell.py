@@ -187,12 +187,7 @@ class ShellStructure:
         """
         if n is None and f_max is None:
             raise ModelError("ShellStructure.modes: give n or f_max")
-        k = n or 20
-        while True:
-            f, phi = fe.modes(self._K, self._M, k, self.fixed, sigma)
-            if f_max is None or f[-1] > f_max or k >= len(self.free) - 2:
-                break
-            k = int(k * 1.6) + 10
+        f, phi = fe.modes(self._K, self._M, n or 20, self.fixed, sigma, f_max=f_max)   # (n: where the count starts)
         if f_max is not None:
             keep = f <= f_max
             f, phi = f[keep], phi[:, keep]

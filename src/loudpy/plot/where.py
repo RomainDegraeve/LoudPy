@@ -56,7 +56,8 @@ def where(spec_where: dict | None, dim: int):
 # ── what the results hold ────────────────────────────────────────────────────
 def is_scene(res) -> bool:
     """A 3D scene's results (drivers, cavity, exterior air)."""
-    return type(res).__name__ == "SceneResults"
+    from loudpy.results.scene import SceneResults
+    return isinstance(res, SceneResults)
 
 
 def dim_of(res) -> int:

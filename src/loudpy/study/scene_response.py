@@ -472,8 +472,8 @@ def solve(study, freqs, store=None, chunk_hz=50.0, rtol=1e-7, log=None):
         C[i, :, :n_h[i]] = c
     P = None
     if cpl is not None:                                               # cavity modal pressures (B)
-        k = 2 * np.pi * freqs / scene.c
-        D = 1.0 / (kappa2[None, :] - k[:, None] ** 2 + 1j * eta * np.sqrt(kappa2)[None, :] * k[:, None])
+        from loudpy.physics.room import modal_denominator
+        D = 1.0 / modal_denominator(kappa2, 2 * np.pi * np.asarray(freqs, float) / scene.c, eta)
         P = -scene.rho * (2 * np.pi * freqs[:, None, None]) ** 2 * D[:, :, None] * \
             np.einsum("fsk,sa->fak", q[:, :S.shape[0], :], S)
     Y, W, more = drive_weights(q)

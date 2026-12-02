@@ -36,13 +36,11 @@ from typing import Any, Callable
 import numpy as np
 
 from loudpy.errors import ResultsError
-from loudpy.results.quantities import Quantity, quantity as as_quantity
+from loudpy.results.quantities import P_REF, VALUES, Quantity, db, quantity as as_quantity, spl  # noqa: F401
 
 ENTRY_DIMS = ("run", "f", "t", "mode")              # coordinates that are entries; any other one runs over points
-VALUES = ("re/im", "abs/phase", "db/phase", "complex")
 LAYOUTS = ("long", "by point", "by entry")
 INCLUDE = ("coordinates", "entry info", "ids", "header")
-P_REF = 20e-6
 
 
 @dataclass(frozen=True)
@@ -361,9 +359,8 @@ def parts(q: Quantity, v, values: str) -> list:
     if values == "abs/phase":
         first = (q.part("abs").column(), "", a)
     else:
-        with np.errstate(divide="ignore"):
-            first = ((as_quantity("spl").column(), "", 20.0 * np.log10(a / np.sqrt(2.0) / P_REF)) if q.unit == "Pa"
-                     else (q.part("db").column(), "", 20.0 * np.log10(a)))
+        first = ((as_quantity("spl").column(), "", spl(a, floor=0.0)) if q.unit == "Pa"     # (a zero: −inf)
+                 else (q.part("db").column(), "", db(a, floor=0.0)))
     return [first, (q.part("phase_deg").column(), "", np.rad2deg(np.angle(v)))]
 
 

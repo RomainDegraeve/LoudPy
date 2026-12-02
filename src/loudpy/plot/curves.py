@@ -242,7 +242,8 @@ def directivity(res, f, radius: float | None = None, angles=None, center=None, a
     of the axis; mirror=False: 0 … θ only); 3D scenes: radius and centre needed, in the plane of `axis` and `toward`,
     default −180 … 180°. normalize: dB re the 0° direction. Returns the polar axes.
     """
-    if type(res).__name__ == "SceneResults":
+    from loudpy.plot.where import is_scene
+    if is_scene(res):
         d = res.directivity(radius, angles, center, mirror=bool(mirror), axis=axis, toward=toward)
     else:
         d = res.directivity(radius, angles, center, mirror=True if mirror is None else mirror)

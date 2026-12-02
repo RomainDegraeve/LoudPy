@@ -15,7 +15,7 @@ from loudpy.errors import ResultsError
 from loudpy.exports.gather import gather, item_label
 from loudpy.exports.spec import EXPORT_VALUES, SPLITS, ExportSpec
 from loudpy.results.formats import FORMATS
-from loudpy.results.table import INCLUDE, LAYOUTS, Shape, entries_of
+from loudpy.results.table import INCLUDE, LAYOUTS, VALUES, Shape, entries_of
 
 
 def _spec(spec) -> ExportSpec:
@@ -144,7 +144,7 @@ def every_export(res, places_per_kind: int = 1) -> list:
     if on:
         specs.append({**on[0], "split": ["entry"], "entries": {"index": [0, len(res) - 1] if len(res) > 1 else [0]}})
     formats = list(FORMATS)
-    values = ["re/im", "abs/phase", "db/phase", "complex", "as shown"]
+    values = [*VALUES, "as shown"]
     out: list = []
     gathered: list = []
     for i, s in enumerate(specs):

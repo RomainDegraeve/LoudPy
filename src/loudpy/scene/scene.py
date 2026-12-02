@@ -434,7 +434,8 @@ class Scene:
         cabinet's faces), "openings" (the faces around ports and slots, an lp.cabinets cabinet that has some),
         "ground" (an outside air standing on the ground)."""
         out = [d.name for d in self.drivers] + ["walls"]
-        if type(self.cabinet).__name__ == "Box":                       # (a STEP cabinet: "panel <solid index>")
+        from loudpy.scene.cabinets import Box
+        if isinstance(self.cabinet, Box):                              # (a STEP cabinet: "panel <solid index>")
             out += [f"panel {p}" for p in ("front", "back", "left", "right", "top")] + \
                 (["panel bottom"] if self.cabinet.bottom else [])
         if known_openings(self.cabinet):

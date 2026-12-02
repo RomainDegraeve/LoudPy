@@ -399,6 +399,47 @@ def _radiation(b, s, parts, drive, form, extra):
               Term("phi", "phi", d["Caa"], power=1))
 
 
+def coil_terms(b, Fc, Bl, Re, Le, n, U, field: str, sparse: bool = False) -> None:
+    """
+    Coils driven by a voltage, on a SystemBuilder (e^{st}): one current per coil (field "I"), coupled to the field
+    `field` — a 2D model's displacement u (sparse), a 3D scene's modes q — through the unit coil forces Fc
+    (n_field × n_coils; zero rows for the walls):
+
+        field row:  … − Fc diag(Bl) I                         (the coil force Bl I)
+        I row:      s diag(Bl) Fcᵀ u + diag(Re + sⁿ Le) I = U   (the back-EMF Bl v_coil, the blocked impedance)
+
+    Solved with the structure, not iterated. The one place these equations are written (2D and 3D).
+    """
+    Fc = np.asarray(Fc, float)
+    Fc = Fc[:, None] if Fc.ndim == 1 else Fc
+    Bl, Re, Le, n = (np.broadcast_to(np.asarray(x, float).reshape(-1), (Fc.shape[1],)) for x in (Bl, Re, Le, n))
+    wrap = sp.csr_matrix if sparse else np.asarray
+    m = Fc.shape[1]
+    b.add_field(Field("I", m))
+    b.add(Term(field, "I", wrap(-Fc * Bl[None, :])), Term("I", field, wrap(Bl[:, None] * Fc.T), power=1),
+          Term("I", "I", wrap(np.diag(Re))))
+    for j in range(m):                                                # sⁿ Le, each coil its own n
+        E = np.zeros((m, m))
+        E[j, j] = Le[j]
+        b.add(Term("I", "I", wrap(E), func=lambda z, n=float(n[j]): z ** n))
+    b.add_load(Load("I", np.asarray(U, complex).reshape(-1)))
+
+
+def circuit_terms(b, circuit, forces: dict, field: str, sparse: bool = False) -> None:
+    """
+    A circuit (loudpy.circuit.Circuit) on a SystemBuilder: its MNA unknowns (field "e": node voltages, branch
+    currents) coupled to the field `field` — a 2D model's u (sparse), a 3D scene's modes q — through its coils:
+    forces {coil name: its unit coil force on `field` (n_field,)}; field row −Bl f i, coil row
+    Z i + s Bl fᵀ u − (v_a − v_b) = 0. The one place these equations are written (2D and 3D).
+    """
+    wrap = sp.csr_matrix if sparse else np.asarray
+    qe, eq = circuit.coupling(forces)
+    b.add_field(Field("e", circuit.size))
+    b.add(Term(field, "e", wrap(qe)), Term("e", field, wrap(eq), power=1),
+          Term("e", "e", lambda z: wrap(circuit.matrix(z))))
+    b.add_load(Load("e", circuit.rhs()))
+
+
 def _coil(b, s, parts, drive, form, extra):
     """The drive on the coil: a force (load on u), a voltage with its circuit (field I), or a circuit
     (loudpy.circuit: its MNA unknowns, field e, its one coil on the model's coil). Nothing in the symmetric form
@@ -413,11 +454,7 @@ def _coil(b, s, parts, drive, form, extra):
         drive.check()
         if len(drive.coils) != 1:
             raise ModelError(f"a 2D model has one coil: its circuit holds one Coil part ({len(drive.coils)} given)")
-        qe, eq = drive.coupling({drive.coils[0].name: np.asarray(s.F, float).reshape(-1)})
-        b.add_field(Field("e", drive.size, info=dict(circuit=drive)))
-        b.add(Term("u", "e", sp.csr_matrix(qe)), Term("e", "u", sp.csr_matrix(eq), power=1),
-              Term("e", "e", lambda z: sp.csr_matrix(drive.matrix(z))))
-        b.add_load(Load("e", drive.rhs()))
+        circuit_terms(b, drive, {drive.coils[0].name: np.asarray(s.F, float).reshape(-1)}, "u", sparse=True)
         return
     if isinstance(drive, Voltage):
         from loudpy.circuit import Semi
@@ -426,13 +463,7 @@ def _coil(b, s, parts, drive, form, extra):
             raise ModelError("this coupled form takes a Semi coil in the Voltage (Re, Bl, Le, n): other coil models "
                              "are solved by the studies (loudpy.physics.electric)")
         n = 1.0 if m.n is None else float(m.n)
-        f = s.F.reshape(-1, 1)                                   # coil force pattern, sums to 1
-        b.add_field(Field("I", 1, info=dict(Re=float(m.Re), Le=float(m.Le), n=n, Bl=float(m.Bl))))
-        b.add(Term("u", "I", sp.csr_matrix(-m.Bl * f)),
-              Term("I", "u", sp.csr_matrix(m.Bl * f.T), power=1),
-              Term("I", "I", sp.csr_matrix(np.array([[m.Re]]))),
-              Term("I", "I", sp.csr_matrix(np.array([[m.Le]])), func=lambda z, n=n: z ** n))
-        b.add_load(Load("I", np.array([drive.amplitude], dtype=complex)))
+        coil_terms(b, s.F.reshape(-1, 1), m.Bl, m.Re, m.Le, n, drive.amplitude, "u", sparse=True)   # (F sums to 1)
     elif isinstance(drive, Force):
         b.add_load(Load("u", s.F * drive.amplitude))
     else:

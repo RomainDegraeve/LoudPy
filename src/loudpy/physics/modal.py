@@ -47,6 +47,7 @@ from loudpy.geometry.frame import as_frame
 from loudpy.geometry.meshing3d import read_p2_mesh
 from loudpy.model.materials import C_AIR, RHO_AIR
 from loudpy.atomic import write_atomic
+from loudpy.physics.room import modal_denominator
 from loudpy.solvers.eigen import modes_up_to
 from loudpy.errors import ModelError, SelectionError
 
@@ -369,12 +370,12 @@ def wet_edges(driver: DriverModes, profile, tol=2.5e-4):
 # ════════════════════════════════════════════════════════════════════════════
 #  Coupling
 # ════════════════════════════════════════════════════════════════════════════
-def add_driver_modes(b, w_s, zeta, S, R, kappa2, rho=RHO_AIR, c=C_AIR, eta_air=0.0, H_extra=None, field="q"):
+def add_driver_modes(b, w_s, zeta, S, R, kappa2, rho=RHO_AIR, c=C_AIR, eta_air=0.0, field="q"):
     """
-    Terms of the driver modes (+ extra coordinates) on the field `field` of a SystemBuilder, the cavity
-    eliminated through its modes (time convention e^{st}, s = jω, k = ω/c):
+    Terms of the driver (and wall) modes on the field `field` of a SystemBuilder, the cavity eliminated through
+    its modes (time convention e^{st}, s = jω, k = ω/c):
 
-        [diag(ω_s²) + s diag(2ζω_s) + s² I] q + H_extra(ω) x + ρ s² (S D(s) Sᵀ + R) q,
+        [diag(ω_s²) + s diag(2ζω_s) + s² I] q + ρ s² (S D(s) Sᵀ + R) q,
         D(s) = 1/(κ² − k² + iη κ k)          (S None or with no column: no cavity)
     """
     from loudpy.physics.builder import Term
@@ -388,64 +389,25 @@ def add_driver_modes(b, w_s, zeta, S, R, kappa2, rho=RHO_AIR, c=C_AIR, eta_air=0
 
     b.add(Term(field, field, pad(np.diag(w_s ** 2))), Term(field, field, pad(np.diag(2 * zeta * w_s)), power=1),
           Term(field, field, pad(np.eye(ns)), power=2))
-    if H_extra is not None:
-        def extra(z):
-            out = np.zeros((n_y, n_y), complex)
-            out[ns:, ns:] = H_extra(z.imag)
-            return out
-        b.add(Term(field, field, extra))
     if S is not None and S.shape[1]:
         def cavity(z):
-            k = z.imag / c
-            D = 1.0 / (kappa2 - k * k + 1j * eta_air * np.sqrt(kappa2) * k)
+            D = 1.0 / modal_denominator(kappa2, z.imag / c, eta_air)
             return rho * ((S * D) @ S.T + R)
         b.add(Term(field, field, cavity, power=2))
     elif R is not None and np.any(R):
         b.add(Term(field, field, rho * np.asarray(R, complex), power=2))
 
 
-def add_coils(b, Fc, Bl, Re, Le, n, U, field="q"):
-    """
-    The drivers' coil circuits on a SystemBuilder (time convention e^{st}): one current per driver (field "I"),
-    coupled to the modal field `field` through the unit coil forces Fc (n_y, n_d; zero rows for the walls and
-    extra coordinates):
-
-        q row:  … − Fc diag(Bl) I                         (the coil force Bl I on each driver)
-        I row:  s diag(Bl) Fcᵀ q + diag(Re + sⁿ Le) I = U   (the back-EMF Bl v_coil, the blocked impedance)
-
-    The same equations as the 2D voltage drive (physics.builder): solved with the modes, not iterated.
-    """
-    from loudpy.physics.builder import Field, Load, Term
-    Fc = np.asarray(Fc, float)
-    Bl, Re, Le, n = (np.asarray(x, float).reshape(-1) for x in (Bl, Re, Le, n))
-    b.add_field(Field("I", Fc.shape[1]))
-    b.add(Term(field, "I", -Fc * Bl[None, :]),
-          Term("I", field, Bl[:, None] * Fc.T, power=1),
-          Term("I", "I", lambda z: np.diag(Re + Le * z ** n)))
-    b.add_load(Load("I", np.asarray(U, complex).reshape(-1)))
-
-
-def add_circuit(b, circuit, forces, field="q"):
-    """
-    A circuit (loudpy.circuit.Circuit) on a SystemBuilder: its MNA unknowns (field "e": node voltages, branch
-    currents) coupled to the modal field `field` through its coils — forces {coil name: its driver's unit coil
-    force on the modes (n_y,)}: q row −Bl f i, coil row Z i + s Bl fᵀ q − (v_a − v_b) = 0.
-    """
-    from loudpy.physics.builder import Field, Load, Term
-    b.add_field(Field("e", circuit.size))
-    qe, eq = circuit.coupling(forces)
-    b.add(Term("e", "e", lambda z: circuit.matrix(z)), Term(field, "e", qe), Term("e", field, eq, power=1))
-    b.add_load(Load("e", circuit.rhs()))
-
-
 def add_electric(b, coils=None, circuit=None, field="q") -> str | None:
-    """The drive's electrical side on a SystemBuilder: coil circuits (add_coils, field "I"), a circuit
-    (add_circuit: (Circuit, forces), field "e"), or nothing (a force drive): the name of its field."""
+    """The drive's electrical side on a SystemBuilder: coils driven by a voltage (builder.coil_terms: dict(Fc, Bl,
+    Re, Le, n, U), field "I"), a circuit (builder.circuit_terms: (Circuit, forces), field "e"), or nothing (a force
+    drive): the name of its field."""
+    from loudpy.physics.builder import circuit_terms, coil_terms
     if coils is not None:
-        add_coils(b, field=field, **coils)
+        coil_terms(b, field=field, **coils)
         return "I"
     if circuit is not None:
-        add_circuit(b, circuit[0], circuit[1], field)
+        circuit_terms(b, circuit[0], circuit[1], field)
         return "e"
     return None
 
@@ -458,8 +420,8 @@ def solve_forced(freqs, F, w_s, zeta, S, R, kappa2, rho=RHO_AIR, c=C_AIR, eta_ai
     F may be (n_s, n_rhs), e.g. one unit coil force per driver (MultiDriver.coil_forces): then
     q is (n_f, n_s, n_rhs) and P (n_f, n_a, n_rhs), one factorisation per frequency.
     The system is a SystemBuilder (add_driver_modes) solved directly by BlockSolver.
-    coils: dict(Fc, Bl, Re, Le, n, U) of add_coils — a voltage drive — or circuit: (Circuit, forces) of
-    add_circuit: F is then ignored and the electrical unknowns (coil currents I (n_f, n_d), or the circuit's (n_f,
+    coils: dict(Fc, Bl, Re, Le, n, U) of builder.coil_terms — a voltage drive — or circuit: (Circuit, forces) of
+    builder.circuit_terms: F is then ignored and the electrical unknowns (coil currents I (n_f, n_d), or the circuit's (n_f,
     size)) are returned too: (q, P, E).
     """
     from loudpy.physics.builder import BlockSolver, Field, SystemBuilder
@@ -479,7 +441,7 @@ def solve_forced(freqs, F, w_s, zeta, S, R, kappa2, rho=RHO_AIR, c=C_AIR, eta_ai
             x = solver.solve(1j * w)[0]
             q[i], I[i] = x["q"], x[fld]
             if S is not None:
-                D = 1.0 / (kappa2 - (w / c) ** 2 + 1j * eta_air * np.sqrt(kappa2) * w / c)
+                D = 1.0 / modal_denominator(kappa2, w / c, eta_air)
                 P[i] = -rho * w ** 2 * D * (S.T @ q[i])
         return q, P, I
     solver = BlockSolver(b, small="q")
@@ -489,7 +451,7 @@ def solve_forced(freqs, F, w_s, zeta, S, R, kappa2, rho=RHO_AIR, c=C_AIR, eta_ai
         w = 2 * np.pi * f
         q[i] = solver.solve(1j * w, rhs=F.astype(complex))[0]["q"]
         if S is not None:                                             # cavity modal pressures
-            D = 1.0 / (kappa2 - (w / c) ** 2 + 1j * eta_air * np.sqrt(kappa2) * w / c)
+            D = 1.0 / modal_denominator(kappa2, w / c, eta_air)
             P[i] = -rho * w ** 2 * D.reshape((-1,) + (1,) * len(rhs)) * (S.T @ q[i])
     return q, P
 
@@ -524,23 +486,6 @@ def surface_coupling(nodes, tri, drv, edges, edge_n, center, map_tol=5e-4):
     vn = Un * drv.angular(th) * wet[None]                                                # φ_k·n
     Bc = np.asarray(W.T @ (wq[:, None] * vn.T))                                          # (n_surf, k)
     return surf_nodes, Bc, float(wq[wet].sum())
-
-
-def add_pistons(nodes, surf_nodes, B, pistons):
-    """
-    Append columns to a surface coupling matrix B (rows: surf_nodes): for each piston
-    (TRI6 faces, scale) the column scale·∫_S N_i dS, for None a zero column. Returns the union of
-    the surface nodes and the extended matrix.
-    """
-    cols = [(surf_nodes, B)]
-    for pst in pistons:
-        if pst is None:
-            cols.append((np.zeros(0, np.int64), np.zeros((0, 1))))
-            continue
-        tris, scale = pst
-        xq, wq, sn, W = surface_quadrature(nodes, tris)
-        cols.append((sn, scale * np.asarray(W.T @ wq).reshape(-1, 1)))
-    return stack_columns(cols)
 
 
 def stack_columns(blocks):
@@ -604,7 +549,7 @@ class DriverCavityCoupling:
 
     def __init__(self, cavity: CavityModes, driver: DriverModes | MultiDriver, profile,
                  center=(0.0, 0.0), rho=RHO_AIR, c=None, eta_air=0.0, map_tol=5e-4,
-                 static_correction=True, pistons=(), patch=None, walls=None):
+                 static_correction=True, patch=None, walls=None):
         """
         driver, profile, center: one DriverModes, its wet profile and its center or Frame;
             or a MultiDriver (frames inside, center ignored) and a list with one wet profile per
@@ -613,9 +558,6 @@ class DriverCavityCoupling:
             "interface_driver_<j>" for driver j of a MultiDriver.
         walls: elastic walls (physics.shell.WallModes): their in-vacuo modes are appended after the driver modes
             (same modal form: unit modal mass, ω, ζ) and couple through the cavity modes like the drivers.
-        pistons: extra generalised coordinates appended after the driver (and wall) modes, each a uniform
-            normal displacement of a cavity surface: (TRI6 faces, displacement into the air per
-            unit coordinate), or None for a coordinate that does not touch the cavity.
         """
         self.cav, self.drv = cavity, driver
         self.drivers, profiles, single = as_drivers(driver, profile, center)
@@ -637,9 +579,6 @@ class DriverCavityCoupling:
             self.patch_nodes, self.Bc = stack_columns([(self.patch_nodes, self.Bc), (walls.rows, walls.B)])
             self.w_s = np.concatenate([self.w_s, 2 * np.pi * walls.freq])
             self.zeta = np.concatenate([self.zeta, walls.zeta])
-            self.volume_disp = self.Bc.sum(axis=0)
-        if pistons:
-            self.patch_nodes, self.Bc = add_pistons(cavity.nodes, self.patch_nodes, self.Bc, pistons)
             self.volume_disp = self.Bc.sum(axis=0)
         self.S = self.Bc.T @ cavity.psi[self.patch_nodes]                     # (n_y, n_a)
         self.R = self._static_correction() if static_correction else np.zeros((self.Bc.shape[1],) * 2)

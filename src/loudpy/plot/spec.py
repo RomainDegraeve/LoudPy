@@ -710,14 +710,9 @@ def whole(res, spec):
         out = s.resolve(res)
     d = out.shown() if s.style.get("show") else out.data
     run = res.results[0] if getattr(res, "is_sweep", False) and len(res) else res
-    if getattr(run, "kind", "") == "modes" and "mode" in getattr(d, "dims", ()):     # each mode: f, ζ, Q beside it
-        z = np.real(np.asarray(run.extra("zeta"), complex))
-        with np.errstate(divide="ignore", invalid="ignore"):
-            q = np.where(z > 0, 1.0 / (2.0 * z), np.inf)
-        d.meta["entries"] = {"dim": "mode", "f [Hz]": np.asarray(run.values, float), "zeta": z, "Q": q}
-        m = [np.nan if x is None else float(x) for x in mode_orders(run)]
-        if len(m) == len(run.values) and not np.all(np.isnan(m)):
-            d.meta["entries"]["m"] = np.asarray(m)                    # (each mode's azimuthal order)
+    if getattr(run, "kind", "") == "modes" and "mode" in getattr(d, "dims", ()):     # each mode: f, ζ, Q, m beside it
+        from loudpy.results.table import entries_of
+        d.meta["entries"] = {"dim": "mode", **{k: v for k, v in entries_of(run).keys.items() if k != "mode"}}
     return d
 
 

@@ -527,7 +527,8 @@ def balloon_view(res, f, radius: float | None = None, center=None, range_db: flo
             + (np.sin(TH) * np.sin(PH))[..., None] * e2).reshape(-1, 3)
     i = int(np.argmin(np.abs(res.frequencies - f)))
     p = res._far_at(c + R * dirs, i)
-    L = 20 * np.log10(np.maximum(np.abs(p) / np.sqrt(2), 1e-30) / 2e-5)
+    from loudpy.results.quantities import spl
+    L = spl(p)
     top = float(L.max())
     rho = np.clip((L - (top - range_db)) / range_db, 0.0, 1.0)
     grid = pv.StructuredGrid(*(dirs * rho[:, None]).reshape(n[0], n[1], 3).transpose(2, 0, 1))

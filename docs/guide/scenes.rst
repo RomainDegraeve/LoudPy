@@ -308,7 +308,7 @@ Low-level toolkit
 
 The scene layer is built on :mod:`loudpy.physics.modal` (``DriverModes``, ``MultiDriver``,
 ``CavityModes``, ``DriverCavityCoupling``) and :mod:`loudpy.physics.exterior` (``HalfSpaceDtN``,
-``ExteriorFE``, ``coupled_sweep``, ``port_block``), with the meshing helpers of
+``ExteriorFE``, ``coupled_sweep``), with the meshing helpers of
 :mod:`loudpy.geometry.meshing3d`. Models outside the configurations — e.g. a hybrid vented box (modal inside + 1D
 port + exterior FE) — use them directly.
 
