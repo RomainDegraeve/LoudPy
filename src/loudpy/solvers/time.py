@@ -90,7 +90,7 @@ def _k_eff(K_red, C_red, M_red, ga, c1, c2):
 
 def generalized_alpha_newton(tangent, M_red, reduce, free, n_dof, F_base, signal, dt, n_steps,
                              rho_inf=0.8, nr_max_iter=10, nr_tol=1e-5, reuse_tangent=True,
-                             reuse_max_iter=3, log=None):
+                             reuse_max_iter=3, log=None, every: int = 1, keep=("u", "v", "a")):
     """
     Integrate from rest over n_steps of dt, with F_ext(t_k) = F_base · Re(signal[k]).
 
@@ -100,7 +100,10 @@ def generalized_alpha_newton(tangent, M_red, reduce, free, n_dof, F_base, signal
     time steps and refactorised only when an iteration count exceeds reuse_max_iter (the
     convergence test nr_tol is unchanged, so the solution has the same accuracy).
 
-    Returns time (n_steps+1,), U, V, A (n_steps+1, n_dof) and the number of factorisations.
+    every, keep: the steps stored (step 0, every, 2·every …) and which of u, v, a — thinned as they are computed, so
+    a long run holds only what it keeps (None for a field not kept).
+
+    Returns time (n_kept,), U, V, A (n_kept, n_dof) and the number of factorisations.
     """
     if log is None:                                   # progress messages: logger "loudpy"
         from loudpy._log import info as log
@@ -114,9 +117,9 @@ def generalized_alpha_newton(tangent, M_red, reduce, free, n_dof, F_base, signal
     u_n = np.zeros(n_free, dtype=np.float64)
     v_n = np.zeros(n_free, dtype=np.float64)
     a_n = _start_acceleration(tangent, M_red, free, n_dof, F_base * float(np.real(signal[0])))
-    results_u = [np.zeros(n_dof, dtype=np.float64)]
-    results_v = [np.zeros(n_dof, dtype=np.float64)]
-    results_a = [_full(a_n, free, n_dof)]
+    kept: dict = {"u": [np.zeros(n_dof, dtype=np.float64)], "v": [np.zeros(n_dof, dtype=np.float64)],
+                  "a": [_full(a_n, free, n_dof)]}
+    kept = {k: v for k, v in kept.items() if k in keep}
     time_array = [0.0]
 
     from loudpy import progress
@@ -149,10 +152,10 @@ def generalized_alpha_newton(tangent, M_red, reduce, free, n_dof, F_base, signal
                         - F_int_red
                         - M_red @ a_mid
                         - C_red @ v_mid)
-            res_norm = np.linalg.norm(Residual)
-            f_norm = np.linalg.norm(F_ext_mid)               # the step's force scale: the load, or, when it has
+            res_norm = float(np.linalg.norm(Residual))
+            f_norm = float(np.linalg.norm(F_ext_mid))        # the step's force scale: the load, or, when it has
             if f_norm <= 1e-6 * f_peak:                       # vanished (free motion), the internal and inertia forces
-                f_norm = max(np.linalg.norm(F_int_red), np.linalg.norm(M_red @ a_mid))
+                f_norm = float(max(np.linalg.norm(F_int_red), np.linalg.norm(M_red @ a_mid)))
 
             if step == 0 and k == 0:
                 K_eff_diag0 = _k_eff(reduce(K_T_full), C_red, M_red, ga, c1, c2).diagonal()
@@ -178,15 +181,16 @@ def generalized_alpha_newton(tangent, M_red, reduce, free, n_dof, F_base, signal
                           f"the step is kept", ConvergenceWarning, stacklevel=2)
 
         u_n, v_n, a_n = u_iter, v_iter, a_iter
-        results_u.append(_full(u_n, free, n_dof))
-        results_v.append(_full(v_n, free, n_dof))
-        results_a.append(_full(a_n, free, n_dof))
-        time_array.append(t_n1)
+        if (step + 1) % every == 0:                                   # (a step kept: stored as it is computed)
+            for name, x in (("u", u_n), ("v", v_n), ("a", a_n)):
+                if name in kept:
+                    kept[name].append(_full(x, free, n_dof))
+            time_array.append(t_n1)
 
         if step % 10 == 0:
             log(f"  step {step:>5}/{n_steps}  t={t_n1:.4f}s  |u|_max={np.max(np.abs(u_n)):.3e}  "
                 f"(NR iters: {k + 1})")
 
     log(f"Nonlinear Generalized-Alpha sweep complete ({n_factor} factorisations).")
-    return (np.asarray(time_array), np.asarray(results_u), np.asarray(results_v),
-            np.asarray(results_a), n_factor)
+    out = {k: np.asarray(v) for k, v in kept.items()}
+    return (np.asarray(time_array), out.get("u"), out.get("v"), out.get("a"), n_factor)

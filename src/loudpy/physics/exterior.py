@@ -370,7 +370,9 @@ def coupled_sweep(bands, freqs, F, w_s, zeta, S, R, kappa2, eta_air=0.0, rho=RHO
             o = builder.offsets["q"]
             rhs[o:o + F.shape[0]] = F
         p_prev, f_c, Mpre = None, None, None
+        from loudpy import progress
         for i in idx:
+            progress.step("frequency", int(np.count_nonzero([c is not None for c in coefs])) + 1, len(freqs))
             f = freqs[i]
             w, k = 2 * np.pi * f, 2 * np.pi * f / c
             if f_c is None or abs(f - f_c) > chunk_hz / 2:

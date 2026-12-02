@@ -1295,7 +1295,7 @@ def written(type_: str) -> str:
     """How a block is written in a script: ``lp.<type>``, or — for the few with no name of their own in lp (selections
     combined by operators, references inside a document) — what WRITTEN says."""
     import loudpy as lp
-    obj = lp
+    obj: Any = lp
     for part in type_.split("."):
         obj = getattr(obj, part, None)
         if obj is None:

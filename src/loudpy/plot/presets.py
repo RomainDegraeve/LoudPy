@@ -11,7 +11,7 @@ change (every setting of a preset is a PlotSpec setting).
 """
 from __future__ import annotations
 
-from loudpy.plot.catalog import fields, quantities
+from loudpy.plot.catalog import MISSING, ResultCache, fields, quantities
 from loudpy.plot.where import default, dim_of, is_scene, kinds, places
 
 
@@ -122,16 +122,16 @@ def _candidates(res) -> list[tuple[str, dict]]:
     return out
 
 
-_KEPT: dict = {}                                                      # id(res) → (res, presets): once per result
+_KEPT = ResultCache(32)                                               # once per result (weak: results not kept)
 
 
 def presets(res) -> dict[str, dict]:
     """The ready-made plots that resolve on these results (module docstring): {title: spec dict}. Computed once per
     result (a plane's map is offered from what the results hold, not evaluated here)."""
     from loudpy.plot.spec import PlotSpec
-    hit = _KEPT.get(id(res))
-    if hit is not None and hit[0] is res:
-        return dict(hit[1])
+    hit = _KEPT.get(res)
+    if hit is not MISSING:
+        return dict(hit)
     run = res.results[0] if getattr(res, "is_sweep", False) and len(res) else res
     out = {}
     for title, spec in _candidates(run):
@@ -141,10 +141,7 @@ def presets(res) -> dict[str, dict]:
             except Exception:                                        # noqa: BLE001  (not for these results)
                 continue
         out[title] = {**spec, "name": title}
-    _KEPT[id(res)] = (res, out)
-    while len(_KEPT) > 32:
-        _KEPT.pop(next(iter(_KEPT)))
-    return dict(out)
+    return dict(_KEPT.put(res, out))
 
 
 __all__ = ["presets"]

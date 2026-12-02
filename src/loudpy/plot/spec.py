@@ -30,7 +30,6 @@ an offered choice always resolves and draws.
 """
 from __future__ import annotations
 
-import collections
 import copy
 import dataclasses
 from dataclasses import dataclass
@@ -40,13 +39,13 @@ import numpy as np
 
 from loudpy.errors import ResultsError
 from loudpy.plot import display
-from loudpy.plot.catalog import (COUPLED, QUANTITIES, STRICT, TRANSFORMS, Quantity, field_at, fields,  # noqa: F401
-                                 over_names, quantities, transform, transforms)
+from loudpy.plot.catalog import (COUPLED, MISSING, QUANTITIES, STRICT, TRANSFORMS, Quantity,  # noqa: F401
+                                 ResultCache, field_at, fields, over_names, quantities, transform, transforms)
 from loudpy.plot.where import default as default_where
 from loudpy.results.quantities import pretty
 from loudpy.plot.where import PARTS, dim_of, is_scene, kinds, places, where  # noqa: F401  (re-exported)
 
-_CACHE: "collections.OrderedDict" = collections.OrderedDict()   # (id(res), what) → (res, Data): the last evaluations
+_CACHE = ResultCache(24)                                         # the last evaluations (weak: results not kept)
 VIEWS = ("curve", "map", "polar", "table", "field", "view3d", "bode", "nyquist", "balloon")
 PHASES = tuple(float(x) for x in range(0, 360, 15))                  # the phase control's values [°]
 PLACE_DIMS = ("s", "angle", "node", "point", "r", "z", "x", "y", "u", "v")
@@ -321,16 +320,11 @@ class PlotSpec:
         (lp.Data; for quantity "field" use resolve). The last few evaluations are kept (a slider, a show, a view
         changed: nothing evaluated again)."""
         import json
-        key = (id(res), json.dumps([self.quantity, self.where, self.transform], sort_keys=True, default=str))
-        hit = _CACHE.get(key)
-        if hit is not None and hit[0] is res:
-            _CACHE.move_to_end(key)
-            return hit[1]
-        d = self._evaluate(res)
-        _CACHE[key] = (res, d)
-        while len(_CACHE) > 24:
-            _CACHE.popitem(last=False)
-        return d
+        key = json.dumps([self.quantity, self.where, self.transform], sort_keys=True, default=str)
+        hit = _CACHE.get(res, key)
+        if hit is not MISSING:
+            return hit
+        return _CACHE.put(res, self._evaluate(res), key)
 
     def _evaluate(self, res):
         q = self._quantity(res)

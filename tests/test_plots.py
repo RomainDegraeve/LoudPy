@@ -226,3 +226,19 @@ def test_field_view_cut_and_render(tmp_path):
     n_json = struct.unpack("<I", glb[12:16])[0]
     doc = json.loads(glb[20:20 + n_json])
     assert doc["meshes"] and doc["buffers"][0]["byteLength"] == len(glb) - 20 - n_json - 8
+
+
+def test_plot_caches_keep_no_result_alive():
+    """The plot layer's caches (the last evaluations, the ready-made plots, the Thiele–Small check) hold results
+    weakly: a result dropped by the program is freed (a 3D result is gigabytes)."""
+    import gc
+    import weakref
+    from loudpy.plot.spec import PlotSpec
+    res = lp.load(_legacy("freq_meca.h5"))
+    spec = next(iter(lp.plot.presets(res).values()))
+    PlotSpec.from_dict(spec).resolve(res)
+    assert PlotSpec.from_dict(spec).evaluate(res) is PlotSpec.from_dict(spec).evaluate(res)   # (cached)
+    alive = weakref.ref(res)
+    del res
+    gc.collect()
+    assert alive() is None

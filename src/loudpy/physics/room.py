@@ -116,7 +116,9 @@ def solve_forced(freqs, F, w_s, zeta, airs, rho, c, coils=None, circuit=None):
     q = np.zeros((len(freqs), n_s) + (() if fld is not None else rhs), complex)
     P = [np.zeros((len(freqs), len(a.kappa2)) + (() if fld is not None else rhs), complex) for a in airs]
     E = np.zeros((len(freqs), b.fields[fld].size), complex) if fld is not None else None
+    from loudpy import progress
     for i, f in enumerate(freqs):
+        progress.step("frequency", i + 1, len(freqs))
         x = solver.solve(2j * np.pi * f) if fld is not None else \
             solver.solve(2j * np.pi * f, rhs=F.astype(complex))
         x = x[0]

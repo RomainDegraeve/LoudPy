@@ -86,19 +86,38 @@ class Transient(Study):
             K_T, _, C, F_int = nl.assemble_tangent(u_full)
             return K_T, C, F_int
 
+        from dataclasses import replace
+        from loudpy.results.output import Output
+        if output is not None and not isinstance(output, Output):
+            raise ModelError(f"output= takes an lp.Output, got {type(output).__name__}")
+        unknown = [f for f in (output.fields or ()) if f not in ("u", "v", "a")] if output is not None else []
+        if unknown:
+            raise ModelError(f"Output(fields=…): no field {unknown} in these results (fields: ['u', 'v', 'a'])")
+        every, keep = 1, ("u", "v", "a")
+        inside = output is not None and not output.probes            # (full-rate probes need every step's field:
+        if output is not None and inside:                             #  thinned after, by Output)
+            every = output.every
+            keep = tuple(output.fields) if output.fields is not None else keep
         t, U, V, A, _ = generalized_alpha_newton(
             tangent, M_red, reduce, free, n_dof, F_red, sig, dt, n_steps, rho_inf=self.rho_inf,
-            nr_max_iter=self.nr_max_iter, nr_tol=self.nr_tol, reuse_tangent=True, reuse_max_iter=3)
+            nr_max_iter=self.nr_max_iter, nr_tol=self.nr_tol, reuse_tangent=True, reuse_max_iter=3, every=every,
+            keep=keep)
+        asked = output
+        if output is not None and inside:
+            output = replace(output, every=1, fields=None)            # (already applied)
         n = len(nl.unique_tags)
-        fields = {"u": nodal(np.asarray(U), n, 2), "v": nodal(np.asarray(V), n, 2), "a": nodal(np.asarray(A), n, 2)}
-        extra = {"force": np.real(sig)} if len(sig) == len(t) else {}
+        fields = {k: nodal(np.asarray(x), n, 2) for k, x in (("u", U), ("v", V), ("a", A)) if x is not None}
+        extra = {"force": np.real(sig)[::every]} if len(sig) == n_steps + 1 else {}
         params = dict(dt=dt, n_steps=n_steps, nr_max_iter=self.nr_max_iter, nr_tol=self.nr_tol, rho_inf=self.rho_inf,
-                      t_total=float(t[-1]), force_amplitude=1.0, force_direction="_z_" if comp else "_r_")
+                      t_total=float(n_steps * dt), force_amplitude=1.0, force_direction="_z_" if comp else "_r_")
         block = Block(meshes(System(nl, None, None, None), parts), np.asarray(t), fields, extra, params, "run0")
         meta = {"study": "Transient", "fs": float(self.drive.fs),  # type: ignore[arg-type]
                 "geometry": str(self.model.geometry)}
         from loudpy.results.output import apply
-        self.results = self._finish(apply(TimeResults([block], meta, self.model.boundary_nodes()), output))
+        res = apply(TimeResults([block], meta, self.model.boundary_nodes()), output)
+        if asked is not None:
+            res.meta["output"] = asked.describe()                     # (what was asked, applied while computed)
+        self.results = self._finish(res)
         return self.results
 
 

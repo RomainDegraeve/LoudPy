@@ -38,6 +38,39 @@ class strict:
     def __exit__(self, *exc):
         STRICT[0] = self._was
         return False
+class ResultCache:
+    """What was computed from results, kept while they live — a weak reference: the cache never keeps a result in
+    memory (a 3D result is gigabytes) — the last `size` entries, by result and key. get() → MISSING when absent."""
+
+    def __init__(self, size: int):
+        import collections
+        self.size = size
+        self._entries: collections.OrderedDict = collections.OrderedDict()
+
+    def get(self, res, key=()):
+        hit = self._entries.get((id(res), key))
+        if hit is None or hit[0]() is not res:                         # (none, or a dead result's id reused)
+            return MISSING
+        self._entries.move_to_end((id(res), key))
+        return hit[1]
+
+    def put(self, res, value, key=()):
+        import weakref
+        try:
+            ref = weakref.ref(res)
+        except TypeError:                                             # (no weak reference: kept while cached)
+            ref = (lambda r: (lambda: r))(res)
+        self._entries[(id(res), key)] = (ref, value)
+        self._entries.move_to_end((id(res), key))
+        while len(self._entries) > self.size:
+            self._entries.popitem(last=False)
+        return value
+
+    def __len__(self):
+        return len(self._entries)
+
+
+MISSING = object()
 COUPLED = "p+u"                                                       # the pressure and the structure together
 TRANSFORMS = {"": "none", "spectrum": "spectrum (FFT of the time signal)",
               "impulse": "impulse response (inverse FFT of the frequency response)"}
@@ -183,7 +216,7 @@ def _mode_table(res):
     return Data(v, {"mode": np.arange(len(v)), "column": np.array(cols)}, "mode table", label="Mode table")
 
 
-_TS: dict = {}                                                        # id(res) → (res, whether its fit can be made)
+_TS = ResultCache(16)                                                 # whether a result's fit can be made
 
 
 def _voltage_driven(res) -> bool:
@@ -192,17 +225,15 @@ def _voltage_driven(res) -> bool:
     drive = ((getattr(res, "study", None) or {}).get("drive") or {})
     if kind(res) != "frequency" or is_scene(res) or drive.get("type") != "Voltage":
         return False
-    hit = _TS.get(id(res))
-    if hit is None or hit[0] is not res:
+    ok = _TS.get(res)
+    if ok is MISSING:
         try:
             res.thiele_small()
             ok = True
         except ResultsError:                                          # (too few frequencies, no motor recorded)
             ok = False
-        if len(_TS) > 16:
-            _TS.clear()
-        hit = _TS[id(res)] = (res, ok)
-    return hit[1]
+        _TS.put(res, ok)
+    return bool(ok)
 
 
 def _thiele_small(res):
@@ -347,4 +378,4 @@ def transform(d, name: str):
     raise ResultsError(f"transform: one of {list(TRANSFORMS)}, got {name!r}")
 
 
-__all__ = ["over_names", "COUPLED", "QUANTITIES", "Quantity", "TRANSFORMS", "quantities", "fields", "field_at", "transforms", "transform"]
+__all__ = ["ResultCache", "MISSING", "over_names", "COUPLED", "QUANTITIES", "Quantity", "TRANSFORMS", "quantities", "fields", "field_at", "transforms", "transform"]

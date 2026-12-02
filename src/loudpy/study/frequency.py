@@ -252,13 +252,23 @@ class FrequencyResponse(Study):
         if circuit is not None:
             circuit.check(freqs)
             meta["circuit"] = circuit.to_dict()
+        from dataclasses import replace
+        from loudpy.results.output import Output, apply
+        if output is not None and not isinstance(output, Output):
+            raise ModelError(f"output= takes an lp.Output, got {type(output).__name__}")
+        asked = output
+        if remesh is None and output is not None and not output.probes and output.every > 1:
+            freqs = freqs[::output.every]                             # (no probe: the others are never needed —
+            output = replace(output, every=1)                         #  only the kept frequencies are solved)
         if remesh is None:
             block, bounds = self._solve_block(freqs)
             blocks = [block]
         else:
             blocks, bounds = self._solve_remeshed(freqs, remesh)
-        from loudpy.results.output import apply
-        self.results = self._finish(apply(FrequencyResults(blocks, meta, bounds), output))
+        res = apply(FrequencyResults(blocks, meta, bounds), output)
+        if asked is not None:
+            res.meta["output"] = asked.describe()                     # (what was asked)
+        self.results = self._finish(res)
         return self.results
 
     def _solve_remeshed(self, freqs, rule: PerWavelength):

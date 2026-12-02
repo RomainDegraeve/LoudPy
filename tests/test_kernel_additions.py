@@ -82,6 +82,29 @@ def test_progress_callback(tmp_path):
     lp.progress.step("anything", 1, 2)                                                     # silent without a callback
 
 
+def test_progress_belongs_to_its_thread():
+    """A callback set in one thread hears that thread's computation only: a computation in another thread reports
+    to its own (two runs at once do not mix their counts); progress.part nests and restores."""
+    import threading
+    main, other = [], []
+    lp.progress.set_callback(lambda what, i, n: main.append((what, i, n)))
+    try:
+        def work():
+            lp.progress.set_callback(lambda what, i, n: other.append((what, i, n)))
+            lp.progress.step("frequency", 1, 2)
+        t = threading.Thread(target=work)
+        t.start()
+        t.join()
+        lp.progress.step("time step", 3, 4)
+        with lp.progress.part(1, 2, "order 1: "):
+            lp.progress.step("shift", 1, 5)
+        lp.progress.step("after", 1, 1)
+    finally:
+        lp.progress.set_callback(None)
+    assert other == [("frequency", 1, 2)]
+    assert main == [("time step", 3, 4), ("order 1: shift", 6, 10), ("after", 1, 1)]
+
+
 def test_model_to_script_round_trip(tmp_path):
     geo = tmp_path / "plate_param.geo"
     shutil.copy(PARAM_GEO, geo)

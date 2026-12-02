@@ -39,6 +39,15 @@ def test_transient_output(mesh_dir, tmp_path):
     np.testing.assert_array_equal(back.probe_signal("rim", "a", "r").values, res.probe_signal("rim", "a", "r").values)
     with pytest.raises(lp.errors.ResultsError, match="no probe 'cone'"):
         back.probe_signal("cone")
+    thin = lp.Transient(model, drive=lp.Force(sig, fs=fs)).solve(n_steps=n, output=lp.Output(fields=["u", "a"],
+                                                                                           every=7))
+    np.testing.assert_array_equal(thin.times, full.times[keep])         # (no probe: thinned while computed — the
+    assert thin.names == ["u", "a"] and thin.meta["output"]["every"] == 7   #  run holds only what it keeps)
+    for f in ("u", "a"):
+        np.testing.assert_array_equal(thin.blocks[0].fields[f], full.blocks[0].fields[f][keep])
+    np.testing.assert_array_equal(thin.blocks[0].extra["force"], full.blocks[0].extra["force"][keep])
+    with pytest.raises(lp.errors.ModelError, match="no field"):
+        lp.Transient(model, drive=lp.Force(sig, fs=fs)).solve(n_steps=n, output=lp.Output(fields=["p"]))
 
 
 def test_frequency_output(mesh_dir):
@@ -49,6 +58,17 @@ def test_frequency_output(mesh_dir):
     np.testing.assert_array_equal(res.frequencies, freqs[::2])
     np.testing.assert_allclose(res.probe_signal("tip", "u", "z").values, full.displacement(TIP, "z").values, rtol=1e-6)   # two solves: the solver's round-off
     assert np.iscomplexobj(res.probe_signal("tip", "u", "z").values)          # harmonic: complex amplitudes
+    steps = []                                                                # no probe: only the kept ones solved
+    lp.progress.set_callback(lambda what, i, n: steps.append((what, i, n)))
+    try:
+        thin = lp.FrequencyResponse(model, drive=lp.Force(1.0)).solve(freqs, output=lp.Output(every=2))
+    finally:
+        lp.progress.set_callback(None)
+    assert [s for s in steps if s[0] == "frequency"][-1] == ("frequency", 3, 3)
+    np.testing.assert_array_equal(thin.frequencies, freqs[::2])
+    np.testing.assert_allclose(thin.blocks[0].fields["u"], full.blocks[0].fields["u"][::2], rtol=1e-6,
+                               atol=1e-9 * np.abs(full.blocks[0].fields["u"]).max())
+    assert thin.meta["output"]["every"] == 2
 
 
 def test_output_checks(mesh_dir):

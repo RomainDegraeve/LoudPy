@@ -72,6 +72,8 @@ def modes_up_to(K, M, lam_max: float, n_start: int, shift: float, opinv=None, n_
                          v0=start_vector(K.shape[0], complex_=False))     # reproducible
         o = np.argsort(lam)
         lam, vec = lam[o], vec[:, o]
+        from loudpy import progress
+        progress.step("modes found", int(np.count_nonzero(lam <= lam_max)), 0)   # (how many there are: unknown)
         if lam[-1] >= lam_max or n >= cap:
             break
         n = int(n * 1.5)

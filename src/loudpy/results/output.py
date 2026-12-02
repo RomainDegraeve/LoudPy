@@ -13,8 +13,10 @@ every   keep every n-th entry of the fields (time steps, frequencies, modes) —
 probes  {name: point}: every field interpolated at the point for every entry before the fields are thinned,
         stored with the results (attachment "probes") and read with res.probe_signal(name, field, component)
 
-The fields are computed in memory as before; Output decides what the results keep and what the file holds
-(a 48 000-step transient of the example speaker: 8.7 GB with every field, ~4 MB with every=1000 and a probe).
+Output decides what the results keep and what the file holds (a 48 000-step transient of the example speaker: 8.7 GB
+with every field, ~4 MB with every=1000 and a probe). Without probes nothing else is needed: a transient stores only
+the steps and fields kept as it computes them, a 2D frequency response (one mesh) solves only the frequencies kept;
+with probes (full rate) every entry is computed and the fields thinned afterwards.
 """
 from __future__ import annotations
 
