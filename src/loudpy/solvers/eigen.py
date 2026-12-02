@@ -590,20 +590,31 @@ def print_mode_summary(frequencies, zeta, loss_factors, hysteretic, viscous):
         log.info("  no %s mode in the band", kind)
 
 
+NORM_STATE = "phi^T (2 s M + C) phi = 1"     # the quadratic problem's own (each eigenpair's term of the modal sum)
+NORM_MASS = "phi^T M phi = 1"                 # unit modal mass (no C: hysteretic or undamped)
+
+
+def normalisation(hysteretic, viscous) -> str:
+    """The normalisation normalise_modes gives modes of this damping (kept with them: a reader of the shapes needs
+    it): NORM_STATE with viscous damping, NORM_MASS without."""
+    return NORM_STATE if viscous else NORM_MASS
+
+
 def normalise_modes(phi, s_vals, M, C, hysteretic, viscous):
     """
-    Exact normalisation per solver type:
+    Exact normalisation per solver type (named by normalisation()):
     • viscous (QEP)         : φᵀ (2 s M + C) φ = 1
     • hysteretic (complex K): φᵀ M φ        = 1   (complex, un-conjugated)
     • undamped real         : φᵀ M φ        = 1   (real)
     """
     n_found = phi.shape[1]
     normalized_phi = np.zeros_like(phi)
+    state = normalisation(hysteretic, viscous) == NORM_STATE
 
     for k in range(n_found):
         v = phi[:, k]
 
-        if viscous:
+        if state:
             # Works for Rayleigh, element-viscous, or any mix — depends only on C_global
             norm = v @ ((2.0 * s_vals[k]) * (M @ v) + C @ v)
         else:

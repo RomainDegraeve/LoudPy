@@ -171,6 +171,7 @@ def _structural_block(s, parts, label, order, s_vals, phi, K, M, C, hysteretic, 
     dpn = int(s.meca.dofs_per_node)
     meta = {k: v for k, v in params.items() if np.isscalar(v)}
     meta["order"] = order
+    meta["normalisation"] = eig.normalisation(hysteretic, viscous)
     fields = {"u": nodal(full.reshape(len(frequencies), -1), len(s.meca.unique_tags), dpn)}
     return Block(meshes(s, parts), np.asarray(frequencies), fields, {"zeta": np.asarray(zeta)}, meta, label)
 

@@ -33,6 +33,10 @@ the exact radiation condition: complex modes). The structural band is covered by
 Lanczos at several shifts (``method="multishift"``) or one ARPACK call (``method="arpack"``);
 the start vector is fixed, so the solves are reproducible.
 
+The structure's mode shapes say their normalisation (``res.blocks[k].meta["normalisation"]``):
+:math:`\varphi^T(2sM + C)\varphi = 1` with viscous (Rayleigh) damping, :math:`\varphi^T M\varphi = 1` without it
+(a loss factor only, or no damping). A scene reads a driver's modes file by it (real shapes of unit modal mass).
+
 Frequency response
 ------------------
 

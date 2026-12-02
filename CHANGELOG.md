@@ -5,6 +5,7 @@ versions follow [Semantic Versioning](https://semver.org/) (0.x: the API may sti
 
 ## [Unreleased]
 
+- **Fix: a driver damped by a loss factor only, or not at all, entered a scene √(2ω) too strong.** Its modes are stored with φᵀMφ = 1, but a scene read every driver's modes file as φᵀ(2sM + C)φ = 1 (the Rayleigh case): its shapes came out ×38 to ×90 too large on the test speaker's first modes (modal mass 2ω instead of 1). The structure's modes now say their normalisation (block meta "normalisation") and `DriverModes.from_results` follows it; a file written before is read as before, with a warning saying so. Drivers with Rayleigh damping (the material library's default) or Rayleigh + loss factor were right.
 - **One plotting system, part 1.** The mode table, the Thiele–Small parameters and the probes' signals are plottable
   quantities ("mode table", "thiele-small", "probe signal": tables of numbers, kept and exported like any plot), with
   ready-made plots, and "Structure revolved (3D)"; a quantity may name its own view (Quantity.view). The plot

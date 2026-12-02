@@ -190,8 +190,9 @@ class DriverModes:
     """
     Modes of an axisymmetric driver, one column per (order m, family, mode):
       m[k], family[k] ('c' or 's'), freq[k] (undamped, Hz), zeta[k], U[k] (n_nodes, 3).
-    The complex QEP-normalised modes (φᵀ(2sM + C)φ = 1) are turned into real ones with unit
-    modal mass: φ = Re(U √(2iω_d)) after phase alignment (exact for proportional damping).
+    The stored modes are turned into real ones with unit modal mass, after phase alignment: φ = Re(U √(2iω_d)) for
+    modes normalised φᵀ(2sM + C)φ = 1 (viscous damping; exact for proportional damping), φ = Re(U) for φᵀMφ = 1 (a
+    loss factor only, or no damping) — the normalisation the result says (its block meta "normalisation").
     """
 
     def __init__(self, xy, tris, m, family, freq, zeta, U):
@@ -207,24 +208,38 @@ class DriverModes:
         Modes of the azimuthal orders `orders` from the results of an lp.Modes study of a driver (its
         structure's modes; read from a file by loudpy.results.files.driver_modes).
         """
+        from loudpy.solvers.eigen import NORM_MASS, NORM_STATE
         m_, fam, fr, ze, Us = [], [], [], [], []
 
-        def add(m, freq, zeta, U):
+        def add(m, freq, zeta, U, norm):
             if f_max is not None and freq > f_max:
                 return
             U = np.asarray(U)
             if U.shape[1] == 2:
                 U = np.column_stack([U, np.zeros(len(U))])
             w = 2 * np.pi * freq
-            v = U * np.sqrt(2j * w * np.sqrt(max(1 - zeta ** 2, 0.0)))
+            v = U * np.sqrt(2j * w * np.sqrt(max(1 - zeta ** 2, 0.0))) if norm == NORM_STATE else U
             v = (v * np.exp(-1j * np.angle(v.ravel()[np.argmax(np.abs(v))]))).real
             for f_ in (("c", "s") if m > 0 else ("c",)):
                 m_.append(m), fam.append(f_), fr.append(freq), ze.append(zeta), Us.append(v)
 
         for m in orders:
             b = res.order(m).blocks[0]
+            norm = b.meta.get("normalisation")                           # (None: a file written before it was said)
+            if norm is None:
+                import warnings
+
+                from loudpy.errors import LoudpyWarning
+                warnings.warn(f"the modes of order {m} (a result written before loudpy kept it) do not say the "
+                              f"normalisation of their shapes: read as {NORM_STATE} — right for a driver with Rayleigh "
+                              f"damping, √(2ω) too large for one with a loss factor only or no damping; solve its "
+                              f"lp.Modes again to have it said", LoudpyWarning, stacklevel=2)
+                norm = NORM_STATE
+            elif norm not in (NORM_STATE, NORM_MASS):
+                raise ModelError(f"the modes of order {m}: unknown normalisation {norm!r} (known: {NORM_STATE}, "
+                                 f"{NORM_MASS})")
             for k in range(len(b)):
-                add(m, float(b.values[k]), float(b.extra["zeta"][k]), b.fields["u"][k])
+                add(m, float(b.values[k]), float(b.extra["zeta"][k]), b.fields["u"][k], norm)
             mesh = b.mesh_of("u")
             xy, tris, tags = np.asarray(mesh.coords), mesh.triangles(), np.asarray(mesh.node_tags)
         out = cls(xy, tris, m_, fam, fr, ze, np.array(Us))
