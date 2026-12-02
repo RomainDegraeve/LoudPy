@@ -42,7 +42,16 @@ def options(res, spec) -> dict:
                  "split": list(SPLITS)}
     out["items"] = []
     for item in s.items:
-        o = plot_options(run, {k: v for k, v in item.items() if k in ("quantity", "field", "component", "transform")})
+        what = {k: v for k, v in item.items() if k in ("quantity", "field", "component", "transform")}
+        # its choices where it is evaluated: the export's first place that holds it (without a place a displacement
+        # has no values, so no components were offered); plot options set "show" once the item was evaluated
+        wheres = [{}] if item.get("quantity") in ("field", "entries") else [*s.places, {}]
+        for where in wheres:
+            o = plot_options(run, {**what, "where": where})
+            if "show" in o:
+                break
+        if item.get("quantity") == "field" and o.get("component"):   # (a field is written by component: gather
+            o["component"] = [c for c in o["component"] if c != "magnitude"]   # writes no magnitude of it)
         out["items"].append({k: o[k] for k in ("field", "component", "transform", "show") if k in o})
     first = s.items[0] if s.items else {}
     q = QUANTITIES.get(first.get("quantity", ""))

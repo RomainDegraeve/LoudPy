@@ -14,6 +14,7 @@ import pytest
 import loudpy as lp
 from loudpy.exports import every_export, options, preview
 from loudpy.plot.spec import PlotSpec
+from loudpy.plot.where import places
 from support import current_api as api
 
 FREQS = [150.0, 400.0, 900.0, 1600.0]
@@ -164,6 +165,21 @@ def test_a_field_at_every_entry_and_what_is_left_out(fsi, tmp_path):
     f = fsi.field("u", index=2)
     np.testing.assert_allclose(whole.sheets[0].columns[1].at(2), f.values[:, 1], rtol=0)
     assert whole.sheets[0].points.ids["node"].tolist() == list(f.mesh.node_tags)
+
+
+def test_a_vector_on_a_part_offers_its_components_and_writes_them_all(kinds):
+    """A displacement on a named part: its components are offered (read where the export puts it — without its
+    place it has no values, and none were offered, so it was written as z alone); "vector" writes each one, a column
+    each. A field item is written by component: no magnitude offered."""
+    modes = kinds["modes"]
+    a = places(modes, "u")[0]
+    spec = {"items": [{"quantity": "displacement"}], "places": [{"kind": "on", "name": a}], "format": "CSV"}
+    assert {"r", "z", "vector"} <= set(options(modes, spec)["items"][0]["component"])
+    spec["items"][0]["component"] = "vector"
+    (t,) = lp.ExportSpec.from_dict(spec).gather(modes)
+    assert {"u_r [m]", "u_z [m]"} <= {c.name for c in t.sheets[0].columns}
+    field = options(modes, {"items": [{"quantity": "field", "field": "u"}]})["items"][0]["component"]
+    assert "vector" in field and "magnitude" not in field
 
 
 def test_modes_write_their_frequency_damping_and_order(kinds, tmp_path):
