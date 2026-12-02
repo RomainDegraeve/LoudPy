@@ -389,6 +389,31 @@ Selects curves; physics: air; role: lets the sound leave the air (no reflection)
      - ``None``
      - speed of sound; empty: the material's Range: > 0.
 
+``lp.DomainSelection``
+^^^^^^^^^^^^^^^^^^^^^^
+
+A named set of domains kept with the results — a place for plots and exports: lp.On(name) gives its points, its mean or its integral over the volume of revolution — that adds no physics: the domain-level sibling of lp.Selection (curves), commercial FE software's named selection of domains.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 18 14 8 16 44
+
+   * - parameter
+     - value
+     - unit
+     - default
+     - meaning
+   * - ``name``
+     - text
+     - 
+     - required
+     - a label: nothing physical is read from it
+   * - ``on``
+     - selection
+     - 
+     - ``None``
+     - the domains (groups or a selector) it names; default: the groups named like it
+
 Boundaries
 ----------
 

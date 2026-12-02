@@ -9,12 +9,12 @@ from loudpy.model.materials import Material, MaterialLibrary, air, load_material
 from loudpy.model.mesh_controls import MeshSize
 from loudpy.model.parameters import P, Parameters
 from loudpy.model.model import Model
-from loudpy.model.regions import PML, Air, Region, Solid
+from loudpy.model.regions import PML, Air, DomainSelection, Region, Solid
 
 __all__ = [
     "Model", "MeshSize", "Parameters", "P",
     "Solid", "Air", "PML", "Region",
-    "Clamped", "Coil", "FluidStructure", "Radiation", "Selection", "Boundary",
+    "Clamped", "Coil", "FluidStructure", "Radiation", "Selection", "DomainSelection", "Boundary",
     "Rayleigh", "Hysteretic", "Undamped",
     "Force", "Voltage",
     "Material", "MaterialLibrary", "air", "load_materials", "materials",

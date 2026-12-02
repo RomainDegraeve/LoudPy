@@ -26,7 +26,7 @@ from loudpy.model.materials import default_library  # noqa: F401  (re-exported)
 from loudpy.errors import ModelError
 
 NAMES = ["Model", "Parameters", "P", "Material", "Solid", "Air", "PML", "Clamped", "Coil", "FluidStructure",
-         "Radiation", "MeshSize", "Rayleigh", "Hysteretic", "Undamped", "Group", "Box", "Near", "Interface",
+         "Radiation", "Selection", "DomainSelection", "MeshSize", "Rayleigh", "Hysteretic", "Undamped", "Group", "Box", "Near", "Interface",
          "BoundaryOf"]
 
 
@@ -90,7 +90,7 @@ def model_script(model, folder=None, title: str | None = None, flat=None) -> str
     if m.grading != 0.3:
         args.append(f"grading={m.grading!r}")
     lines.append(f"model = Model({', '.join(args)})")
-    items = list(m.regions) + list(m.boundaries) + list(m.mesh_controls)
+    items = m.items()
     if items:
         lines.append("model.add(")
         lines += [f"    {item_code(it)}," for it in items]

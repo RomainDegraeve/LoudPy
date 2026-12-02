@@ -307,6 +307,8 @@ def _model_blocks() -> list[Block]:
         _make("FluidStructure", "boundaries", lp.FluidStructure, [NAME, ON_CURVES]),
         _make("Radiation", "boundaries", lp.Radiation, [NAME, ON_CURVES]),
         _make("Selection", "boundaries", lp.Selection, [NAME, ON_CURVES]),
+        _make("DomainSelection", "regions", lp.DomainSelection, [
+            NAME, replace(ON, help="the domains (groups or a selector) it names; default: the groups named like it")]),
         # mesh controls
         _make("MeshSize", "mesh_controls", lp.MeshSize, [
             replace(ON, optional=False, help="the domain groups (or a selector)"),

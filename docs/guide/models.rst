@@ -92,6 +92,13 @@ selects edges of the mesh otherwise (an interface then needs no curve drawn in t
 is a coupling: in a model without air it couples nothing (``model.check()`` says so); name the curves with
 ``lp.Selection`` there.
 
+Its domain-level sibling, ``lp.DomainSelection``, names a set of domains the same way — no physics, the mesh
+unchanged — so a group of parts is one place for plots and exports: its points, its mean or its integral over the
+volume of revolution::
+
+    model.add(lp.DomainSelection("moving", on=lp.Group("cone", "dustcap", "coil")))
+    res.velocity(at=lp.On("moving", reduce="mean"), component="z")      # the moving parts' mean axial velocity
+
 Selections
 ----------
 

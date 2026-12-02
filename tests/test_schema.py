@@ -67,6 +67,7 @@ SAMPLES = [
     lp.Clamped("axis", dofs="r"), lp.Coil("coil"), lp.FluidStructure("wet", on=lp.Interface("cone", "air")),
     lp.Radiation("far", on=lp.BoundaryOf("air") & lp.Box(r=(0.2, 0.3))),
     lp.Selection("front", on=lp.Interface(lp.Group("cone"), lp.Group("air"))),
+    lp.DomainSelection("moving", on=lp.Group("cone", "dustcap") | lp.Box(r=(0, .01))),
     lp.MeshSize(lp.Near((0.0, 0.1)) - lp.Group("x"), 5e-4),
     lp.Material("x", rho=1000.0, E=1e9, nu=0.3, rayleigh=(1.0, 1e-6), loss_factor=0.02),
     lp.Rayleigh(alpha=2.0), lp.Voltage(2.83, Re=8.0, Bl=7.0, Le=4e-3, n=0.8), lp.Force(1 + 2j),

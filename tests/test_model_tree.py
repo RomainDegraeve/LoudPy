@@ -118,3 +118,49 @@ def test_a_selection_names_curves_for_the_results(tmp_path):
     front = res.displacement(at=lp.On("interface_acou_meca_front", reduce="mean"), component="z")
     assert front.dims == ("f",) and np.all(np.abs(front.values) > 0)
     np.testing.assert_allclose(res.field("u", index=1).values, ref.field("u", index=1).values, rtol=1e-8)
+
+
+def test_a_named_selection_of_domains(tmp_path):
+    """lp.DomainSelection: a named set of domains with no physics — the same response with or without it, the mesh
+    unchanged — kept with the results: lp.On(name) gives its points, its mean (here the cone and the dustcap together),
+    it is a place for plots and exports, and it round-trips through a document and a generated script."""
+    def model(extra):
+        m = lp.Model(api.SPEAKER_GEO, api.MATERIALS)
+        m.add([lp.Solid(n, mat, mesh_size=3e-3) for n, mat in api.SPEAKER_PARTS],
+              lp.Clamped("interface_constrained_rz"), lp.Clamped("interface_constrained_r", dofs="r"),
+              lp.Coil("interface_forced"), *extra)
+        return m
+    named = model([lp.DomainSelection("moving", on=lp.Group("membranne", "dustcap"))])
+    bare = model([])
+    assert named.selection()["moving"] and "DomainSelection 'moving'" in named.tree()
+    assert [type(it).__name__ for it in named.items()][-1] == "DomainSelection"
+    with pytest.raises(lp.errors.ModelError, match="already has an item named"):
+        named.add(lp.DomainSelection("dustcap"))
+    with pytest.raises(lp.errors.SelectionError, match="selects no domain"):
+        model([lp.DomainSelection("nothing", on=lp.Group("no_such_part"))]).selection()
+    freqs = [200.0, 800.0]
+    named.mesh(tmp_path / "named.msh")
+    bare.mesh(tmp_path / "bare.msh")
+    res = lp.FrequencyResponse(named, drive=lp.Force(1.0)).solve(freqs)
+    ref = lp.FrequencyResponse(bare, drive=lp.Force(1.0)).solve(freqs)
+    np.testing.assert_allclose(res.field("u", index=1).values, ref.field("u", index=1).values, rtol=1e-8)
+    moving = res.displacement(at=lp.On("moving", reduce="mean"), component="z")
+    both = res.displacement(at=lp.On(lp.Group("membranne", "dustcap"), reduce="mean"), component="z")
+    np.testing.assert_allclose(moving.values, both.values, rtol=1e-12)        # (the same domains)
+    from loudpy.plot.where import places
+    assert "moving" in places(res, "u")
+    back = lp.load(res.save(tmp_path / "r.h5"))
+    np.testing.assert_allclose(back.displacement(at=lp.On("moving", reduce="mean"), component="z").values,
+                               moving.values, rtol=1e-12)
+    table = lp.ExportSpec(items=[{"quantity": "displacement"}], places=[{"kind": "on", "name": "moving"}],
+                          format="CSV").gather(back)[0]
+    sheet = table.sheets[0]                                              # (a row per node of the selection)
+    assert sheet.name == "moving" and sheet.points.shape[0] > 10
+    doc = lp.Document.of(named, name="sel")
+    assert doc.check() == [] and doc.build()["moving"].on is not None
+    text = named.to_script(tmp_path)
+    assert "DomainSelection(name='moving'" in text
+    ns: dict = {"__file__": str(tmp_path / "m.py")}
+    exec(compile(text, "m.py", "exec"), ns)                              # (the script builds it again)
+    assert [type(i).__name__ for i in ns["model"].items()] == [type(i).__name__ for i in named.items()]
+

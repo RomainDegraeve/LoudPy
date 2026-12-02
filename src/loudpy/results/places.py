@@ -156,9 +156,10 @@ _ITEMS: dict = {}
 
 
 def region_items(res, mesh) -> dict:
-    """{name: [mesh groups]} of the model's region items (lp.Solid, lp.Air …) on a 2D mesh: each item's domains
-    there, its selector read back from the results' model description (from_text) — the names lp.On takes for
-    regions besides the mesh's own groups ("cone" for "surface_4")."""
+    """{name: [mesh groups]} of the model's region items (lp.Solid, lp.Air …) and domain selections
+    (lp.DomainSelection) on a 2D mesh: each item's domains there, its selector read back from the results' model
+    description (from_text) — the names lp.On takes for regions besides the mesh's own groups ("cone" for
+    "surface_4")."""
     key = (id(res), id(mesh))
     if key in _ITEMS and _ITEMS[key][0] is mesh:
         return _ITEMS[key][1]
@@ -169,7 +170,8 @@ def region_items(res, mesh) -> dict:
         doms = Domains.from_mesh(mesh)
     except Exception:                                                # noqa: BLE001  (no 2D domains)
         doms = None
-    for it in ((getattr(res, "model", None) or {}).get("regions") or []) if doms is not None else []:
+    model = getattr(res, "model", None) or {}
+    for it in [*(model.get("regions") or []), *(model.get("selections") or [])] if doms is not None else []:
         name = it.get("name")
         if not name:
             continue

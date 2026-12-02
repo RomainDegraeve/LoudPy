@@ -107,7 +107,30 @@ class PML(Region):
         check(self.c, "speed_of_sound", f"PML({self.name!r}).c")
 
 
-for _cls in (Solid, Air, PML):
+
+@dataclass
+class DomainSelection(Combinable):
+    """
+    A named set of domains kept with the results — a place for plots and exports: lp.On(name) gives its points, its
+    mean or its integral over the volume of revolution — that adds no physics: the domain-level sibling of
+    lp.Selection (curves), commercial FE software's named selection of domains.
+
+        model.add(lp.DomainSelection("moving", on=lp.Group("cone", "dustcap", "coil")))
+        res.velocity(at=lp.On("moving", reduce="mean"))
+
+    on: its domains (a selector: labels, lp.Box, regions combined with | & -); default: the name as a label.
+    """
+    name: str
+    on: Selector | str | None = field(default=None, kw_only=True)
+    facts = Facts(selects="domains", role="selection", table=False)
+
+    @property
+    def selector(self) -> Selector:
+        """What the selection covers: `on`, or its name as a label."""
+        return as_selector(self.name if self.on is None else self.on)
+
+
+for _cls in (Solid, Air, PML, DomainSelection):
     register(_cls)
 
 

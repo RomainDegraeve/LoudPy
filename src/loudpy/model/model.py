@@ -38,7 +38,7 @@ from loudpy.model.boundaries import Boundary
 from loudpy.model.materials import MaterialLibrary, load_materials
 from loudpy.model.mesh_controls import MeshSize
 from loudpy.model.parameters import Parameters, resolve
-from loudpy.model.regions import PML, Air, Region, Solid
+from loudpy.model.regions import PML, Air, DomainSelection, Region, Solid
 from loudpy.errors import MeshError, ModelError, SelectionError, StateError
 
 log = logging.getLogger("loudpy.model")
@@ -80,6 +80,7 @@ class Model:
         self.mesh_order = mesh_order
         self.grading = grading
         self.regions: list[Region] = []
+        self.selections: list[DomainSelection] = []             # named sets of domains (no physics)
         self.boundaries: list[Boundary] = []
         self.mesh_controls: list[MeshSize] = []
         self.meshed: Mesh | None = None
@@ -97,7 +98,8 @@ class Model:
 
     # ── description ────────────────────────────────────────────────────────
     def add(self, *items) -> "Model":
-        """Add regions, boundaries and mesh controls (lp.MeshSize), or lists of them. Returns the model."""
+        """Add regions, boundaries, domain selections (lp.DomainSelection) and mesh controls (lp.MeshSize), or lists
+        of them. Returns the model."""
         for it in items:
             if isinstance(it, (list, tuple)):
                 self.add(*it)
@@ -106,17 +108,30 @@ class Model:
                 self.mesh_controls.append(it)
                 self.meshed = None
                 continue
-            if not isinstance(it, (Region, Boundary)):
-                raise ModelError(f"cannot add {it!r} to a Model (expected a region, a boundary or lp.MeshSize)")
-            if any(o.name == it.name for o in self.regions + self.boundaries):
+            if not isinstance(it, (Region, Boundary, DomainSelection)):
+                raise ModelError(f"cannot add {it!r} to a Model (expected a region, a boundary, lp.DomainSelection "
+                                 f"or lp.MeshSize)")
+            if any(o.name == it.name for o in self.named()):
                 raise ModelError(f"the model already has an item named {it.name!r} (names are the labels of the "
                                  f"results: give each item its own)")
+            if isinstance(it, DomainSelection):                       # (no physics: the mesh is unchanged)
+                self.selections.append(it)
+                continue
             if isinstance(it, Region):
                 self.regions.append(it)
             else:
                 self.boundaries.append(it)
         self.meshed = None
         return self
+
+    def named(self) -> list:
+        """The named items, in order: regions, boundaries, domain selections."""
+        return [*self.regions, *self.boundaries, *self.selections]
+
+    def items(self) -> list:
+        """Every item, in order: regions, boundaries, domain selections, mesh controls — what a document, a script
+        or a copy holds."""
+        return [*self.named(), *self.mesh_controls]
 
     def unmesh(self) -> "Model":
         """Drop the mesh and what was read from it (its parts, its file, the groups each item selected): the
@@ -134,7 +149,7 @@ class Model:
         if not self.source.takes_parameters:
             m.source = self.source
         m.geometry = self.geometry
-        m.add([_copy.copy(it) for it in self.regions + self.boundaries], [_copy.copy(c) for c in self.mesh_controls])
+        m.add([_copy.copy(it) for it in self.items()])
         return m
 
     def with_parameters(self, **values) -> "Model":
@@ -171,8 +186,8 @@ class Model:
             m.regions, m.boundaries, m.mesh_controls = self.saved
 
     def __getitem__(self, name):
-        """The region or boundary added with this name."""
-        for it in self.regions + self.boundaries:
+        """The region, boundary or domain selection added with this name."""
+        for it in self.named():
             if it.name == name:
                 return it
         raise SelectionError(name)
@@ -227,7 +242,13 @@ class Model:
                                          f"{self.source.name}; boundary groups: {bounds}")
                 sel |= set(found)
             out[b.name] = [g for g in bounds if g in sel]
-        return {it.name: out[it.name] for it in self.regions + self.boundaries}
+        for s in self.selections:                                     # (any domain, owned or not: a label only)
+            sel = self._evaluate(s, lambda: s.selector.domains(ctx))
+            if not sel:
+                raise SelectionError(f"DomainSelection({s.name!r}) selects no domain group of {self.source.name}; "
+                                     f"domain groups: {domains}")
+            out[s.name] = [g for g in domains if g in sel]
+        return {it.name: out[it.name] for it in self.named()}
 
     def _select_pml(self, index, bounds, meshed, regions, out) -> dict:
         """
@@ -377,7 +398,7 @@ class Model:
         from loudpy.model.parameters import has_references
         rest = Parameters(**{k: float(v) for k, v in self.parameters.items() if k != name})
         out = []
-        for it in list(self.regions) + list(self.boundaries) + list(self.mesh_controls):
+        for it in self.items():
             if not has_references(it):
                 continue
             try:
@@ -670,6 +691,11 @@ class Model:
             on = "" if b.on is None else f" on {b.on!r}"
             lines.append(f"│  {'└' if last else '├'}─ {type(b).__name__} {b.name!r}{on}"
                          f"{': ' + extra_b if extra_b else ''}{what(b)}")
+        if self.selections:
+            lines.append(f"├─ Selections of domains ({len(self.selections)})")
+            for k, s in enumerate(self.selections):
+                on = "" if s.on is None else f" on {s.on!r}"
+                lines.append(f"│  {'└' if k == len(self.selections) - 1 else '├'}─ DomainSelection {s.name!r}{on}{what(s)}")
         if self.mesh_controls:
             lines.append(f"├─ Mesh controls ({len(self.mesh_controls)})")
             for k, c in enumerate(self.mesh_controls):

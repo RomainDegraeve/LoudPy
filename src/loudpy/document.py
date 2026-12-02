@@ -653,7 +653,7 @@ def _describe_model(m) -> dict:
             params[k] = schema.to_value(getattr(m, k))
     if len(m.parameters):
         params["parameters"] = {k: schema.to_value(v) for k, v in m.parameters.items()}
-    items = [schema.describe(it) for it in list(m.regions) + list(m.boundaries) + list(m.mesh_controls)]
+    items = [schema.describe(it) for it in m.items()]
     return {"type": "Model", "params": params, "items": items}
 
 

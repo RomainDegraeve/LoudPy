@@ -99,6 +99,7 @@ def describe(model) -> dict:
         "materials": str(getattr(model.materials, "path", None) or "loudpy library"),
         "regions": [_item(r) for r in model.regions],
         "boundaries": [_item(b) for b in model.boundaries],
+        "selections": [_item(s) for s in getattr(model, "selections", [])],
         "mesh_controls": [_item(c) for c in getattr(model, "mesh_controls", [])],
         "mesh": mesh,
         "groups": group_data(model.parts, owner),
