@@ -10,6 +10,7 @@ import json
 import re
 import subprocess
 import sys
+from fnmatch import fnmatch
 from pathlib import Path
 
 import pytest
@@ -17,7 +18,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src" / "loudpy"
 LINTED = ["src", "tests", "examples"]
-NOT_KERNEL = ["src/loudpy/ui", "tests/test_ui*.py"]           # (the interface: its own checks)
+NOT_KERNEL = ["src/loudpy/ui/*", "tests/test_ui*.py"]         # (the interface: its own checks)
 
 AT_MOST = {                                                   # set 2026-12-02 from the counts of that day
     "broad except": 44,
@@ -35,10 +36,19 @@ AT_MOST = {                                                   # set 2026-12-02 f
 }
 
 
+def _tracked() -> list[str]:
+    """The kernel's tracked Python files (what a commit holds: never a folder's untracked scripts), from the root."""
+    run = subprocess.run(["git", "ls-files", "-z", "--", *[f"{d}/*.py" for d in LINTED]], capture_output=True,
+                         text=True, cwd=ROOT)
+    if run.returncode != 0:
+        pytest.skip(f"not a git checkout: the ratchets count the tracked files ({run.stderr.strip()})")
+    return [f for f in run.stdout.split("\0") if f and not any(fnmatch(f, p) for p in NOT_KERNEL)]
+
+
 def _kernel_files():
-    for f in sorted(SRC.rglob("*.py")):
-        if "ui" not in f.relative_to(SRC).parts:
-            yield f
+    for f in _tracked():
+        if f.startswith("src/loudpy/"):
+            yield ROOT / f
 
 
 def _source_counts() -> dict[str, list[str]]:
@@ -66,8 +76,8 @@ def _source_counts() -> dict[str, list[str]]:
 
 
 def _ruff(*args: str) -> list[dict]:
-    run = subprocess.run([sys.executable, "-m", "ruff", "check", *LINTED, "--output-format=json", "--no-cache",
-                          *[a for p in NOT_KERNEL for a in ("--extend-exclude", p)], *args],
+    run = subprocess.run([sys.executable, "-m", "ruff", "check", *_tracked(), "--output-format=json", "--no-cache",
+                          *args],
                          capture_output=True, text=True, cwd=ROOT)
     if run.returncode not in (0, 1):
         raise RuntimeError(run.stderr.strip() or run.stdout.strip())

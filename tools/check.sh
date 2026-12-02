@@ -47,7 +47,9 @@ if (( full )) && [[ -n "$(git status --porcelain --untracked-files=no)" ]]; then
 fi
 
 echo "· lint (errors, closures over a loop variable)"
-python3 -m ruff check src tests examples --select F,E9,B023 --output-format=concise --quiet
+# (the tracked files: what a commit holds — never a folder's untracked scripts)
+git ls-files -z -- 'src/*.py' 'tests/*.py' 'examples/*.py' |
+  xargs -0 python3 -m ruff check --select F,E9,B023 --output-format=concise --quiet
 echo "· types (mypy: the kernel must be clean)"
 types=$(python3 -m mypy --no-error-summary --show-error-codes 2>&1 | grep ": error:" || true)
 kernel=$(grep -v "^src/loudpy/ui/" <<< "$types" | grep . || true)
