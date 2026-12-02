@@ -5,6 +5,16 @@ versions follow [Semantic Versioning](https://semver.org/) (0.x: the API may sti
 
 ## [Unreleased]
 
+- **Fix: no silent wrong answers, part 2.** A multishift shift whose Lanczos stalls (a pile of overdamped eigenvalues
+  — soft parts with strong Rayleigh damping — next to the wanted ones: it ran for hours) stops after 300 ARPACK
+  restarts, is asked half then a quarter of its modes, and is skipped if it still fails; each is said (a
+  ConvergenceWarning, `res.meta["shift_problems"]`); `solvers.eigen.multishift` returns `(s, phi, problems)`,
+  `solve_gep` / `solve_qep` take `maxiter`. A part with `lp.Rayleigh()` whose material has only a loss factor gets
+  α, β fitted to η at 100 Hz and 1 kHz — now said by a warning (η at 20 Hz and 10 kHz) and kept in the model's
+  description (`rayleigh_fitted_to`). `lp.Modes(scene, physics="acoustic")` gives the rigid-wall modes of the scene's
+  air (a block per cavity / room, each mode's pressure "p" on its mesh) — the coupled modes ran instead, without a
+  word; `physics="structure"` on a scene is refused (its default is now "coupled", a model's stays "structure")
+  (tests/test_no_silent_answers.py).
 - **Development: Python good practice enforced.** ruff's rules in `pyproject.toml` now cover bugbear, type annotations, unused arguments, simplifications and comprehensions, pathlib, pylint (errors, warnings), a broad `except` without its reason, private members of other objects, print in the library, ruff's own rules; mypy adds `strict_equality` and `warn_unreachable`. `tests/test_ratchets.py` counts every finding — a rule not listed is at 0, a listed one may only go down — and `tools/lint_file.py` lints one edited file with the rules at 0. Fixed on the way: `os.path` and `open()` replaced by pathlib, `itertools.pairwise`, unused loop variables, unused `noqa`, reachability (`Results.model` typed `ModelDescription | None`; `lp.schema.check` takes any value).
 - **Development: the suite in parallel, and the tests a change reaches.** `tools/check.sh --full` runs the suite in four processes (pytest-xdist, each test file whole in one; `CHECK_WORKERS` to change; the CI on every core); `tools/check.sh --changed` runs the tests the changes can reach (pytest-testmon; every test when a compiled kernel or a data file changed; the `child_python` tests each time). A parallel run keeps every verification record (the workers hand theirs to the main process — with two workers, half of them were lost) and annotates a failure once; each worker has its own scratch folder. `dev` extra: pytest-xdist, pytest-testmon (tests/test_parallel_runs.py).
 - **Fix: a false "growing in time" warning on every model with a loss factor and Rayleigh damping together.** The partners of such modes, below the real axis, may have Re s > 0; the modes' filter counted them as growing eigenvalues and told to check the signs of M, C and K (18 on the test speaker below 3 kHz; no mode grew). Growth is now said above the real axis or on it only; the partners are left with the lower half-plane as before (tests/test_modal_superposition.py).

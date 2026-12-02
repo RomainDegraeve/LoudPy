@@ -141,11 +141,26 @@ def _material(region, lib):
     return m.with_(**{k: getattr(region, k, None) for k in ("rho", "E", "nu", "c")})
 
 
+def _say_fit(region: str, material: str, eta: float, fit: Rayleigh) -> None:
+    """The Rayleigh damping fitted to a material's loss factor, said: it gives η at the two frequencies of the fit
+    only (lower in between, higher outside)."""
+    import warnings
+
+    from loudpy.errors import LoudpyWarning
+    from loudpy.model.damping import FIT_BAND
+    low, high = fit.loss_factor([20.0, 10_000.0])
+    warnings.warn(f"{region}: Rayleigh damping from the loss factor η = {eta:g} of material {material!r} (it has no "
+                  f"Rayleigh fit): α = {fit.alpha:.4g} 1/s, β = {fit.beta:.4g} s give η at {FIT_BAND[0]:g} Hz and "
+                  f"{FIT_BAND[1] / 1000:g} kHz only — {low:.3g} at 20 Hz, {high:.3g} at 10 kHz. lp.Rayleigh(alpha=, "
+                  f"beta=) for yours, lp.Hysteretic() for η at every frequency", LoudpyWarning, stacklevel=3)
+
+
 def region_parameters(region, lib) -> dict:
     """Physical parameters of the part of a region (material, overrides, damping, PML settings).
 
     The damping coefficients not given to lp.Rayleigh / lp.Hysteretic come from the material's default
-    fits (Material.rayleigh, Material.loss_factor).
+    fits (Material.rayleigh, Material.loss_factor); a Rayleigh damping on a material with a loss factor only is
+    fitted to it (said in a warning; "rayleigh_fitted_to": that loss factor).
     """
     from loudpy.errors import MaterialError, ModelError
     from loudpy.model.damping import Hysteretic, Undamped
@@ -165,6 +180,8 @@ def region_parameters(region, lib) -> dict:
                 elif m.loss_factor is not None:                       # its loss factor, fitted as the library's are
                     r = Rayleigh.from_loss_factor(float(m.loss_factor))
                     fit = (r.alpha, r.beta)
+                    p["rayleigh_fitted_to"] = float(m.loss_factor)
+                    _say_fit(region.name, m.name, float(m.loss_factor), r)
                 else:
                     raise MaterialError(
                         f"{region.name}: Rayleigh damping, but material {m.name!r} has neither a Rayleigh fit "

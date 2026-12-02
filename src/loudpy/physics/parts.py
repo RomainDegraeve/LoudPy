@@ -64,14 +64,17 @@ class EdgePart(Part):
 
 # ── regions ──────────────────────────────────────────────────────────────────
 class SolidPart(RegionPart):
-    """Axisymmetric solid: ρ, E, ν; Rayleigh (alpha_ray, beta_ray) and/or hysteretic (eta) damping."""
+    """Axisymmetric solid: ρ, E, ν; Rayleigh (alpha_ray, beta_ray) and/or hysteretic (eta) damping; rayleigh_fitted_to:
+    the loss factor alpha_ray, beta_ray were fitted to (None: given, or the material's own fit)."""
     role = "solid"
     dofs_per_node = 2
 
-    def __init__(self, group, rho, E, nu, alpha_ray=0.0, beta_ray=0.0, eta=0.0):
+    def __init__(self, group, rho, E, nu, alpha_ray=0.0, beta_ray=0.0, eta=0.0,
+                 rayleigh_fitted_to: float | None = None):
         super().__init__(group)
         self.rho, self.E, self.nu = rho, E, nu
         self.alpha_ray, self.beta_ray, self.eta = alpha_ray, beta_ray, eta
+        self.rayleigh_fitted_to = rayleigh_fitted_to
 
 
 class AirPart(RegionPart):

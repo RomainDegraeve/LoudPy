@@ -56,7 +56,7 @@ def _item(it) -> dict:
     return {"type": type(it).__name__, **{f.name: _value(getattr(it, f.name)) for f in dataclasses.fields(it)}}
 
 
-_PART_DATA = ("rho", "E", "nu", "c", "eta", "alpha_ray", "beta_ray", "alpha", "n", "omega_pml")
+_PART_DATA = ("rho", "E", "nu", "c", "eta", "alpha_ray", "beta_ray", "rayleigh_fitted_to", "alpha", "n", "omega_pml")
 
 
 def group_data(parts, owner) -> dict:

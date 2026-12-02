@@ -316,7 +316,11 @@ Plots: ``res.plot(f)`` (cut-away views of the SPL and the drivers, six default c
 (one view to save as HTML / glTF or turn) and ``lp.plot.directivity(res, f, radius, center=…)`` (:doc:`plotting`).
 
 Coupled modes of a cavity scene: ``lp.Modes(scene).solve(f_max=4500)`` (complex ``s``, driver and
-cavity components in ``extra("q")``, ``extra("P")``).
+cavity components in ``extra("q")``, ``extra("P")``). The rigid-wall modes of the scene's air alone:
+``lp.Modes(scene, physics="acoustic").solve(f_max=300)`` — one block per air the scene has (``"cavity"``,
+``"room"``), each mode's pressure shape ``"p"`` on the air's mesh (ψᵀMψ = 1), the frequencies of the basis the
+scene's responses use. The in-vacuo modes of its elastic walls: ``physics="walls"`` (:doc:`shells`).
+``physics="structure"`` is refused on a scene (a driver's structure alone: ``lp.Modes`` on its 2D model).
 
 Low-level toolkit
 -----------------

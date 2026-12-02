@@ -15,6 +15,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
+FIT_BAND = (100.0, 1000.0)              # Hz: where a Rayleigh damping fitted to a loss factor gives it (the library's)
+
 
 @dataclass(frozen=True)
 class Rayleigh:
@@ -28,14 +30,15 @@ class Rayleigh:
         check(self.beta, "rayleigh_beta", "Rayleigh.beta")
 
     @classmethod
-    def from_loss_factor(cls, eta: float, band: tuple[float, float] = (100.0, 1000.0)) -> Rayleigh:
+    def from_loss_factor(cls, eta: float, band: tuple[float, float] = FIT_BAND) -> Rayleigh:
         """
         The Rayleigh damping whose loss factor equals `eta` at the two frequencies of `band` [Hz]
         (η(ω) = α/ω + βω, lower in between, higher outside):
 
             α = η ω₁ω₂ / (ω₁ + ω₂),   β = η / (ω₁ + ω₂)
 
-        The fits of loudpy's material library use the band 100 Hz – 1 kHz.
+        The fits of loudpy's material library use the band 100 Hz – 1 kHz (FIT_BAND), and so does a Rayleigh
+        damping on a material that has a loss factor only.
         """
         from loudpy.checks import check
         check(eta, "loss_factor", "Rayleigh.from_loss_factor: eta")

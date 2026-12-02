@@ -46,7 +46,7 @@ AT_MOST = {                                                   # set 2026-12-02 f
     "lint ARG005": 29,                                        # a lambda argument never used
     "lint ARG002": 6,                                         # a method argument never used
     "lint PLW2901": 21,                                       # a loop variable reassigned in the loop
-    "lint G004": 20,                                          # a log message formatted before the call (f-string)
+    "lint G004": 19,                                          # a log message formatted before the call (f-string)
     "lint G003": 2,                                           # a log message built with +
     "lint RUF015": 14,                                        # list(x)[0] rather than next(iter(x))
     "lint E731": 12,                                          # a lambda given a name

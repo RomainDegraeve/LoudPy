@@ -1030,7 +1030,7 @@ Studies
 ``lp.Modes``
 ^^^^^^^^^^^^
 
-Eigenmodes of a Model (physics "structure", "acoustic" or "coupled") or of an lp.Scene (coupled driver + cavity [+ wall] modes; physics="walls": the in-vacuo modes of its elastic walls).
+Eigenmodes of a Model (physics "structure" — the default —, "acoustic" or "coupled") or of an lp.Scene (physics "coupled", the default: driver + cavity [+ wall] modes; "acoustic": the rigid-wall modes of its air, each with its pressure shape; "walls": the in-vacuo modes of its elastic walls).
 
 Given by the context: model.
 
@@ -1046,8 +1046,8 @@ Given by the context: model.
    * - ``physics``
      - choice
      - 
-     - ``'structure'``
-     - structure · acoustic · coupled (2D) · walls (a scene's elastic walls) Choices: structure, acoustic, coupled, walls.
+     - ``None``
+     - structure · acoustic (a scene: its air, rigid walls) · coupled · walls (a scene's elastic walls); empty: structure on a model, coupled on a scene Choices: structure, acoustic, coupled, walls.
    * - ``f_max``
      - number, in .solve()
      - Hz

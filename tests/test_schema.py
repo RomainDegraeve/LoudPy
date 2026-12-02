@@ -55,8 +55,9 @@ def test_every_parameter_of_the_code_is_described(type_):
         assert p.kind in schema.KINDS and p.help, f"{type_}.{p.name}: a kind of KINDS and a help text"
         assert not p.choices or p.kind == "choice"
         assert p.kind not in ("block", "blocks") or p.of in schema.SECTIONS, f"{type_}.{p.name}: of a section"
-        if p.kind == "choice" and not p.required:
-            assert p.default in p.choices, f"{type_}.{p.name}: default {p.default!r} not a choice"
+        if p.kind == "choice" and not p.required:                  # (optional: None, the code chooses)
+            assert p.default in p.choices or (p.optional and p.default is None), \
+                f"{type_}.{p.name}: default {p.default!r} not a choice"
     assert b.section in schema.SECTIONS and b.summary
 
 

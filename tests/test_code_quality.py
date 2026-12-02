@@ -89,16 +89,18 @@ def test_no_long_function():
 @pytest.mark.child_python
 def test_an_edit_is_linted_by_the_rules_at_zero():
     """tools/lint_file.py (the lint of each edit): a finding of a rule at 0 is printed, one of a rule a ratchet holds
-    above 0 (a long line: tests/test_ratchets.py) is left to the commit's count."""
+    above 0 (a long line: tests/test_ratchets.py) is left to the commit's count — and its `# noqa` is not called
+    unused."""
     pytest.importorskip("ruff")
     root = SRC.parents[1]
     probe = root / "tests" / ".cache" / f"lint_probe_{os.getpid()}.py"      # (in the tree: the project's rules)
     probe.parent.mkdir(exist_ok=True)
-    probe.write_text("def f(x=[]):\n    return x\n\n\nLONG = '" + "a" * 130 + "'\n")
+    probe.write_text("def f(x=[]):\n    return x\n\n\nLONG = '" + "a" * 130 + "'\n"
+                     "SAID = '" + "a" * 130 + "'  # noqa: E501\n")
     try:
         run = subprocess.run([sys.executable, "tools/lint_file.py", str(probe)], cwd=root, capture_output=True,
                              text=True, timeout=120, check=False)
     finally:
         probe.unlink()
     assert run.returncode == 0, run.stderr
-    assert "B006" in run.stdout and "E501" not in run.stdout, run.stdout
+    assert "B006" in run.stdout and "E501" not in run.stdout and "RUF100" not in run.stdout, run.stdout

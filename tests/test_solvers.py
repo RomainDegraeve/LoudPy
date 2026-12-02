@@ -21,7 +21,7 @@ def chain(omega=OMEGA, alpha=None, beta=None):
 
 def test_gep_undamped_frequencies():
     K, M, _ = chain()
-    s, phi = eig.multishift(K, M, None, eig.default_shifts(20.0, 5000.0), 4, hysteretic=False)
+    s, phi, _problems = eig.multishift(K, M, None, eig.default_shifts(20.0, 5000.0), 4, hysteretic=False)
     f, _zeta, _eta, s, phi = eig.filter_modes(s, phi, 20.0, 5000.0, filter_halfplane=False)
     s, phi = eig.mac_deduplicate(s, phi)
     f, _idx = np.unique(np.round(np.abs(s) / 2 / np.pi, 6), return_index=True)
@@ -32,7 +32,7 @@ def test_qep_rayleigh_damping():
     """s = −ζω ± iω√(1 − ζ²), ζ = (α/ω + β ω)/2 for C = α M + β K."""
     alpha, beta = 20.0, 2e-6
     K, M, C = chain(alpha=alpha, beta=beta)
-    s, phi = eig.multishift(K, M, C, eig.default_shifts(20.0, 5000.0), 4, hysteretic=False)
+    s, phi, _problems = eig.multishift(K, M, C, eig.default_shifts(20.0, 5000.0), 4, hysteretic=False)
     s, phi = eig.mac_deduplicate(s, phi)
     _f, zeta, _, s, phi = eig.filter_modes(s, phi, 20.0, 5000.0, filter_halfplane=True)
     zeta_exact = 0.5 * (alpha / OMEGA + beta * OMEGA)

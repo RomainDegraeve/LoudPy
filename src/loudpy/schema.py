@@ -504,31 +504,32 @@ def _study_blocks() -> list[Block]:
     return [
         # studies
         _make("Modes", "studies", lp.Modes, [
-            _p("physics", "choice", help="structure · acoustic · coupled (2D) · walls (a scene's elastic walls)",
-               group="Study", choices=("structure", "acoustic", "coupled", "walls")),
+            _p("physics", "choice", help="structure · acoustic (a scene: its air, rigid walls) · coupled · walls (a "
+               "scene's elastic walls); empty: structure on a model, coupled on a scene", group="Study",
+               choices=("structure", "acoustic", "coupled", "walls"), optional=True),
             _p("f_max", "number", "Hz", "highest mode frequency", "Frequencies", min=0, stage="solve", example=5000.0),
             _p("f_min", "number", "Hz", "lowest mode frequency", "Frequencies", min=0, min_inclusive=True,
                stage="solve"),
             _p("orders", "integers", help="azimuthal orders m of the structure in vacuo (empty: the axisymmetric "
                "modes, m = 0; the coupled and acoustic modes are axisymmetric)", group="Frequencies", optional=True,
-               stage="solve", when=((("physics", ("structure",)),),)),
+               stage="solve", when=((("physics", ("structure", None)),),)),
             _p("method", "choice", help="multishift: several shift-invert solves over the band · arpack: one solve, "
                "n_modes around f_target (without orders)", group="Solver", choices=("multishift", "arpack"),
-               stage="solve", when=((("physics", ("structure",)),),)),
+               stage="solve", when=((("physics", ("structure", None)),),)),
             _p("n_shifts", "integer", help="number of shifts, log-spaced over f_min … f_max (empty: about one per "
                "octave)", group="Solver", min=0, optional=True, stage="solve",
-               when=((("physics", ("structure",)), ("method", ("multishift",))),)),
+               when=((("physics", ("structure", None)), ("method", ("multishift",))),)),
             _p("n_per_shift", "integer", help="modes computed around each shift", group="Solver", min=0,
-               stage="solve", when=((("physics", ("structure",)), ("method", ("multishift",))),
+               stage="solve", when=((("physics", ("structure", None)), ("method", ("multishift",))),
                                     (("physics", ("coupled",)),))),
             _p("n_modes", "integer", help="modes computed around f_target", group="Solver", min=0, stage="solve",
-               when=((("physics", ("structure",)), ("method", ("arpack",))), (("physics", ("acoustic",)),))),
+               when=((("physics", ("structure", None)), ("method", ("arpack",))), (("physics", ("acoustic",)),))),
             _p("f_target", "number", "Hz", "the frequency the modes are sought around", "Solver", min=0,
-               stage="solve", when=((("physics", ("structure",)), ("method", ("arpack",))),
+               stage="solve", when=((("physics", ("structure", None)), ("method", ("arpack",))),
                                     (("physics", ("acoustic",)),))),
             _p("partners", "bool", help="every eigenpair: each mode and its partner, normalised φᵀ(2sM + C)φ = 1, "
                "with s and the coil force per row — the exact modal sum for any damping (Rayleigh, a loss factor, "
-               "both)", group="Output", stage="solve", when=((("physics", ("structure",)),),)),
+               "both)", group="Output", stage="solve", when=((("physics", ("structure", None)),),)),
             OUTPUT],
             context=("model",), solve=lp.Modes.solve,
             code_only={"options": "solver options (f_targets, mac_tol, coupled-mode covering …): see Modes.solve"}),

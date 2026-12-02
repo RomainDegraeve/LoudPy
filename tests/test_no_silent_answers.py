@@ -11,6 +11,9 @@ unreadable failure — and each test here failed before its fix.
                 than this loudpy refused (R4), meshes and caches written whole (R5)
     inputs      scene settings and circuit values out of range, bands with a gap (R6); a first-order air mesh, an
                 open air without its outer boundary (R7)
+    backlog     (2026-12-02, step 2) a shift that stalls asked fewer modes, one that fails skipped — both said (P3);
+                a Rayleigh fit from a loss factor said (P4); a scene's acoustic modes are its air's, not the
+                coupled ones (L1)
 """
 import json
 import shutil
@@ -371,3 +374,92 @@ def test_air_meshes_are_checked_when_read(tmp_path):
     with pytest.raises(lp.errors.MeshError, match="no surface group 'dtn'"):
         ExteriorFE(str(_box_mesh(tmp_path / "no_dtn.msh", 2, groups=("walls",))), SphereDtN((0.05, 0.05, 0.05), 0.5), 500.0,
                    front="walls")
+
+
+def _piled_chain(n_soft=600, alpha=300.0):
+    """Rayleigh damping whose α overdamps the soft modes (ω ≪ α: their s piles at ≈ −α, the glue and dust cap of a
+    speaker with a large loss factor fitted to Rayleigh), and ordinary modes from 50 Hz to 4 kHz."""
+    import scipy.sparse as sp
+
+    from loudpy.solvers import eigen as eig
+    rng = np.random.default_rng(0)
+    w = np.concatenate([2 * np.pi * rng.uniform(1.0, 15.0, n_soft), 2 * np.pi * np.geomspace(50.0, 4000.0, 40)])
+    K, M = eig.to_csc_complex(sp.diags(w ** 2), sp.identity(w.size))
+    [C] = eig.to_csc_complex(alpha * sp.identity(w.size) + 1e-6 * sp.diags(w ** 2))
+    return K, M, C
+
+
+
+def test_a_shift_that_stalls_is_said_and_asked_fewer_modes(monkeypatch):
+    """A shift whose wanted set ends in a pile of overdamped eigenvalues ran for hours, or never ended, in silence (P3:
+    a Rayleigh-only copy of a speaker): its ARPACK run is bounded (eigen.SHIFT_ITERATIONS), it is asked half the
+    modes (the set no longer ends in the pile: converged at once) and that is said — in a warning and in the
+    result's shift_problems."""
+    from loudpy.solvers import eigen as eig
+    from loudpy.study.modes import _multishift
+    K, M, C = _piled_chain()
+    monkeypatch.setattr(eig, "SHIFT_ITERATIONS", 50)                  # (the 20 Hz shift needs 20; 1000 Hz never ends)
+    with pytest.warns(lp.errors.ConvergenceWarning, match=r"shift 1000 Hz → no convergence in 50 .* 10 did"):
+        s, phi, problems = eig.multishift(K, M, C, [20.0, 1000.0], 20, hysteretic=False)
+    assert problems == ["1000 Hz: 10 of 20 modes"]
+    f = np.abs(s) / (2 * np.pi)
+    assert len(s) == phi.shape[1] and np.sum((f > 800.0) & (f < 1500.0)) >= 3          # its neighbours found
+    with pytest.warns(lp.errors.ConvergenceWarning):
+        *_, params = _multishift(K, M, C, False, True, False, [20.0, 1000.0], 20, 0.5, 0.99)
+    assert params == {"shift_problems": "1000 Hz: 10 of 20 modes"}
+
+
+def test_a_shift_that_fails_is_said_and_skipped():
+    """A shift that cannot be solved (here: exactly on an eigenvalue, K − σM singular) was said at the INFO level
+    only: a warning names it, the other shifts' modes are kept."""
+    import scipy.sparse as sp
+
+    from loudpy.solvers import eigen as eig
+    w = 2 * np.pi * np.append(np.geomspace(50.0, 4000.0, 30), 300.0)
+    K, M = eig.to_csc_complex(sp.diags(w ** 2), sp.identity(w.size))
+    with pytest.warns(lp.errors.ConvergenceWarning, match=r"shift 300 Hz → .*skipped"):
+        s, _phi, problems = eig.multishift(K, M, None, [300.0, 1500.0], 4, hysteretic=False)
+    assert problems == ["300 Hz: skipped"]
+    f = np.sort(np.abs(s) / (2 * np.pi))
+    assert len(f) == 4 and f[0] > 1000.0 and f[-1] < 2200.0                        # the 1500 Hz shift's four
+
+
+def test_a_rayleigh_fit_from_a_loss_factor_is_said(tmp_path):
+    """A part with Rayleigh damping whose material has a loss factor only got α, β fitted to it at 100 Hz and 1 kHz
+    without a word (P4: a dust cap and glue, ζ 0.18 at 20 Hz, 0.023 at 316 Hz, 0.36 at 10 kHz): a warning says the
+    fit and the loss factor it gives at 20 Hz and 10 kHz; the model's description keeps the loss factor fitted to."""
+    from loudpy.results.description import describe
+    glue = lp.Material("Glue", rho=1200.0, E=2e9, nu=0.4, loss_factor=0.3)
+    model = lp.Model(api.PLATE_GEO).add(lp.Solid("plate", glue, damping=lp.Rayleigh(), mesh_size=api.PLATE["h"]),
+                                        lp.Clamped("interface_constrained_rz"))
+    with pytest.warns(lp.errors.LoudpyWarning, match=r"plate: Rayleigh damping from the loss factor η = 0.3 of "
+                                                     r"material 'Glue'.* 100 Hz and 1 kHz.* 20 Hz.* 10 kHz"):
+        model.mesh(tmp_path / "plate.msh")
+        groups = describe(model)["groups"]
+    fit = lp.Rayleigh.from_loss_factor(0.3)
+    assert [(g["alpha_ray"], g["beta_ray"], g["rayleigh_fitted_to"]) for g in groups.values()] == \
+        [(fit.alpha, fit.beta, 0.3)]
+    own = lp.Model(api.PLATE_GEO).add(lp.Solid("plate", glue, damping=lp.Rayleigh(alpha=10.0, beta=1e-6),
+                                               mesh_size=api.PLATE["h"]), lp.Clamped("interface_constrained_rz"))
+    own.mesh(tmp_path / "plate.msh")                                       # (its own α, β: nothing to say)
+    assert "rayleigh_fitted_to" not in next(iter(describe(own)["groups"].values()))
+
+
+@pytest.mark.slow
+def test_a_scenes_acoustic_modes_are_its_airs(driver, mesh_dir, tmp_path):
+    """lp.Modes(scene, physics="acoustic") ran the coupled driver + cavity modes, its physics ignored (L1): it gives
+    the rigid-wall modes of the scene's air — here its cavity — each with its pressure shape on the air's mesh; a
+    scene's physics is coupled (its default), acoustic or walls, never the structure alone."""
+    from loudpy.study.scene_response import cavity_modes
+    scene = _cavity_scene(driver, mesh_dir, tmp_path, 800.0)
+    air = lp.Modes(scene, physics="acoustic").solve(f_max=800.0)
+    cav = cavity_modes(scene)
+    want = cav.freqs[cav.freqs <= 800.0]
+    [block] = air.blocks
+    np.testing.assert_allclose(block.values, want, rtol=1e-12)
+    assert block.label == "cavity" and block.fields["p"].shape == (len(want), len(cav.nodes))
+    np.testing.assert_allclose(block.fields["p"], cav.psi[:, : len(want)].T, rtol=1e-6)
+    coupled = lp.Modes(scene).solve(f_max=800.0).blocks[0]                    # (the default: coupled)
+    assert air.study["physics"] == "acoustic" and coupled.label == "coupled" and len(coupled.values) != len(want)
+    with pytest.raises(lp.errors.ModelError, match="physics='structure'"):
+        lp.Modes(scene, physics="structure")

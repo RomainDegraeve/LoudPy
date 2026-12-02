@@ -7,6 +7,7 @@ count. Every other rule is at 0, so any finding printed here is new: fix it befo
     python3 tools/lint_file.py FILE …      prints the findings (nothing when clean); exit 2 when ruff itself fails
 """
 import ast
+import json
 import subprocess
 import sys
 from fnmatch import fnmatch
@@ -32,16 +33,17 @@ def held(ratchets: Path) -> set[str]:
 
 
 def lint(path: Path) -> str:
-    """ruff's findings on one file, the held rules left out."""
+    """ruff's findings on one file, the held rules' left out (filtered, not ignored: an ignored rule would make its
+    `# noqa` look unused)."""
     rel = path.resolve().relative_to(ROOT).as_posix() if path.resolve().is_relative_to(ROOT) else str(path)
     ratchets = "test_ui_quality.py" if any(fnmatch(rel, p) for p in INTERFACE) else "test_ratchets.py"
-    skip = sorted(held(ROOT / "tests" / ratchets))
-    run = subprocess.run([sys.executable, "-m", "ruff", "check", "--output-format=concise", "--quiet", "--no-cache",
-                          *(["--ignore", ",".join(skip)] if skip else []), str(path)],
+    skip = held(ROOT / "tests" / ratchets)
+    run = subprocess.run([sys.executable, "-m", "ruff", "check", "--output-format=json", "--no-cache", str(path)],
                          capture_output=True, text=True, cwd=ROOT, check=False)
     if run.returncode not in (0, 1):
         raise RuntimeError(run.stderr.strip() or run.stdout.strip())
-    return run.stdout.strip()
+    return "\n".join(f"{rel}:{f['location']['row']}:{f['location']['column']}: {f['code']} {f['message']}"
+                     for f in json.loads(run.stdout or "[]") if f["code"] not in skip)
 
 
 def main(files: list[str]) -> int:

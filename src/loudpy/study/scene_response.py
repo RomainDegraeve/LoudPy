@@ -18,12 +18,18 @@ from __future__ import annotations
 
 import time
 from pathlib import Path
+from typing import TYPE_CHECKING, cast
 
 import numpy as np
 
 from loudpy.errors import ModelError, SelectionError, StateError
 from loudpy.geometry.mesh import Mesh, MeshGroup
 from loudpy.model.drives import Force
+
+if TYPE_CHECKING:
+    from loudpy.results.results import ModeResults
+    from loudpy.scene.scene import Scene
+    from loudpy.study.base import Study
 
 
 def multidriver(scene):
@@ -561,6 +567,29 @@ def coupled_modes(study, f_max=None):
     if cpl.walls is not None:
         res.attachments["walls"] = _wall_attachment(cpl.walls, len(drivers))
     return res
+
+
+def air_modes(study: Study, f_max: float | None = None) -> ModeResults:
+    """The rigid-wall modes of the scene's air (physics "acoustic"): one block per air it has — "cavity" (its
+    cavity basis) and "room" (the room's, to modes_to × f_max) — each mode's pressure shape "p" (ψ, ψᵀMψ = I) on the
+    air's mesh (TET10), the modes up to f_max (None: the whole basis)."""
+    from loudpy.results.results import Block, ModeResults
+    scene = cast("Scene", study.model)                              # (a scene study: Modes checked it)
+    inside, outside = scene.air_choice
+    airs = [("cavity", cavity_modes)] * (inside == "modes") + [("room", room_modes)] * (outside == "room")
+    if not airs:
+        raise ModelError("lp.Modes(scene, physics='acoustic'): the rigid-wall modes of the scene's closed air — it has "
+                         "neither a cavity nor a room (scene.cavity(…), scene.room(…))")
+    if f_max is not None:                                             # (modes above a basis's cut-off: refused)
+        check_bases(scene, [f_max], _log_info)
+    blocks = []
+    for name, get in airs:
+        air = get(scene)
+        keep = air.freqs <= (f_max * (1 + 1e-12) if f_max is not None else np.inf)
+        mesh = Mesh(np.arange(len(air.nodes)), air.nodes, {name: MeshGroup(name, 3, "tet10", air.tets)})
+        blocks.append(Block({name: mesh}, air.freqs[keep], {"p": air.psi[:, keep].T},
+                            {"zeta": np.zeros(int(keep.sum()))}, {"physics": "acoustic", "air": name}, name))
+    return ModeResults(blocks, dict(study="Modes", scene=True, physics="acoustic"), {})
 
 
 def wall_modes(study, f_max=None):

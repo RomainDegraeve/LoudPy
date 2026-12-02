@@ -201,7 +201,9 @@ modes and frequency responses only; a transient study refuses it) or
 material's *default damping fit* (``Material.rayleigh = (α [1/s], β [s])``,
 ``Material.loss_factor = η``). ``lp.Rayleigh.from_loss_factor(η, band=(f1, f2))`` gives the α, β
 whose loss factor is η at f1 and f2 (``η(ω) = α/ω + βω``, lower in between); the library fits use
-100 Hz – 1 kHz. PML settings belong to the region (``lp.PML(strength=3, order=1)`` by default), not
+100 Hz – 1 kHz. A part with ``lp.Rayleigh()`` whose material has a loss factor and no Rayleigh fit gets that
+fit — said by a warning with α, β and η at 20 Hz and 10 kHz (a loss factor of 0.3 becomes 1.4 at 20 Hz), and kept in
+the model's description (``rayleigh_fitted_to``: the loss factor fitted); ``lp.Hysteretic()`` keeps η at every frequency. PML settings belong to the region (``lp.PML(strength=3, order=1)`` by default), not
 to the air.
 
 Air

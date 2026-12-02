@@ -33,6 +33,7 @@ import io
 import logging
 import warnings
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import numpy as np
 
@@ -42,6 +43,9 @@ from loudpy.physics.registry import select
 from loudpy.results.results import Block, ModeResults
 from loudpy.solvers import eigen as eig
 from loudpy.study.base import Study
+
+if TYPE_CHECKING:
+    import scipy.sparse as sp
 
 log = logging.getLogger("loudpy.study")
 
@@ -56,17 +60,26 @@ def _damping(K, C):
 
 
 class Modes(Study):
-    """Eigenmodes of a Model (physics "structure", "acoustic" or "coupled") or of an lp.Scene
-    (coupled driver + cavity [+ wall] modes; physics="walls": the in-vacuo modes of its elastic walls).
+    """Eigenmodes of a Model (physics "structure" — the default —, "acoustic" or "coupled") or of an lp.Scene
+    (physics "coupled", the default: driver + cavity [+ wall] modes; "acoustic": the rigid-wall modes of its air,
+    each with its pressure shape; "walls": the in-vacuo modes of its elastic walls).
 
         modes = lp.Modes(model).solve(f_max=20000)
-        walls = lp.Modes(scene, physics="walls").solve(f_max=2000)"""
+        walls = lp.Modes(scene, physics="walls").solve(f_max=2000)
+        room = lp.Modes(scene, physics="acoustic").solve(f_max=300)"""
     accepts_scene = True
 
-    def __init__(self, model, physics: str = "structure"):
+    def __init__(self, model, physics: str | None = None):
         super().__init__(model)
+        physics = physics if physics is not None else ("coupled" if self.is_scene else "structure")
         if physics not in PHYSICS:
             raise ModelError(f"physics must be one of {PHYSICS}, got {physics!r}")
+        if self.is_scene and physics == "structure":
+            raise ModelError("lp.Modes(scene, physics='structure'): a scene's modes are coupled (the default: its "
+                             "drivers with its cavity), acoustic (its air, rigid walls) or walls (its elastic walls); "
+                             "a driver's structure alone: lp.Modes(its 2D model)")
+        if not self.is_scene and physics == "walls":
+            raise ModelError('physics="walls": the elastic walls of an lp.Scene (scene.walls(…))')
         self.physics = physics
 
     def solve(self, f_max: float, f_min: float = 20.0, *, orders=None, method: str = "multishift",
@@ -126,13 +139,10 @@ class Modes(Study):
             if output is not None:
                 raise ModelError("output= is for 2D models (scene results keep modal coordinates only)")
             from loudpy.study import scene_response
-            if self.physics == "walls":
-                self.results = self._finish(scene_response.wall_modes(self, f_max=f_max))
-            else:
-                self.results = self._finish(scene_response.coupled_modes(self, f_max=f_max))
+            solve = {"walls": scene_response.wall_modes, "acoustic": scene_response.air_modes,
+                     "coupled": scene_response.coupled_modes}[self.physics]
+            self.results = self._finish(solve(self, f_max=f_max))
             return self.results
-        if self.physics == "walls":
-            raise ModelError('physics="walls": the elastic walls of an lp.Scene (scene.walls(…))')
         parts = self._parts()
         if self.physics == "structure":
             if orders is not None:
@@ -217,6 +227,22 @@ def _lower(K, M, C, hysteretic, viscous, partners, solve):
     return eig.mac_deduplicate(*solve(-1), freq_tol_rad=1.0, mac_tol=0.99999)
 
 
+def _multishift(K: sp.spmatrix, M: sp.spmatrix, C: sp.spmatrix | None, hysteretic: bool, viscous: bool,
+                partners: bool, f_targets: list[float], n_per_shift: int, dedup_freq_tol_hz: float,
+                mac_tol: float) -> tuple[np.ndarray, np.ndarray, tuple | None, dict]:
+    """eig.multishift over f_targets, mac_deduplicate'd, with the solved partners (_lower) when asked; returns
+    (s_vals, phi, lower, params): params say the shifts that gave fewer modes or none (eig.SHIFT_ITERATIONS)."""
+    s_vals, phi, problems = eig.multishift(K, M, C, f_targets, n_per_shift, hysteretic)
+    s_vals, phi = eig.mac_deduplicate(s_vals, phi, freq_tol_rad=2.0 * np.pi * dedup_freq_tol_hz, mac_tol=mac_tol)
+
+    def lower_half(half: int) -> tuple[np.ndarray, np.ndarray]:
+        s_l, phi_l, problems_l = eig.multishift(K, M, C, f_targets, n_per_shift, hysteretic, half)
+        problems.extend(problems_l)
+        return s_l, phi_l
+    lower = _lower(K, M, C, hysteretic, viscous, partners, lower_half)
+    return s_vals, phi, lower, ({"shift_problems": "; ".join(problems)} if problems else {})
+
+
 def structural_modes(parts, f_min, f_max, *, n_per_shift=None, n_modes=None, f_target=100.0, f_targets=None,
                      dedup_freq_tol_hz=0.5, mac_tol=0.99, partners=False) -> Block:
     """Axisymmetric structural modes (m = 0): multishift (n_per_shift) or one ARPACK solve (n_modes); partners: every
@@ -236,12 +262,9 @@ def structural_modes(parts, f_min, f_max, *, n_per_shift=None, n_modes=None, f_t
         params = dict(n_modes=n_modes, f_min=f_min, f_max=f_max, f_target=f_target)
     else:
         f_targets = f_targets if f_targets is not None else eig.default_shifts(f_min, f_max)
-        s_vals, phi = eig.multishift(K, M, C, f_targets, n_per_shift, hysteretic)
-        s_vals, phi = eig.mac_deduplicate(s_vals, phi, freq_tol_rad=2.0 * np.pi * dedup_freq_tol_hz,
-                                          mac_tol=mac_tol)
-        lower = _lower(K, M, C, hysteretic, viscous, partners,
-                       lambda half: eig.multishift(K, M, C, f_targets, n_per_shift, hysteretic, half))
-        params = dict(n_modes_per_shift=n_per_shift, n_shifts=len(f_targets), f_min=f_min, f_max=f_max)
+        s_vals, phi, lower, said = _multishift(K, M, C, hysteretic, viscous, partners, f_targets, n_per_shift,
+                                               dedup_freq_tol_hz, mac_tol)
+        params = dict(n_modes_per_shift=n_per_shift, n_shifts=len(f_targets), f_min=f_min, f_max=f_max, **said)
     coil = np.asarray(s.F, float).reshape(-1) if s.F is not None else None
     return _structural_block(s, parts, "m0", 0, s_vals, phi, K, M, C, hysteretic, viscous, f_min, f_max, params,
                              partners, lower, coil)
@@ -269,11 +292,10 @@ def fourier_modes(parts, m, f_min, f_max, n_per_shift=20, f_targets=None, dedup_
     C, hysteretic, viscous = _damping(K, C)
     log.info("azimuthal order m = %d: %d DOF (3 per node), %d after constraints", m, s.meca.matrix_size, K.shape[0])
     f_targets = f_targets if f_targets is not None else eig.default_shifts(f_min, f_max)
-    s_vals, phi = eig.multishift(K, M, C, f_targets, n_per_shift, hysteretic)
-    s_vals, phi = eig.mac_deduplicate(s_vals, phi, freq_tol_rad=2.0 * np.pi * dedup_freq_tol_hz, mac_tol=mac_tol)
-    lower = _lower(K, M, C, hysteretic, viscous, partners,
-                   lambda half: eig.multishift(K, M, C, f_targets, n_per_shift, hysteretic, half))
-    params = dict(azimuthal_order=m, n_modes_per_shift=n_per_shift, n_shifts=len(f_targets), f_min=f_min, f_max=f_max)
+    s_vals, phi, lower, said = _multishift(K, M, C, hysteretic, viscous, partners, f_targets, n_per_shift,
+                                           dedup_freq_tol_hz, mac_tol)
+    params = dict(azimuthal_order=m, n_modes_per_shift=n_per_shift, n_shifts=len(f_targets), f_min=f_min, f_max=f_max,
+                  **said)
     coil = np.zeros(K.shape[0]) if select(parts, "coil") else None
     return _structural_block(s, parts, f"m{m}", m, s_vals, phi, K, M, C, hysteretic, viscous, f_min, f_max,
                              params, partners, lower, coil)
