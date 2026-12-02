@@ -69,6 +69,27 @@ def test_signals(tmp_path):
         lp.signals.multitone([])
 
 
+def test_tone_burst():
+    """lp.signals.burst: `cycles` periods under a Hann window, then silence — what example 02 built by hand — and a
+    block of the schema, so a document holds it as four numbers (not thousands of samples)."""
+    from loudpy import schema
+    fs, f0, cycles, peak, T = 48_000.0, 600.0, 5, 2.0, 0.030
+    sig, rate = lp.signals.burst(f0, cycles=cycles, fs=fs, amplitude=peak, duration=T)
+    t = np.arange(int(T * fs)) / fs                                     # (example 02's own construction)
+    n = int(cycles / f0 * fs)
+    window = np.zeros_like(t)
+    window[:n] = np.sin(np.pi * np.arange(n) / n) ** 2
+    np.testing.assert_allclose(sig[:len(t)], peak * window * np.sin(2 * np.pi * f0 * t), atol=1e-12)
+    assert rate == fs and len(sig) == len(t) + 1 and sig[-1] == 0.0 and np.abs(sig).max() <= peak
+    alone, _ = lp.signals.burst(f0, cycles=cycles, fs=fs)
+    assert len(alone) == n + 1
+    node = {"type": "signals.burst", "params": {"f": f0, "cycles": cycles, "fs": fs, "amplitude": peak, "duration": T}}
+    built, rate2 = schema.build(node)
+    np.testing.assert_array_equal(built, sig)
+    with pytest.raises(lp.errors.ModelError, match="cycles"):
+        lp.signals.burst(f0, cycles=0)
+
+
 def test_progress_callback(tmp_path):
     model = api.speaker_model(size=3e-3)
     model.mesh(tmp_path / "spk.msh")

@@ -13,7 +13,9 @@ Where results go, and what made them — one convention for scripts and the inte
 The stamp (Results.provenance) is {"study", "simulation", "fingerprint"}: the fingerprint is the simulation document's
 (<folder>/<name>.loudpy.json, lp.Document.fingerprint("study:<name>")) when the folder has one holding that study — the
 interface and lp.Workspace then know whether the result is current; a script without a document still records its
-study and simulation. The simulation is the folder's document name, else the folder's name.
+study and simulation. The simulation is the folder's document name, else the folder's name. A folder may hold
+several simulations (<name>.loudpy.json each, results/<name>/ each): a study built from its document
+(lp.Document.study) carries its stamp, and its results go to that simulation's folder.
 """
 from __future__ import annotations
 
@@ -26,10 +28,11 @@ RESULTS = "results"
 SUFFIX = ".h5"
 
 
-def _document(folder: Path):
-    """The simulation document of a folder (its <name>.loudpy.json), or None (loudpy.document's, by name)."""
+def _document(folder: Path, name: str | None = None):
+    """The simulation document of a folder (<name>.loudpy.json; no name: its only one), or None (loudpy.document's,
+    by name)."""
     from loudpy import hooks
-    return hooks.call("folder_document", folder)
+    return hooks.call("folder_document", folder, name)
 
 
 def simulation_of(folder) -> str:
@@ -47,8 +50,10 @@ def result_path(folder, name: str, study=None, simulation: str | None = None, st
     if not str(name).strip() or any(c in str(name) for c in "/\\"):
         raise ResultsError(f"a study name for the result file, got {name!r}")
     folder = Path(folder)
-    sim = simulation or simulation_of(folder)
-    if study is not None:
+    made = getattr(study, "provenance", None) or {}
+    own = made.get("study") == name and "fingerprint" in made           # (a study from its document: its stamp)
+    sim = simulation or (made.get("simulation") if own else None) or simulation_of(folder)
+    if study is not None and not own:
         study.provenance = provenance(folder, name, sim)
     base = folder / RESULTS / sim
     base.mkdir(parents=True, exist_ok=True)
@@ -65,7 +70,7 @@ def provenance(folder, study: str, simulation: str | None = None) -> dict:
     """What a result of `study` saved in `folder` is stamped with: {"study", "simulation"} and, when the folder's
     document holds that study, its "fingerprint"."""
     folder = Path(folder)
-    doc = _document(folder)
+    doc = _document(folder, simulation)
     out: dict = {"study": study, "simulation": simulation or (doc.name if doc is not None else folder.resolve().name)}
     if doc is not None and any(s.get("name") == study for s in doc.studies):
         try:
@@ -88,9 +93,11 @@ def stamp(results, made: dict) -> None:
 def save(results, folder, name: str, simulation: str | None = None) -> Path:
     """Write results where the convention puts them, stamped (the module docstring); returns the path."""
     from loudpy.results.schema import write
-    path = result_path(folder, name, simulation=simulation)
     made = getattr(results, "provenance", None) or {}
-    if made.get("study") != name or "fingerprint" not in made:
+    own = made.get("study") == name and "fingerprint" in made           # (stamped by its document: kept)
+    simulation = simulation or (made.get("simulation") if own else None)
+    path = result_path(folder, name, simulation=simulation)
+    if not own:
         stamp(results, provenance(folder, name, simulation))
     write(results, path)
     return path

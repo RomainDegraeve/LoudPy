@@ -440,10 +440,12 @@ class Document:
 RESERVED = {"model", "scene", "cabinet", "study", "res", "lp", "np", "Path", "HERE", "sys"}   # the script's names
 
 
-def folder_document(folder) -> "Document | None":
-    """The simulation document of a folder (its <name>.loudpy.json), or None (none, or one being written)."""
-    found = sorted(Path(folder).glob(f"*{SUFFIX}"))
-    if not found:
+def folder_document(folder, name: str | None = None) -> "Document | None":
+    """The simulation document of a folder: <name>.loudpy.json, or with no name its only one — None when there is
+    none, several and no name says which, or one being written."""
+    found = [Path(folder) / f"{name}{SUFFIX}"] if name else sorted(Path(folder).glob(f"*{SUFFIX}"))
+    found = [p for p in found if p.is_file()]
+    if len(found) != 1:
         return None
     try:
         return Document.load(found[0])

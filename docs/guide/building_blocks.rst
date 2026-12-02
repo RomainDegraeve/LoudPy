@@ -1396,6 +1396,46 @@ A sine of frequency f [Hz] over `periods` periods (or `duration` [s]); (signal, 
      - ``None``
      - length (empty: periods / f) Range: > 0.
 
+``lp.signals.burst``
+^^^^^^^^^^^^^^^^^^^^
+
+A tone burst: `cycles` periods of a sine of frequency f [Hz] under a Hann window (sin²: it starts and ends smoothly, little energy outside f), then silence up to `duration` [s] (default: the burst alone); (signal, fs).
+
+.. list-table::
+   :header-rows: 1
+   :widths: 18 14 8 16 44
+
+   * - parameter
+     - value
+     - unit
+     - default
+     - meaning
+   * - ``f``
+     - number
+     - Hz
+     - required
+     - frequency Range: > 0.
+   * - ``cycles``
+     - number
+     - 
+     - ``5.0``
+     - periods under the Hann window Range: > 0.
+   * - ``fs``
+     - number
+     - Hz
+     - ``48000.0``
+     - sampling rate Range: > 0.
+   * - ``amplitude``
+     - number
+     - 
+     - ``1.0``
+     - peak value (N for a Force)
+   * - ``duration``
+     - number
+     - s
+     - ``None``
+     - length (empty: the burst alone) Range: > 0.
+
 ``lp.signals.multitone``
 ^^^^^^^^^^^^^^^^^^^^^^^^
 

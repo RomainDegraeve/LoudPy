@@ -95,6 +95,33 @@ def test_target_readiness_study_results_and_save(tmp_path, mesh_dir):
     assert np.isfinite(res.impedance().values).all()
 
 
+def test_several_simulations_in_one_folder(tmp_path, mesh_dir):
+    """A folder may hold several simulations (an example with two models): each document its own name, its results in
+    results/<name>/ — a study built from its document files them there, stamped (fingerprint: current); a folder's
+    document is found by name (no name and several: none, not a guess); each workspace lists its own results."""
+    from loudpy.document import folder_document
+    from loudpy.results import files
+    model = api._meshed(api.plate_model(), mesh_dir, "plate")
+    folder = tmp_path / "two"
+    docs = {}
+    for name, f_max in (("low", 2000.0), ("high", 3000.0)):
+        docs[name] = lp.Document.of(model, studies=[{"name": f"modes_{name}", "type": "Modes",
+                                                    "params": {"f_max": f_max, "f_min": 10.0}}], name=name)
+        docs[name].save(folder / f"{name}.loudpy.json")
+    assert folder_document(folder) is None and folder_document(folder, "low").name == "low"
+    for name, doc in docs.items():
+        study, kw = doc.study(f"modes_{name}", model)
+        study.solve(**kw)
+        path = study.save(folder, name=f"modes_{name}")
+        assert path.parent == folder / "results" / name                    # (its simulation's folder)
+        assert files.provenance(folder, f"modes_{name}", name)["fingerprint"] == \
+            doc.fingerprint(f"study:modes_{name}")
+    for name in docs:
+        ws = lp.Workspace(lp.Document.load(folder / f"{name}.loudpy.json"), folder)
+        states = {e["study"]: e["state"] for e in ws.results()}
+        assert states == {f"modes_{name}": "current"}                       # (not the other one's, as orphans)
+
+
 def test_tracked_edits_and_library_files(tmp_path, mesh_dir):
     ws, model = _workspace(tmp_path, mesh_dir)
     lib = ws.folder / "spk_materials.json"

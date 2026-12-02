@@ -2,6 +2,7 @@
 Drive signals for lp.Transient (a force on the coil, lp.Force(signal, fs=…)): each function returns (signal, fs).
 
     sig, fs = lp.signals.sine(200.0, periods=5, fs=48000, amplitude=1.0)
+    sig, fs = lp.signals.burst(600.0, cycles=5, duration=0.03, amplitude=2.0)   a Hann-windowed tone burst, then silence
     sig, fs = lp.signals.multitone([50, 120, 330], duration=0.1, fs=48000)     equal amplitudes, low crest factor
     sig, fs = lp.signals.wav("burst.wav", duration=0.05, amplitude=2.0)       first channel, scaled to ±amplitude
     lp.Transient(model, drive=lp.Force(sig, fs=fs)).solve(n_steps=len(sig) - 1)
@@ -16,7 +17,7 @@ import numpy as np
 
 from loudpy.errors import ModelError
 
-__all__ = ["sine", "multitone", "wav"]
+__all__ = ["sine", "burst", "multitone", "wav"]
 
 
 def _times(duration: float, fs: float) -> np.ndarray:
@@ -35,6 +36,23 @@ def sine(f: float, periods: float = 5.0, fs: float = 48000.0, amplitude: float =
         raise ModelError(f"signals.sine: periods must be > 0, got {periods!r}")
     t = _times(duration if duration else periods / f, fs)
     return amplitude * np.sin(2 * np.pi * f * t), float(fs)
+
+
+def burst(f: float, cycles: float = 5.0, fs: float = 48000.0, amplitude: float = 1.0, duration: float | None = None):
+    """A tone burst: `cycles` periods of a sine of frequency f [Hz] under a Hann window (sin²: it starts and ends
+    smoothly, little energy outside f), then silence up to `duration` [s] (default: the burst alone); (signal, fs)."""
+    if not f > 0:
+        raise ModelError(f"signals.burst: f must be > 0 Hz, got {f!r}")
+    if not cycles > 0:
+        raise ModelError(f"signals.burst: cycles must be > 0, got {cycles!r}")
+    if duration is not None and not duration > 0:
+        raise ModelError(f"signals.burst: duration must be > 0 s (or None: the burst alone), got {duration!r}")
+    t = _times(duration if duration else cycles / f, fs)
+    n = int(round(cycles / f * fs))                                   # samples of the burst
+    window = np.zeros(len(t))
+    k = min(n, len(t))
+    window[:k] = np.sin(np.pi * np.arange(k) / n) ** 2
+    return amplitude * window * np.sin(2 * np.pi * f * t), float(fs)
 
 
 def multitone(freqs, duration: float | None = None, fs: float = 48000.0, amplitude: float = 1.0,

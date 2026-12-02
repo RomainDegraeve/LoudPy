@@ -363,8 +363,10 @@ class Workspace:
         """The result files of the simulation (results/, recursively): {"name", "path", "study", "fingerprint",
         "state"} — state "current" (made by a study as it is now), "out of date" (its study or what it depends on
         changed since), "orphan" (made by a study this simulation does not have), "unknown" (no provenance: made
-        otherwise)."""
+        otherwise). A folder holding several simulations: this one's results only (results/<its name>/)."""
         base = self.folder / folder
+        if len(list(self.folder.glob(f"*{SUFFIX}"))) > 1:
+            base = base / self.document.name
         return [self.result(p) for p in (sorted(base.rglob("*.h5")) if base.exists() else [])]
 
     def result(self, path) -> dict:

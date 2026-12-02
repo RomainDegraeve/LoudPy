@@ -495,7 +495,7 @@ def _selector_blocks() -> list[Block]:
 
 
 def _study_blocks() -> list[Block]:
-    """The blocks of studies, their options and signals."""
+    """The blocks of studies and their options."""
     import loudpy as lp
     return [
         # studies
@@ -593,6 +593,13 @@ def _study_blocks() -> list[Block]:
             _p("fields", "texts", help="fields kept (empty: all)", optional=True),
             _p("every", "integer", help="keep every n-th entry", min=0, example=1),
             _p("probes", "mapping", "m", "{name: point}: recorded at every entry", optional=True)]),
+    ]
+
+
+def _signal_blocks() -> list[Block]:
+    """The blocks of the transient signals."""
+    import loudpy as lp
+    return [
         # transient signals
         _make("signals.sine", "signals", lp.signals.sine, [
             _p("f", "number", "Hz", "frequency", min=0, example=200.0),
@@ -600,6 +607,12 @@ def _study_blocks() -> list[Block]:
             _p("fs", "number", "Hz", "sampling rate", min=0),
             _p("amplitude", "number", help="peak value (N for a Force)"),
             _p("duration", "number", "s", "length (empty: periods / f)", optional=True, min=0)]),
+        _make("signals.burst", "signals", lp.signals.burst, [
+            _p("f", "number", "Hz", "frequency", min=0, example=600.0),
+            _p("cycles", "number", help="periods under the Hann window", min=0),
+            _p("fs", "number", "Hz", "sampling rate", min=0),
+            _p("amplitude", "number", help="peak value (N for a Force)"),
+            _p("duration", "number", "s", "length (empty: the burst alone)", optional=True, min=0)]),
         _make("signals.multitone", "signals", lp.signals.multitone, [
             _p("freqs", "numbers", "Hz", "the tones (Schroeder phases)", example=[50.0, 120.0, 330.0]),
             _p("duration", "number", "s", "length (empty: periods of the lowest tone)", optional=True, min=0),
@@ -821,7 +834,7 @@ def _scene_air_blocks() -> list[Block]:
 def _catalog() -> dict[str, Block]:
     """Every block of the library, by type (one function per section above)."""
     blocks = [*_model_blocks(), *_material_blocks(), *_circuit_blocks(), *_selector_blocks(), *_study_blocks(),
-              *_scene_blocks(), *_scene_air_blocks()]
+              *_signal_blocks(), *_scene_blocks(), *_scene_air_blocks()]
     return {b.type: b for b in blocks}
 
 
