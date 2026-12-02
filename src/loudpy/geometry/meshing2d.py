@@ -181,7 +181,7 @@ class MeshManager:
     def __init__(self, source, domains: list[DomainSizing], plan: list[DomainPlan], mesh_order: int = 2,
                  grading: float | None = DEFAULT_MESH_GRADING, interfaces: list[str] | None = None,
                  deterministic: bool = False, groups: dict[str, Any] | None = None,
-                 pml: list[PMLBase] | None = None, size_field: str | None = None, warn_thin: bool = True):
+                 pml: list[PMLBase] | None = None, size_field: str | None = None, warn_thin: bool = True) -> None:
         self.source = source          # geometry.sources.GeometrySource
         self.size_field = size_field  # a gmsh size view (.pos, loudpy.fem.adapt), combined (Min) with the sizes
         self.warn_thin = warn_thin    # say when a solid's size leaves fewer than ELEMENTS_ACROSS across a part
@@ -356,7 +356,7 @@ class MeshManager:
     # HELPER METHODS (PRIVATE)
     # =========================================================================
 
-    def _initialize_gmsh(self, show_gui: bool):
+    def _initialize_gmsh(self, show_gui: bool) -> None:
         gmsh.initialize()
         gmsh.option.setNumber("General.Terminal", 1 if show_gui else 0)
         gmsh.option.setNumber("General.NumThreads", 0)
@@ -531,7 +531,7 @@ class MeshManager:
             surfaces_by_obj[i1["obj"]].append(s)
         return surfaces
 
-    def _assign_physical_groups(self, surfaces_list: list[tuple[int, str]]):
+    def _assign_physical_groups(self, surfaces_list: list[tuple[int, str]]) -> None:
         """One physical surface group per name (with all its surfaces), in order of appearance."""
         from loudpy.geometry.sources import drop_physical_groups
         drop_physical_groups(gmsh, 2)
@@ -618,7 +618,7 @@ class MeshManager:
                                     t / obj.size, t * 1e3, ELEMENTS_ACROSS)
         return out
 
-    def _apply_mesh_sizes(self, surfaces_by_obj: dict):
+    def _apply_mesh_sizes(self, surfaces_by_obj: dict) -> None:
         restrict_fields = []
         self._sizes = self._solid_sizes(surfaces_by_obj)
         for (_obj, s), size in self._sizes.items():
@@ -639,7 +639,7 @@ class MeshManager:
             gmsh.model.mesh.field.setNumbers(min_field, "FieldsList", size_fields)
             gmsh.model.mesh.field.setAsBackgroundMesh(min_field)
 
-    def _configure_and_generate_mesh(self, msh_path: str, write_mesh_file:bool):
+    def _configure_and_generate_mesh(self, msh_path: str, write_mesh_file:bool) -> None:
         gmsh.option.setNumber("General.NumThreads", 1 if self.deterministic else multiprocessing.cpu_count())
         gmsh.option.setNumber("Mesh.Binary", 1)
         gmsh.option.setNumber("Mesh.Optimize", 1)

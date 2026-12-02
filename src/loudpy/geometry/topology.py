@@ -26,7 +26,7 @@ def edge_key(a, b) -> tuple[int, int]:
 class EdgeSides:
     """The triangles of a list of region parts (objects with node_tags, node_coords, tri), by edge."""
 
-    def __init__(self, regions):
+    def __init__(self, regions) -> None:
         self.regions = list(regions)
         self._sides: dict[tuple[int, int], list[tuple[int, np.ndarray]]] = {}
         for k, part in enumerate(self.regions):

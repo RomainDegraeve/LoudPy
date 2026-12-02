@@ -16,6 +16,8 @@ a point, several points or one of these selections.
 """
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 import numpy as np
 
 _AXES = {"x": (1.0, 0.0, 0.0), "y": (0.0, 1.0, 0.0), "z": (0.0, 0.0, 1.0)}
@@ -42,16 +44,16 @@ class Selection:
 class Point(Selection):
     """One point: (r, z) in 2D, (x, y, z) in 3D."""
 
-    def __init__(self, *xyz):
+    def __init__(self, *xyz) -> None:
         self.xyz = np.asarray(xyz[0] if len(xyz) == 1 else xyz, float).ravel()
 
-    def points(self, d):
+    def points(self, d: int) -> np.ndarray:
         return self.xyz[None, :d] if len(self.xyz) >= d else np.r_[self.xyz, np.zeros(d - len(self.xyz))][None]
 
     def describe(self):
         return "(" + ", ".join(f"{v:g}" for v in self.xyz) + ") m"
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return f"Point{tuple(float(v) for v in self.xyz)}"
 
 
@@ -61,22 +63,22 @@ class Points(Selection):
     dim = "point"
     outside = "nearest"
 
-    def __init__(self, points, labels=None):
+    def __init__(self, points, labels=None) -> None:
         self.xyz = np.atleast_2d(np.asarray(points, float))
         self.labels = np.asarray(labels if labels is not None else
                                  ["(" + ", ".join(f"{v:g}" for v in p) + ")" for p in self.xyz])
 
-    def points(self, d):
+    def points(self, d: int) -> np.ndarray:
         return self.xyz[:, :d]
 
     @property
     def coord(self):
         return self.labels
 
-    def describe(self):
+    def describe(self) -> str:
         return f"{len(self.xyz)} points"
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return f"Points({len(self.xyz)})"
 
 
@@ -86,15 +88,15 @@ class Arc(Selection):
     2D (axisymmetric, r–z): the axis is z, θ toward +r:  (r, z) = center + R (sin θ, cos θ).
     3D: `axis` (0°) and `toward` (+90°) set the plane: "x", "y", "z" or vectors.
     """
-    dim = "angle"
+    dim: str | None = "angle"                                         # (lp.Polar at one angle: None)
 
-    def __init__(self, radius, angles, center=None, axis="z", toward="x"):
+    def __init__(self, radius, angles, center=None, axis="z", toward="x") -> None:
         self.radius = float(radius)
         self.angles = np.atleast_1d(np.asarray(angles, float))
         self.center = None if center is None else np.asarray(center, float)
         self.axis, self.toward = axis, toward
 
-    def points(self, d):
+    def points(self, d: int) -> np.ndarray:
         th = np.deg2rad(self.angles)
         if d == 2:
             c = np.zeros(2) if self.center is None else self.center[:2]
@@ -109,17 +111,17 @@ class Arc(Selection):
     def coord(self):
         return self.angles
 
-    def describe(self):
+    def describe(self) -> str:
         return f"R = {self.radius:g} m"
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return f"Arc(R={self.radius:g}, {len(self.angles)} angles {self.angles.min():g}–{self.angles.max():g}°)"
 
 
 class Polar(Arc):
     """One point (one angle) or an arc (several angles) at `radius` from the centre; see Arc."""
 
-    def __init__(self, radius, angle, center=None, axis="z", toward="x"):
+    def __init__(self, radius, angle, center=None, axis="z", toward="x") -> None:
         super().__init__(radius, angle, center, axis, toward)
         self.single = np.ndim(angle) == 0
         if self.single:
@@ -137,10 +139,10 @@ class Line(Selection):
     """n points from `start` to `end`; dimension "s", the distance from `start` [m]."""
     dim = "s"
 
-    def __init__(self, start, end, n: int = 100):
+    def __init__(self, start, end, n: int = 100) -> None:
         self.start, self.end, self.n = np.asarray(start, float), np.asarray(end, float), int(n)
 
-    def points(self, d):
+    def points(self, d: int) -> np.ndarray:
         a, b = self.start[:d], self.end[:d]
         return a + np.linspace(0.0, 1.0, self.n)[:, None] * (b - a)
 
@@ -148,10 +150,10 @@ class Line(Selection):
     def coord(self):
         return np.linspace(0.0, np.linalg.norm(self.end - self.start), self.n)
 
-    def describe(self):
+    def describe(self) -> str:
         return f"line {tuple(self.start)} → {tuple(self.end)}"
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return f"Line({tuple(self.start)} → {tuple(self.end)}, n={self.n})"
 
 
@@ -168,7 +170,7 @@ class Plane(Selection):
     """
     outside = "nan"
 
-    def __init__(self, origin, u, v, n=(60, 60)):
+    def __init__(self, origin, u, v, n=(60, 60)) -> None:
         self.origin, self.u, self.v = (np.asarray(x, float) for x in (origin, u, v))
         nu, nv = (int(n), int(n)) if np.ndim(n) == 0 else (int(n[0]), int(n[1]))
         if nu < 2 or nv < 2:
@@ -195,7 +197,7 @@ class Plane(Selection):
         w, h = (float(size), float(size)) if np.ndim(size) == 0 else (float(size[0]), float(size[1]))
         return cls(c - 0.5 * w * e1 - 0.5 * h * e2, w * e1, h * e2, n)
 
-    def points(self, d):
+    def points(self, d: int) -> np.ndarray:
         nu, nv = self.n
         a, b = np.linspace(0.0, 1.0, nu), np.linspace(0.0, 1.0, nv)
         o, u, v = self.origin[:d], self.u[:d], self.v[:d]
@@ -219,13 +221,13 @@ class Plane(Selection):
         return float(self.origin[k]) if np.dot(e, np.eye(len(e))[k]) > 0 else 0.0
 
     @property
-    def coord(self):
+    def coord(self) -> None:
         return None
 
-    def describe(self):
+    def describe(self) -> str:
         return f"plane {self.names[0]}–{self.names[1]} ({self.n[0]} × {self.n[1]} points)"
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return f"Plane(origin={tuple(self.origin)}, u={tuple(self.u)}, v={tuple(self.v)}, n={self.n})"
 
 
@@ -269,7 +271,7 @@ class On(Selection):
     surface or volume of revolution) or "max" (the largest modulus). For res.probe / pressure / spl / displacement
     / velocity / acceleration (axisymmetric results)."""
 
-    def __init__(self, name, reduce: str | None = None, curves=None, groups=None):
+    def __init__(self, name, reduce: str | None = None, curves=None, groups=None) -> None:
         """name: a part, or several (a list: their union — curves, or domains). 2D, parts the results do not store
         (a curve clicked in the interface, a selection made after the study): curves {name: its segments (m, 2, 2),
         (r, z) pairs — found on each block's mesh}, groups {name: [mesh groups]} (domains)."""
@@ -281,7 +283,7 @@ class On(Selection):
         self.groups = {str(k): [str(g) for g in v] for k, v in dict(groups or {}).items()}
         self.dim = None if reduce else "s"
 
-    def points(self, d):
+    def points(self, d: int) -> np.ndarray:
         raise ValueError(f"{self!r} is a named part, not points: it is for res.probe / pressure / displacement … "
                          f"(not a field's .at or a far field)")
 
@@ -289,11 +291,14 @@ class On(Selection):
         name = " + ".join(map(str, self.name)) if isinstance(self.name, (list, tuple)) else f"{self.name}"
         return name + (f" ({self.reduce})" if self.reduce else "")
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return f"On({self.name!r}" + (f", reduce={self.reduce!r})" if self.reduce else ")")
 
 
-def as_selection(at) -> Selection:
+type At = Selection | Sequence[float] | Sequence[Sequence[float]] | np.ndarray   # where results are read
+
+
+def as_selection(at: At) -> Selection:
     """A Selection from a point, an (n, d) array of points, or a Selection."""
     if isinstance(at, Selection):
         return at

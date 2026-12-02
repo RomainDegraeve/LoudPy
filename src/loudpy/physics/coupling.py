@@ -28,7 +28,7 @@ class FsiAssembler(SparseAssemblerBase):
     PTS_PER_EDGE = 3
     PTS_PER_TRI = 6
 
-    def __init__(self, interfaces, meca_assembler, acou_assembler):
+    def __init__(self, interfaces, meca_assembler, acou_assembler) -> None:
         interfaces = select(interfaces, "fluid_structure")
         self.interfaces = interfaces
         self.meca_unique = meca_assembler.unique_tags

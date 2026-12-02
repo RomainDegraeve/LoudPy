@@ -169,7 +169,7 @@ def dashed(a, b, dash: float = 0.008):
 class View3D:
     """An off-screen 3D scene drawn into matplotlib axes (see the module docstring)."""
 
-    def __init__(self, size=(900, 700), background: str = "white", smooth: bool = True):
+    def __init__(self, size=(900, 700), background: str = "white", smooth: bool = True) -> None:
         self.size, self.background, self.smooth = tuple(size), background, smooth
         self.items: list = []
         self.bars: list = []
@@ -279,7 +279,7 @@ class View3D:
         pl.close()
         return np.asarray(img)
 
-    def interactive(self, title: str | None = None):
+    def interactive(self, title: str | None = None) -> None:
         """Open the scene in a window to turn, zoom and pan (in Jupyter: inline, with pyvista's notebook backend);
         returns when the window is closed."""
         pl = self.plotter(off_screen=False, scalar_bars=True)
@@ -386,7 +386,7 @@ def _gltf_to_glb(src, dst) -> None:
     Path(dst).write_bytes(out)
 
 
-def colorbars_for(fig, axes, bars, **kwargs):
+def colorbars_for(fig, axes, bars, **kwargs) -> None:
     """Matplotlib colour bars (cmap, clim, label, …) for one axes or several (shared)."""
     from matplotlib.cm import ScalarMappable
     from matplotlib.colors import Normalize

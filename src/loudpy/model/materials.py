@@ -208,7 +208,7 @@ RHO_AIR, C_AIR = STANDARD_AIR.rho, STANDARD_AIR.c      # air at 20 °C, 101.325 
 class MaterialLibrary(Mapping):
     """Read-only mapping name → Material, loaded from a JSON library (format 2, or format 1)."""
 
-    def __init__(self, materials: dict[str, Material], path: Path | None = None):
+    def __init__(self, materials: dict[str, Material], path: Path | None = None) -> None:
         self._m = dict(materials)
         self.path = Path(path) if path is not None else None
 
@@ -238,7 +238,7 @@ class MaterialLibrary(Mapping):
     def __iter__(self):
         return iter(self._m)
 
-    def __len__(self):
+    def __len__(self) -> int:
         return len(self._m)
 
     def with_(self, *materials: Material, path=None) -> MaterialLibrary:
@@ -256,7 +256,7 @@ class MaterialLibrary(Mapping):
         """The Material itself, or the library's material of that name."""
         return material if isinstance(material, Material) else self[material]
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return f"MaterialLibrary({len(self)} materials from {self.path})"
 
 
@@ -280,10 +280,10 @@ class _DefaultLibrary(Mapping):
     def __iter__(self):
         return iter(self._get())
 
-    def __len__(self):
+    def __len__(self) -> int:
         return len(self._get())
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return repr(self._get())
 
 

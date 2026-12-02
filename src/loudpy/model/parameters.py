@@ -58,7 +58,7 @@ class P:
     def __sub__(self, k):
         return self + (-float(k))
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         s = f"P({self.name!r})"
         if self.scale != 1.0:
             s = f"{self.scale:g}*{s}"
@@ -70,7 +70,7 @@ class P:
 class Parameters(Mapping):
     """Named real values (SI units). Immutable: with_(**changes) gives a new set."""
 
-    def __init__(self, **values):
+    def __init__(self, **values) -> None:
         def ok(v):
             try:
                 return np.isfinite(float(v)) and not isinstance(v, (str, bytes, bool))
@@ -87,7 +87,7 @@ class Parameters(Mapping):
     def __iter__(self):
         return iter(self._values)
 
-    def __len__(self):
+    def __len__(self) -> int:
         return len(self._values)
 
     def with_(self, **changes) -> Parameters:
@@ -97,7 +97,7 @@ class Parameters(Mapping):
             raise ModelError(f"unknown parameters {sorted(unknown)}; parameters: {sorted(self._values)}")
         return Parameters(**{**self._values, **changes})
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return "Parameters(" + ", ".join(f"{k}={v:g}" for k, v in self._values.items()) + ")"
 
     def __eq__(self, other):

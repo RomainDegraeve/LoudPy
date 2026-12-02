@@ -10,7 +10,8 @@ the model, results and plotting layers.
                                   and its Chromium: pip install playwright; playwright install chromium)
     pytest -n 4 --dist loadfile --slow
                                   the same, in 4 processes (pytest-xdist; each test file runs whole in one of them,
-                                  its module fixtures computed once): what tools/check.sh --full runs
+                                  its module fixtures computed once — the files of SPREAD by parameter): what
+                                  tools/check.sh --full runs
     pytest --update-reference     (re)write the reference files from the current code
     pytest --slow --verification-report docs/guide/verification_report.rst
                                   write the verification report from the numbers the tests measured
@@ -106,6 +107,33 @@ def pytest_sessionfinish(session, exitstatus):
         print(f"\nERROR: committed meshes were rewritten during the tests: {changed}\n"
               f"(a model no longer matches the mesh signature). Restore them with "
               f"`git checkout tests/data/meshes` and fix the model or the signature.")
+
+
+# Long test files whose parametrized tests a parallel run (--dist loadfile) spreads over its workers, one work unit per
+# parameter (their module fixtures then computed where needed: make them lazy); every other test stays with its file.
+SPREAD = ("tests/test_plot_contract.py",)
+
+
+def work_unit(nodeid: str) -> str:
+    """The work unit of a test in a parallel run: its file, or for a parametrized test of a SPREAD file, its file and
+    parameter ("tests/test_plot_contract.py[modes]")."""
+    file, _, rest = nodeid.partition("::")
+    if file in SPREAD and rest.endswith("]") and "[" in rest:
+        return f"{file}[{rest[rest.index('[') + 1:-1]}]"
+    return file
+
+
+@pytest.hookimpl(optionalhook=True)                 # (pytest-xdist's hook: absent when it is not installed)
+def pytest_xdist_make_scheduler(config, log):
+    """--dist loadfile with the SPREAD files split by parameter (work_unit); any other --dist: xdist's own."""
+    if config.getvalue("dist") != "loadfile":
+        return None
+    from xdist.scheduler import LoadFileScheduling
+
+    class Spread(LoadFileScheduling):
+        def _split_scope(self, nodeid: str) -> str:
+            return work_unit(nodeid)
+    return Spread(config, log)
 
 
 @pytest.hookimpl(optionalhook=True)                 # (pytest-xdist's hook: absent when it is not installed)

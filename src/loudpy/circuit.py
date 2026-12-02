@@ -309,7 +309,7 @@ def _nodes(p) -> tuple:
 class Circuit:
     """The electrical side of a loudspeaker (module docstring): parts on named nodes, "0" the ground."""
 
-    def __init__(self, *parts):
+    def __init__(self, *parts) -> None:
         self.parts: list = []
         self.add(*parts)
 
@@ -335,7 +335,7 @@ class Circuit:
                 return p
         raise KeyError(f"no part {name!r} (parts: {[p.name for p in self.parts]})")
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return f"Circuit({', '.join(f'{type(p).__name__} {p.name}' for p in self.parts)})"
 
     # ── its unknowns ────────────────────────────────────────────────────────────────────────────────────────────
@@ -512,18 +512,18 @@ class Circuit:
         A = np.zeros((n, n), complex)
         node = {nm: i for i, nm in enumerate(self.nodes)}
 
-        def stamp(a, b, y):
+        def stamp(a, b, y) -> None:
             for i, j, sign in ((a, a, 1), (b, b, 1), (a, b, -1), (b, a, -1)):
                 if i in node and j in node:
                     A[node[i], node[j]] += sign * y
 
-        def incidence(a, b, k, sign=1.0):                          # the branch current leaves a, enters b
+        def incidence(a, b, k, sign=1.0) -> None:                          # the branch current leaves a, enters b
             if a in node:
                 A[node[a], k] += sign
             if b in node:
                 A[node[b], k] -= sign
 
-        def drop(a, b, k):                                         # v_a − v_b in the branch row
+        def drop(a, b, k) -> None:                                         # v_a − v_b in the branch row
             if a in node:
                 A[k, node[a]] += 1.0
             if b in node:
@@ -631,7 +631,7 @@ class Circuit:
 class CircuitResponse:
     """The node voltages and branch currents of a circuit over frequency (alone, or from a coupled study)."""
 
-    def __init__(self, circuit: Circuit, freqs, x):
+    def __init__(self, circuit: Circuit, freqs, x) -> None:
         self.circuit, self.frequencies, self.x = circuit, np.asarray(freqs, float), np.asarray(x, complex)
 
     def _data(self, values, quantity, **meta):

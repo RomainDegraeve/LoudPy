@@ -31,7 +31,7 @@ class SweepResults:
     kind = "sweep"
 
     def __init__(self, parameter, values=None, results: list | None = None, source=None, combine: str = "single",
-                 runs: list | None = None):
+                 runs: list | None = None) -> None:
         """SweepResults(name, values, results) (one parameter), or SweepResults(names, None, results,
         combine=…, runs=[{name: value}, …])."""
         self.results = list(results or [])
@@ -72,7 +72,7 @@ class SweepResults:
         return pd.DataFrame(self.runs, index=pd.RangeIndex(len(self.runs), name="run"))
 
     # ── access ──────────────────────────────────────────────────────────────
-    def __len__(self):
+    def __len__(self) -> int:
         return len(self.results)
 
     def __getitem__(self, i):
@@ -148,6 +148,6 @@ class SweepResults:
         write(self, path)
         return path
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         span = ", ".join(f"{k} {min(r[k] for r in self.runs):g} … {max(r[k] for r in self.runs):g}" for k in self.names)
         return f"SweepResults({len(self)} runs, {self.combine}: {span})"

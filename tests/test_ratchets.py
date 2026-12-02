@@ -30,17 +30,17 @@ AT_MOST = {                                                   # set 2026-12-02 f
     "noqa": 18,
     "complexity > 15": 17,
     # Python good practice (the rules in pyproject.toml; every other one is at 0)
-    "lint ANN001": 3064,                                      # an argument without a type
-    "lint ANN201": 437,                                       # a public function without a return type
-    "lint ANN202": 393,                                       # a private function without a return type
-    "lint ANN204": 240,                                       # __init__ and the like without -> None
-    "lint ANN003": 74,                                        # **kwargs without a type
-    "lint ANN002": 25,                                        # *args without a type
-    "lint ANN205": 12,                                        # a static method without a return type
+    "lint ANN001": 2996,                                      # an argument without a type
+    "lint ANN201": 365,                                       # a public function without a return type
+    "lint ANN202": 322,                                       # a private function without a return type
+    "lint ANN204": 92,                                       # __init__ and the like without -> None
+    "lint ANN003": 62,                                        # **kwargs without a type
+    "lint ANN002": 23,                                        # *args without a type
+    "lint ANN205": 10,                                        # a static method without a return type
     "lint ANN206": 4,                                         # a class method without a return type
     "lint E501": 111,                                         # line longer than 120
     "lint B905": 106,                                         # zip() without strict= (lengths silently cut)
-    "lint SLF001": 93,                                        # another object's private member
+    "lint SLF001": 92,                                        # another object's private member
     "lint RUF005": 55,                                        # list + [x] rather than [*list, x]
     "lint ARG001": 31,                                        # a function argument never used
     "lint ARG005": 29,                                        # a lambda argument never used

@@ -33,7 +33,7 @@ import io
 import logging
 import warnings
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
@@ -45,7 +45,13 @@ from loudpy.solvers import eigen as eig
 from loudpy.study.base import Study
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     import scipy.sparse as sp
+
+    from loudpy.model.model import Model
+    from loudpy.results.output import Output
+    from loudpy.scene.scene import Scene
 
 log = logging.getLogger("loudpy.study")
 
@@ -69,7 +75,7 @@ class Modes(Study):
         room = lp.Modes(scene, physics="acoustic").solve(f_max=300)"""
     accepts_scene = True
 
-    def __init__(self, model, physics: str | None = None):
+    def __init__(self, model: Model | Scene, physics: str | None = None) -> None:
         super().__init__(model)
         physics = physics if physics is not None else ("coupled" if self.is_scene else "structure")
         if physics not in PHYSICS:
@@ -82,10 +88,11 @@ class Modes(Study):
             raise ModelError('physics="walls": the elastic walls of an lp.Scene (scene.walls(…))')
         self.physics = physics
 
-    def solve(self, f_max: float, f_min: float = 20.0, *, orders=None, method: str = "multishift",
+    def solve(self, f_max: float, f_min: float = 20.0, *, orders: Sequence[int] | None = None,
+              method: str = "multishift",
               n_shifts: int | None = None, n_per_shift: int = 20, n_modes: int = 30, f_target: float = 100.0,
-              output=None, partners: bool = False,
-              **options) -> ModeResults:
+              output: Output | None = None, partners: bool = False,
+              **options: Any) -> ModeResults:
         """
         f_min, f_max : band of the modes [Hz]
         output       : an lp.Output (fields kept, every n-th mode, probes over the modes); 2D models
@@ -457,7 +464,7 @@ def coupled_modes(parts, f_min=20.0, f_max=5000.0, n_per_shift=30, *, dedup_freq
         return Block(ms, np.asarray(freqs), fields, {"zeta": np.asarray(zeta), "s": np.asarray(s_vals)}, params,
                      "fsi")
 
-    def checkpoint(s_list, phi_list, shifts):
+    def checkpoint(s_list, phi_list, shifts) -> None:
         b = block(np.array(s_list), np.column_stack(phi_list), shifts, quiet=True)
         tmp = f"{checkpoint_path}.partial"
         try:

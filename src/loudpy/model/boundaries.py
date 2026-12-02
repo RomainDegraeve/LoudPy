@@ -25,7 +25,7 @@ from loudpy.model.facts import Facts, Fit, register
 COMPONENTS = {"r": (0,), "z": (1,), "rz": (0, 1)}       # displacement components (0 = r, 1 = z)
 
 
-def _check_components(owner, value):
+def _check_components(owner, value) -> None:
     if value not in COMPONENTS:
         raise ModelError(f"{owner}: components must be one of {sorted(COMPONENTS)}, got {value!r}")
 

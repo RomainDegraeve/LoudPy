@@ -407,7 +407,7 @@ class PlotSpec:
         return comp
 
     @staticmethod
-    def _check_show(x, comp, show_):
+    def _check_show(x, comp, show_) -> None:
         ok = shows_for(x, comp)
         if (show_ or "auto") not in ok:
             raise ResultsError(f"show {show_!r} does not apply here: shows {ok}")

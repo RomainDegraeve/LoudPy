@@ -130,6 +130,15 @@ no_implicit_optional = true
 strict_equality = true              # a comparison that can never be true (different types) is an error
 warn_unreachable = true             # code after a return / a condition that cannot hold
 
+[[tool.mypy.overrides]]                 # every function annotated: checked strictly. A module that becomes typed joins
+module = [                              # the list, which only grows (tests/test_typing.py)
+    "loudpy.errors", "loudpy.exports", "loudpy.fem", "loudpy.geometry", "loudpy.geometry.frame", "loudpy.model",
+    "loudpy.physics",
+    "loudpy.results", "loudpy.scene", "loudpy.solvers", "loudpy.study",
+]
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+
 [[tool.mypy.overrides]]
 module = "loudpy.plot.view3d"
 disable_error_code = ["arg-type", "call-arg"]   # pyvista types its decorated Plotter methods as unbound functions

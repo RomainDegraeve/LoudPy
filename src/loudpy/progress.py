@@ -22,13 +22,13 @@ _callback: contextvars.ContextVar = contextvars.ContextVar("loudpy_progress", de
 __all__ = ["part", "set_callback", "step"]
 
 
-def set_callback(fn: Callable[[str, int, int], None] | None):
+def set_callback(fn: Callable[[str, int, int], None] | None) -> None:
     """Set (or clear, None) the function called as fn(what, i, n) at every step of a long computation run in this
     thread."""
     _callback.set(fn)
 
 
-def step(what: str, i: int, n: int = 0):
+def step(what: str, i: int, n: int = 0) -> None:
     """Report step i of n (n = 0: unknown) of `what`; does nothing without a callback."""
     fn = _callback.get()
     if fn is not None:
@@ -44,7 +44,7 @@ def part(k: int, n_parts: int, label: str = ""):
         yield
         return
 
-    def inner(what: str, i: int, n: int):
+    def inner(what: str, i: int, n: int) -> None:
         outer(f"{label}{what}", k * n + i if n else i, n_parts * n)
     token = _callback.set(inner)
     try:

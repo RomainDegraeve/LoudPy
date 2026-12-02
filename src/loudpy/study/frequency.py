@@ -13,8 +13,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
+from numpy.typing import ArrayLike
 
 from loudpy.checks import check
 from loudpy.errors import ModelError, StateError
@@ -23,6 +25,12 @@ from loudpy.model.regions import PML, Air
 from loudpy.results.results import Block, FrequencyResults
 from loudpy.study import records
 from loudpy.study.base import Study
+
+if TYPE_CHECKING:
+    from loudpy.circuit import Circuit
+    from loudpy.model.model import Model
+    from loudpy.results.output import Output
+    from loudpy.scene.scene import Scene
 
 
 @dataclass
@@ -151,7 +159,9 @@ class FrequencyResponse(Study):
         res = lp.FrequencyResponse(model, drive=lp.Force(1.0)).solve(np.geomspace(20, 20000, 200))"""
     accepts_scene = True
 
-    def __init__(self, model, drive=None, coupled: bool | None = None, reuse_factorization: bool = True):
+    def __init__(self, model: Model | Scene,
+                 drive: Force | Voltage | Circuit | dict[str, Force | Voltage] | None = None,
+                 coupled: bool | None = None, reuse_factorization: bool = True) -> None:
         super().__init__(model)
         self.drive = drive if drive is not None else Force(1.0)
         if self.is_scene:                                    # 3D scene: Force / Voltage, or one per driver
@@ -168,7 +178,7 @@ class FrequencyResponse(Study):
             raise ModelError(f"drive must be lp.Force, lp.Voltage or lp.Circuit, got {self.drive!r}")
         if isinstance(self.drive, Force) and self.drive.is_signal:
             raise ModelError("FrequencyResponse needs a harmonic Force (a complex amplitude), not a signal")
-        has_air = any(isinstance(r, Air) for r in model.regions)
+        has_air = any(isinstance(r, Air) for r in self.model.regions)
         self.coupled = has_air if coupled is None else coupled
         if self.coupled and not has_air:
             raise ModelError("coupled=True needs an air region (lp.Air) in the model")
@@ -229,7 +239,8 @@ class FrequencyResponse(Study):
         return block, bounds
 
     # ── public ─────────────────────────────────────────────────────────────
-    def solve(self, freqs, remesh: PerWavelength | None = None, store=None, output=None, **options) -> FrequencyResults:
+    def solve(self, freqs: ArrayLike, remesh: PerWavelength | None = None, store: str | Path | None = None,
+              output: Output | None = None, **options: Any) -> FrequencyResults:
         """
         Response at every frequency of `freqs` [Hz] (one block per mesh).
         Scene: store= the result file the 3D pressure field is streamed to (format 3); without it

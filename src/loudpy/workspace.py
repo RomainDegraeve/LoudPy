@@ -70,7 +70,7 @@ class Step:
 class Workspace:
     """A simulation's folder and document, edited by commands (module docstring)."""
 
-    def __init__(self, document: Document, folder=None, path=None):
+    def __init__(self, document: Document, folder=None, path=None) -> None:
         self.document = document
         self.folder = Path(folder or document.folder or Path.cwd()).resolve()
         self.document.folder = self.folder
@@ -196,7 +196,7 @@ class Workspace:
         small): part of what an undo puts back."""
         out: dict[str, bytes] = {}
 
-        def visit(node):
+        def visit(node) -> None:
             if isinstance(node, dict):
                 for v in node.values():
                     visit(v)
@@ -262,7 +262,7 @@ class Workspace:
         if callback in self._listeners:
             self._listeners.remove(callback)
 
-    def _done(self, change: Change, check: bool, node_path: str | None = None):
+    def _done(self, change: Change, check: bool, node_path: str | None = None) -> None:
         """A change made: checked (else undone and refused), recorded, said."""
         if check:
             problems = self._check_around(node_path or change.path)
@@ -287,7 +287,7 @@ class Workspace:
                     return [str(e)]
         return []
 
-    def _apply(self, change: Change):
+    def _apply(self, change: Change) -> None:
         root = self.document._root()
         if change.kind == FILE:
             if change.after is docpath.MISSING:
@@ -306,12 +306,12 @@ class Workspace:
         elif change.kind == INSERT:
             self.document.insert(change.path, docpath.snapshot(change.after), change.index)
 
-    def _record(self, step: Step):
+    def _record(self, step: Step) -> None:
         self.undos.append(step)
         del self.undos[:-self.limit]
         self.redos.clear()
 
-    def _notify(self, paths: list):
+    def _notify(self, paths: list) -> None:
         self._version += 1
         for cb in list(self._listeners):
             cb(list(paths))
@@ -412,5 +412,5 @@ class Workspace:
             (self.folder / f"{self.document.name}_ui.py").write_text(text)
         return self.path
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return f"Workspace({self.document.name!r} in {self.folder}, {len(self.undos)} undo step(s))"

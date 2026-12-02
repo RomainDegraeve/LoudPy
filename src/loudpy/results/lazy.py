@@ -12,7 +12,7 @@ import numpy as np
 
 class LazyArray:
     """A dataset of an HDF5 result file read on demand (rows, node subsets), shaped like a NumPy array."""
-    def __init__(self, path, name):
+    def __init__(self, path, name) -> None:
         self.path, self.name = str(path), name
         with h5py.File(self.path, "r") as f:
             ds = f[name]
@@ -28,7 +28,7 @@ class LazyArray:
         """Number of elements."""
         return int(np.prod(self.shape))
 
-    def __len__(self):
+    def __len__(self) -> int:
         return self.shape[0]
 
     def __getitem__(self, key):
@@ -51,7 +51,7 @@ class LazyArray:
             a = f[self.name][()]
         return a.astype(dtype) if dtype is not None else a
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return f"LazyArray({self.name} in {self.path}, shape={self.shape}, dtype={self.dtype})"
 
 
@@ -61,7 +61,7 @@ class Combination:
     responses A_k (one per coil, arrays or LazyArray of the same shape (n, …)). Indexed like an array (rows first),
     np.asarray(c) gives the whole sum.
     """
-    def __init__(self, arrays, W):
+    def __init__(self, arrays, W) -> None:
         self.arrays = list(arrays)
         self.W = np.asarray(W)
         self.shape = tuple(self.arrays[0].shape)
@@ -77,7 +77,7 @@ class Combination:
         """Number of elements."""
         return int(np.prod(self.shape))
 
-    def __len__(self):
+    def __len__(self) -> int:
         return self.shape[0]
 
     def __getitem__(self, key):
@@ -96,7 +96,7 @@ class Combination:
         a = self[:]
         return a.astype(dtype) if dtype is not None else a
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return f"Combination({len(self.arrays)} unit responses, shape={self.shape})"
 
 

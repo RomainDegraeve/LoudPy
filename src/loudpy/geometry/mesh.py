@@ -44,7 +44,7 @@ class MeshGroup:
         """Sorted node tags used by the cells of the group."""
         return np.unique(self.cells)
 
-    def __len__(self):
+    def __len__(self) -> int:
         return len(self.cells)
 
 
@@ -214,7 +214,7 @@ class Mesh:
             object.__setattr__(self, "_pos_cache", {int(t): i for i, t in enumerate(self.node_tags)})
         return self._pos_cache  # type: ignore[attr-defined]
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         by_dim = {d: len(self.names(d)) for d in sorted({g.dim for g in self.groups.values()})}
         return f"Mesh({self.n_nodes} nodes, dim {self.dim}, groups per dim {by_dim}, path={self.path!r})"
 

@@ -82,7 +82,7 @@ class LowRank:
     Used for blocks that are dense on a boundary only, never assembled.
     """
 
-    def __init__(self, shape, rows, U, core, cols=None, V=None, scale=1.0):
+    def __init__(self, shape, rows, U, core, cols=None, V=None, scale=1.0) -> None:
         self.shape = tuple(shape)
         self.rows = np.asarray(rows)
         self.cols = self.rows if cols is None else np.asarray(cols)
@@ -117,7 +117,7 @@ class Load:
 class SystemBuilder:
     """Collects fields, terms and loads; assembles A(s), the right-hand side and the polynomial form."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.fields: dict[str, Field] = {}
         self.terms: list[Term] = []
         self.loads: list[Load] = []
@@ -249,7 +249,7 @@ class BlockSolver:
     """
 
     def __init__(self, builder: SystemBuilder, small, big: str | None = None, rtol=1e-8, restart=150,
-                 maxiter=20):
+                 maxiter=20) -> None:
         self.b = builder
         self.small = [small] if isinstance(small, str) else list(small)
         self.big = big
@@ -355,13 +355,13 @@ class BlockSolver:
 FORMS = ("frequency", "symmetric")
 
 
-def _structure(b, s, parts, drive, form, extra):
+def _structure(b, s, parts, drive, form, extra) -> None:
     """Solid regions: K (complex with a loss factor), C = αM + βK, M on the field u."""
     C = s.C if s.C is not None else sp.csr_matrix(s.K.shape)
     b.add(Term("u", "u", s.K), Term("u", "u", s.M, power=2), Term("u", "u", C, power=1))
 
 
-def _air(b, s, parts, drive, form, extra):
+def _air(b, s, parts, drive, form, extra) -> None:
     """Air and PML regions: H and Q on p (frequency), −H/ρ and −Q/ρ on ψ (symmetric)."""
     if form == "frequency":
         b.add(Term("p", "p", s.H), Term("p", "p", s.Q, power=2))
@@ -369,7 +369,7 @@ def _air(b, s, parts, drive, form, extra):
         b.add(Term("psi", "psi", -s.H / s.rho), Term("psi", "psi", -s.Q / s.rho, power=2))
 
 
-def _fluid_structure(b, s, parts, drive, form, extra):
+def _fluid_structure(b, s, parts, drive, form, extra) -> None:
     """Coupling with the outward normal of the air: −Camᵀ p on u and ρ s² Cam u on p (frequency);
     Camᵀ ψ on u and Cam u on ψ, both in s¹ (symmetric)."""
     if form == "frequency":
@@ -378,7 +378,7 @@ def _fluid_structure(b, s, parts, drive, form, extra):
         b.add(Term("u", "psi", s.Cam.T, power=1), Term("psi", "u", s.Cam, power=1))
 
 
-def _radiation(b, s, parts, drive, form, extra):
+def _radiation(b, s, parts, drive, form, extra) -> None:
     """Exact DtN radiation. Frequency form: one physics.radiation.ArcDtN block on p per radiation arc (its exact
     kernel at each frequency). Symmetric form: Dk, Dc on ψ, auxiliaries φ with G, Gᵀ, Zaa, Caa (pieces computed by
     physics.systems.dtn_system, passed as extra["dtn"])."""
@@ -440,7 +440,7 @@ def circuit_terms(b, circuit, forces: dict, field: str, sparse: bool = False) ->
     b.add_load(Load("e", circuit.rhs()))
 
 
-def _coil(b, s, parts, drive, form, extra):
+def _coil(b, s, parts, drive, form, extra) -> None:
     """The drive on the coil: a force (load on u), a voltage with its circuit (field I), or a circuit
     (loudpy.circuit: its MNA unknowns, field e, its one coil on the model's coil). Nothing in the symmetric form
     (free modes)."""

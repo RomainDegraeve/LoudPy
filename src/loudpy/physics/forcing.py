@@ -18,7 +18,7 @@ class ForceAssembler:
     """Assembler of the coil force: a unit axial force shared over the coil edges (∫ N 2πr ds, normalised)."""
     PTS_PER_EDGE = 3
 
-    def __init__(self, forced_boundaries, meca, dofs_per_node=2):
+    def __init__(self, forced_boundaries, meca, dofs_per_node=2) -> None:
         forced_boundaries = select(forced_boundaries, "coil")
         self.forced_boundaries = forced_boundaries
         self.dofs_per_node = dofs_per_node

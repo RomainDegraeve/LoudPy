@@ -244,7 +244,7 @@ class ModelDescription:
     """The model description read from a result file (format 3): dict access, .tree, .parameters, .groups,
     .files, .extract(folder)."""
 
-    def __init__(self, data: dict, files: dict | None = None):
+    def __init__(self, data: dict, files: dict | None = None) -> None:
         self.data = dict(data)
         self.files = dict(files or {})
 
@@ -255,7 +255,7 @@ class ModelDescription:
         """An entry of the description (dict.get)."""
         return self.data.get(key, default)
 
-    def __contains__(self, key):
+    def __contains__(self, key) -> bool:
         return key in self.data
 
     @property
@@ -313,5 +313,5 @@ class ModelDescription:
             raise ResultsError(f"the stored script did not build a {self.data.get('kind', 'model')}")
         return obj
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return self.tree or f"ModelDescription({self.data.get('kind', '?')})"

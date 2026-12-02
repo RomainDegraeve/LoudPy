@@ -44,7 +44,12 @@ from loudpy.results.quantities import component_index, component_names, quantity
 from loudpy.results.selection import as_selection, shaped
 
 if TYPE_CHECKING:
+    import pandas as pd
+
+    from loudpy.circuit import Circuit, CircuitResponse
+    from loudpy.model.drives import Force, Voltage
     from loudpy.results.description import ModelDescription
+    from loudpy.results.selection import At
 
 PHYSICS_OF = {"u": "solid", "v": "solid", "a": "solid", "p": "air"}
 ELECTRIC_EXTRA = ("weights", "e", "I_coil", "U", "Ze", "Bl", "Re", "Le", "n", "I")    # set by the drive (redrive)
@@ -69,7 +74,7 @@ class Block:
     boundaries: dict = dc_field(default_factory=dict)  # name → {"node_tags", "edges"} on this block's meshes
     basis: dict = dc_field(default_factory=dict)      # unit responses: {"fields" | "extra": {name: [one per coil]}}
 
-    def __len__(self):
+    def __len__(self) -> int:
         return len(self.values)
 
     @property
@@ -121,7 +126,7 @@ class Results:
     real = False                                   # values are real (transients), not complex amplitudes
 
     def __init__(self, blocks: list[Block], meta: dict | None = None, boundaries: dict | None = None,
-                 source=None):
+                 source=None) -> None:
         self.blocks = list(blocks)
         self.meta = dict(meta or {})
         self.boundaries = dict(boundaries or {})     # name → {"node_tags", "edges"}
@@ -156,7 +161,7 @@ class Results:
             out += [n for n in b.fields if n not in out]
         return out
 
-    def __len__(self):
+    def __len__(self) -> int:
         return sum(len(b) for b in self.blocks)
 
     def extra(self, name: str) -> np.ndarray:
@@ -193,14 +198,14 @@ class Results:
             raise ResultsError(f"no boundary {name!r} (boundaries: {list(self.boundaries)})")
         return np.unique(np.concatenate([np.asarray(b["node_tags"]) for b in sel]))
 
-    def nodes_on(self, on, field: str | None = None, block: int = 0) -> dict:
+    def nodes_on(self, on: str | object, field: str | None = None, block: int = 0) -> dict:
         """The nodes of a named boundary or region in the order lp.On gives its values: {"node_tags", "r", "z",
         "s" (distance along a boundary), "piece" (which separate piece of it; both None for a region), "part",
         "on"} (loudpy.results.places)."""
         from loudpy.results.places import nodes_on
         return nodes_on(self, on, field, block)
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         v = self.values
         rng = f"{v.min():.4g}–{v.max():.4g}" if len(v) else "empty"
         return (f"{type(self).__name__}({len(self)} entries, {self.coordinate} {rng}, fields {self.names}, "
@@ -290,7 +295,7 @@ class Results:
         return fn(p, self._groups(name.replace("_", " ")))
 
     # ── values over all entries ────────────────────────────────────────────
-    def probe(self, name: str, at, component: str | None = None) -> Data:
+    def probe(self, name: str, at: At, component: str | None = None) -> Data:
         """
         A field at `at` (a point, points, lp.Arc, lp.Line …) for every entry: linear interpolation
         on 2D meshes, the nearest node on 3D meshes. Vector fields: one component ("r", "z",
@@ -331,25 +336,25 @@ class Results:
         return Data(v, coords, q, meta=self._meta(at=sel.describe(),
                                                   **positions(sel, self.blocks[0].mesh_of(name).dim)))
 
-    def pressure(self, at) -> Data:
+    def pressure(self, at: At) -> Data:
         """Pressure p at `at` over the entries (complex amplitude [Pa])."""
         return self.probe("p", at)
 
-    def spl(self, at, rms: bool = True) -> Data:
+    def spl(self, at: At, rms: bool = True) -> Data:
         """Sound pressure level [dB re 20 µPa] at `at` (RMS by default)."""
         return self.pressure(at).spl(rms)
 
-    def displacement(self, at, component: str | None = None) -> Data:
+    def displacement(self, at: At, component: str | None = None) -> Data:
         """Displacement u at `at` (one component "r", "z", "theta", or all)."""
         return self.probe("u", at, component)
 
-    def velocity(self, at, component: str | None = None) -> Data:
+    def velocity(self, at: At, component: str | None = None) -> Data:
         """Velocity at `at`: the stored field "v" if there is one, else jω u (harmonic)."""
         if "v" in self.names:
             return self.probe("v", at, component)
         return self.displacement(at, component).velocity()
 
-    def acceleration(self, at, component: str | None = None) -> Data:
+    def acceleration(self, at: At, component: str | None = None) -> Data:
         """Acceleration at `at`: the stored field "a" if there is one, else −ω² u (harmonic)."""
         if "a" in self.names:
             return self.probe("a", at, component)
@@ -368,7 +373,7 @@ class Results:
         return probe_signal(self, name, field, component)
 
     # ── plain arrays ───────────────────────────────────────────────────────
-    def arrays(self, block: int | None = None, fields=None):
+    def arrays(self, block: int | None = None, fields: list[str] | None = None) -> dict | list[dict]:
         """
         The results as plain NumPy arrays, per block: {coordinate: (n,), field: (n, n_nodes[, dpn]),
         f"{field}_mesh": {"coords", "triangles" (2D, linear sub-triangles), "node_tags"}, per-entry quantities}.
@@ -380,7 +385,7 @@ class Results:
         return out[0] if len(out) == 1 else out
 
     # ── files ──────────────────────────────────────────────────────────────
-    def save(self, path, name: str | None = None, simulation: str | None = None):
+    def save(self, path: str | Path, name: str | None = None, simulation: str | None = None) -> Path:
         """Write these results (loudpy result format 3, loudpy.results.schema: fields, meshes, the model description
         res.model, the study settings res.study): to the file `path`, or — with name= the study's name — into the
         simulation folder `path` as results/<simulation>/<name>_<stamp>.h5, stamped with what made them
@@ -390,9 +395,9 @@ class Results:
             return save(self, path, name, simulation)
         from loudpy.results.schema import write
         write(self, path)
-        return path
+        return Path(path)
 
-    def export(self, path, fields=None):
+    def export(self, path: str | Path, fields: list[str] | None = None) -> Path | list[Path]:
         """
         Every field (or those named in `fields`) at every entry, on its meshes, to a file read outside loudpy — by
         its suffix, through lp.exports.whole (an lp.ExportSpec): .mat (MATLAB / Octave), .npz (NumPy), .csv, .nc,
@@ -507,7 +512,7 @@ class FrequencyResults(Results):
         raise ResultsError("give the speed of sound c= (these results do not describe one air)")
 
     @property
-    def circuit(self):
+    def circuit(self) -> CircuitResponse:
         """The circuit of a circuit-driven response over frequency (loudpy.circuit.CircuitResponse: voltage(node),
         current(part), impedance(part), input_impedance(), transfer(node))."""
         from loudpy.circuit import Circuit, CircuitResponse
@@ -536,7 +541,7 @@ class FrequencyResults(Results):
         circuit, or by a force on one coil."""
         return bool(self.blocks) and all(b.coils is not None and "mobility" in b.extra for b in self.blocks)
 
-    def redrive(self, drive) -> Self:
+    def redrive(self, drive: Force | Voltage | Circuit | dict[str, Force | Voltage]) -> Self:
         """
         The same response driven otherwise — another lp.Circuit (filters, crossover, EQ, coil values), an lp.Voltage
         or an lp.Force — without solving the structure and the air again: they respond linearly to the coil forces,
@@ -698,7 +703,7 @@ class ModeResults(Results):
                      {k: v[i] for k, v in b.extra.items() if np.ndim(v) == 1},
                      meta=self._meta(index=g, block=b.label, region="cavity"))
 
-    def table(self):
+    def table(self) -> pd.DataFrame:
         """pandas DataFrame, one row per mode: set, order m, frequency f [Hz], damping ratio ζ, Q = 1/(2ζ) — the
         mode table of loudpy.results.table.entries_of (the one that plots and exports show); with the partners
         (solve(partners=True)) also s, half, partner and coil force (complex)."""
@@ -717,11 +722,11 @@ class ModeResults(Results):
             columns["coil force"] = keys["coil force re"] + 1j * keys["coil force im"]
         return pd.DataFrame(columns, index=pd.RangeIndex(n, name="mode"))
 
-    def to_pandas(self):
+    def to_pandas(self) -> pd.DataFrame:
         """The mode table (see table())."""
         return self.table()
 
-    def to_csv(self, path):
+    def to_csv(self, path: str | Path) -> Path:
         """The mode table as a CSV file."""
         from loudpy.results.data import write_atomic
         return write_atomic(path, lambda tmp: self.table().to_csv(tmp))

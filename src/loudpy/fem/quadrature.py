@@ -61,7 +61,7 @@ class QuadratureRule:
     points: np.ndarray
     weights: np.ndarray
 
-    def __len__(self):
+    def __len__(self) -> int:
         return len(self.weights)
 
 

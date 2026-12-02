@@ -48,7 +48,7 @@ class Profile:
     start: tuple | None
     end: tuple | None
 
-    def __init__(self, on, start=None, end=None):
+    def __init__(self, on, start=None, end=None) -> None:
         from loudpy.geometry.selectors import Selector, as_selector
         if not isinstance(on, (Selector, str)) and np.ndim(on) == 1 and all(np.ndim(c) == 0 for c in on):
             on = tuple(int(c) for c in on)                       # curve tags
@@ -92,7 +92,7 @@ class Profile:
             where = _geometry(geometry)[0]          # tags from a selection: the geometry loaded for it
         return sample_profile(where, curves, start, n_per_curve)
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return f"Profile({self.on!r}, start={self.start}, end={self.end})"
 
 
@@ -188,7 +188,7 @@ def _chain(index, tags, start, end, scale, what) -> tuple[list[int], tuple]:
 class Driver:
     """An axisymmetric driver described by its modes (lp.Driver.from_modes), placed in 3D scenes with .place()."""
     def __init__(self, modes, rear, front, coil_nodes, name: str = "driver", source=None, motor=None,
-                 mesh_size: float | None = None):
+                 mesh_size: float | None = None) -> None:
         """
         modes      : DriverModes (meridian mesh, real mass-normalised modes, both families)
         rear, front: wet profiles (lists of (n, 2) polylines, baffle → axis), front may be None
@@ -287,7 +287,7 @@ class Driver:
                                                                   axis, ref)
         return PlacedDriver(name, self, frame)
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return f"Driver({self.name!r}, {len(self.modes)} modes, coil {len(self.coil_nodes)} nodes)"
 
 

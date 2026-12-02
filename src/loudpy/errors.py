@@ -25,7 +25,7 @@ from __future__ import annotations
 class LoudpyError(Exception):
     """Base class of every loudpy error."""
 
-    def __str__(self):                       # KeyError subclasses would otherwise quote the message
+    def __str__(self) -> str:                       # KeyError subclasses would otherwise quote the message
         return str(self.args[0]) if len(self.args) == 1 else super().__str__()
 
 

@@ -26,7 +26,7 @@ MESH_CELL_ELEMENTS = {name: GMSH_TYPES[t] for name, t in CELL_NAMES.items()}
 class Space:
     """Lagrange space over the cells of some mesh groups (see the module docstring)."""
 
-    def __init__(self, node_tags, coords, cells, element: LagrangeElement, components: int = 1):
+    def __init__(self, node_tags, coords, cells, element: LagrangeElement, components: int = 1) -> None:
         node_tags = np.asarray(node_tags).ravel()
         coords = np.asarray(coords, dtype=float)
         if coords.ndim != 2 or len(coords) != len(node_tags):
@@ -98,6 +98,6 @@ class Space:
         """Nodal values of f (points (n, gdim) → (n,) or (n, components)), in DOF order."""
         return np.asarray(f(self.node_coords), dtype=float).reshape(self.n_dofs)
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return (f"Space({self.element!r}, {self.n_nodes} nodes × {self.components}, "
                 f"{self.n_cells} cells in {len(self.cell_nodes)} groups)")

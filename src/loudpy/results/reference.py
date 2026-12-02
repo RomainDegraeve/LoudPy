@@ -19,11 +19,15 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import numpy as np
 
 from loudpy.errors import ResultsError
 from loudpy.results.quantities import db
+
+if TYPE_CHECKING:
+    from loudpy.results.data import Data
 
 _UNIT = re.compile(r"^(.*?)\s*\(([^()]*)\)\s*$")
 
@@ -135,7 +139,7 @@ def _looks_like_columns(h: str, n: int) -> bool:
 @dataclass
 class Comparison:
     """loudpy result against a reference over their common coordinate range."""
-    data: object                       # lp.Data: relative error over the coordinate
+    data: Data                         # lp.Data: relative error over the coordinate
     max_error: float
     at: float
     rtol: float | None
@@ -147,7 +151,7 @@ class Comparison:
         """True / False against rtol, None without a tolerance."""
         return None if self.rtol is None else bool(self.max_error <= self.rtol)
 
-    def __str__(self):
+    def __str__(self) -> str:
         dim = self.data.dims[0]
         verdict = "" if self.rtol is None else (" — within" if self.passed else " — OUTSIDE") + f" {self.rtol:g}"
         return (f"{self.label or 'comparison'}: max {self.metric} {self.max_error:.3g} at {dim} = {self.at:g}"

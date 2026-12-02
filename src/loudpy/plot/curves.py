@@ -65,7 +65,7 @@ def _coord_label(dim, value) -> str:
     return f"${q.symbol}$ = {v}{unit}" if q.symbol else f"{v}{unit}"
 
 
-def x_axis(ax, dim, x, logx):
+def x_axis(ax, dim, x, logx) -> None:
     """Set the x axis of a curve plot over coordinate `dim` (log frequency axis when it spans more than a
     factor 8, unless logx says otherwise)."""
     if logx is None:

@@ -8,6 +8,11 @@
 #   tools/check.sh --full    the quick checks, the docs (warnings are errors) and the whole suite with --slow, on a
 #                            committed tree; on success it stamps the commit, and a push of an unstamped commit is
 #                            refused (the pre-push hook, when installed: tools/check.sh --install-hooks)
+#   tools/check.sh --land B  fast-forward the branch checked out here to branch B, only when B's tip passed --full
+#                            (a branch that is never pushed — the interface's — lands this way, as a push would)
+#
+# A tree with the interface (src/loudpy/ui) is checked the same way: its lint and mypy counts may only go down
+# (tests/test_ui_quality.py), and --full runs its browser tests too (Playwright and its Chromium are then needed).
 #
 # The suites run in CHECK_WORKERS processes (pytest-xdist; default 4: on 8 GB, more workers would swap), each test
 # file whole in one of them (its module fixtures computed once).
@@ -44,13 +49,24 @@ EOF
   exit 0
 fi
 
+if [[ "${1:-}" == "--land" ]]; then                 # a never-pushed branch lands only once its tip passed --full
+  tip=$(git rev-parse --verify "${2:?check --land BRANCH}^{commit}")
+  if [[ ! -e "$STAMPS/$tip" ]]; then
+    echo "check --land: $2 ($tip) has not passed tools/check.sh --full: run it in that branch's tree first" >&2
+    exit 1
+  fi
+  exec git merge --ff-only "$tip"
+fi
+
 full=0 changed=0
 case "${1:-}" in
   --full) full=1 ;;
   --changed) changed=1 ;;
   "") ;;
-  *) echo "check: unknown option ${1} (none, --changed, --full or --install-hooks)" >&2; exit 2 ;;
+  *) echo "check: unknown option ${1} (none, --changed, --full, --land BRANCH or --install-hooks)" >&2; exit 2 ;;
 esac
+interface=0
+[[ -d src/loudpy/ui ]] && interface=1
 parallel=(-n "${CHECK_WORKERS:-4}" --dist loadfile)
 if (( full )) && [[ -n "$(git status --porcelain --untracked-files=no)" ]]; then
   echo "check --full: commit first — the stamp names a commit, and the tree must be that commit" >&2
@@ -66,9 +82,12 @@ types=$(python3 -m mypy --no-error-summary --show-error-codes 2>&1 | grep ": err
 kernel=$(grep -v "^src/loudpy/ui/" <<< "$types" | grep . || true)
 if [[ -n "$kernel" ]]; then echo "$kernel" >&2; exit 1; fi
 ui=$(grep -c "^src/loudpy/ui/" <<< "$types" || true)
-(( ui > 0 )) && echo "  (the interface: $ui mypy error(s), not gated)"
+# (the interface's count is held by its ratchet, tests/test_ui_quality.py: handed over, mypy runs once)
+export LOUDPY_UI_MYPY_ERRORS=$ui
+(( ui > 0 )) && echo "  (the interface: $ui mypy error(s), held by its ratchet)"
 echo "· architecture and ratchets"
-python3 -m pytest -q -p no:cacheprovider tests/test_ratchets.py tests/test_layers.py tests/test_code_quality.py \
+python3 -m pytest -q -p no:cacheprovider tests/test_ratchets.py tests/test_typing.py tests/test_layers.py \
+  tests/test_code_quality.py \
   $(ls tests/test_ui_quality.py 2>/dev/null || true)
 
 if (( changed )); then
@@ -106,8 +125,18 @@ if (( full )); then
   sha=$(git rev-parse HEAD)
   echo "· docs (warnings are errors)"
   python3 -m sphinx -b html -W -q docs "$(mktemp -d)"
-  echo "· the whole suite (--slow, ${CHECK_WORKERS:-4} processes)"
-  python3 -m pytest -q --slow -p no:cacheprovider "${parallel[@]}"
+  browser=()
+  if (( interface )); then                          # (the interface: its browser tests are part of its suite)
+    if ! python3 -c "import playwright" 2>/dev/null; then
+      echo "check --full: the interface's browser tests need Playwright (pip install playwright; playwright install" \
+           "chromium)" >&2
+      exit 1
+    fi
+    browser=(--browser)
+  fi
+  echo "· the whole suite (--slow${browser[@]+ --browser}, ${CHECK_WORKERS:-4} processes)"
+  # (${a[@]+"${a[@]}"}: an empty array under set -u in macOS's bash 3.2)
+  python3 -m pytest -q --slow -p no:cacheprovider "${parallel[@]}" ${browser[@]+"${browser[@]}"}
   mkdir -p "$STAMPS" && touch "$STAMPS/$sha"
   echo "full check passed on $sha (stamped: it may be pushed)"
 fi

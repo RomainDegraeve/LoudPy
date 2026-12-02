@@ -33,11 +33,19 @@ from __future__ import annotations
 import copy
 import itertools
 from pathlib import Path
+from typing import TYPE_CHECKING, Any, cast
 
 import numpy as np
 
 from loudpy.errors import ModelError, StateError
 from loudpy.results.sweep import SweepResults
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+    from loudpy.scene.scene import Scene
+    from loudpy.study.base import Study
+    from loudpy.study.frequency import FrequencyResponse
 
 __all__ = ["Sweep", "SweepResults"]
 
@@ -73,8 +81,9 @@ class Sweep:
     """Runs `study` (an lp.Modes, lp.FrequencyResponse, … on a meshed model) for every run of the parameters:
     Sweep(study, name, values) or Sweep(study, {name: values, …}, combine="grid" | "zip")."""
 
-    def __init__(self, study, parameters, values=None, mesh_folder=None, combine: str = "grid",
-                 redrive: bool | None = None):
+    def __init__(self, study: Study, parameters: str | dict[str, Sequence[float]],
+                 values: Sequence[float] | None = None, mesh_folder: str | Path | None = None, combine: str = "grid",
+                 redrive: bool | None = None) -> None:
         model = study.model
         self.redrive = redrive
         if isinstance(parameters, str):
@@ -122,14 +131,15 @@ class Sweep:
 
     def _mesh_path(self, run) -> Path:
         if getattr(self.study, "is_scene", False):                       # a scene: one folder per run
-            if self.study.model.folder is None and self.mesh_folder is None:
+            scene_folder = cast("Scene", self.study.model).folder
+            folder = self.mesh_folder or (Path(scene_folder) if scene_folder is not None else None)
+            if folder is None:
                 raise StateError("mesh the scene first (scene.mesh(folder)) or give lp.Sweep(…, mesh_folder=)")
-            folder = self.mesh_folder or self.study.model.folder
             return folder / self._tag(run)
         base = self.study.model._mesh_path
-        if base is None and self.mesh_folder is None:
+        folder = self.mesh_folder or (base.parent if base is not None else None)
+        if folder is None:
             raise StateError("mesh the model first (model.mesh(path)) or give lp.Sweep(…, mesh_folder=)")
-        folder = self.mesh_folder or base.parent
         stem = base.stem if base is not None else "mesh"
         return folder / f"{stem}_{self._tag(run)}.msh"
 
@@ -138,8 +148,9 @@ class Sweep:
         circuit's values, the coils' motors) — then the runs are redrives of one solve — and why not."""
         from loudpy.circuit import Circuit
         from loudpy.model.parameters import names_in
+        from loudpy.study.frequency import FrequencyResponse
         study, swept = self.study, set(self.names)
-        if type(study).__name__ != "FrequencyResponse":
+        if not isinstance(study, FrequencyResponse):
             return False, f"a {type(study).__name__} is solved again for every run"
         target = study.model
         drive = study.drive
@@ -153,7 +164,7 @@ class Sweep:
             return False, f"{used} also reach the structure or the air (geometry, items, cabinet …)"
         return True, ""
 
-    def solve(self, *args, **kwargs) -> SweepResults:
+    def solve(self, *args: Any, **kwargs: Any) -> SweepResults:
         """Calls ``study.solve(*args, **kwargs)`` on each variant of the model (one run after the other); by redrive
         when the swept parameters reach only the circuit (module docstring)."""
         if self.redrive is not False:
@@ -201,12 +212,12 @@ class Sweep:
         first = self._run(self.runs[0], *args, **kwargs)
         if not first.redrivable:
             raise ModelError("the first run keeps no unit response per coil: lp.Sweep(…, redrive=False)")
-        coils = [d.name for d in target.drivers] if getattr(self.study, "is_scene", False) else [None]
+        coils = [d.name for d in cast("Scene", target).drivers] if getattr(self.study, "is_scene", False) else [None]
         results = [first]
         for k, run in enumerate(self.runs[1:], 2):
             progress.step("sweep run", k, len(self.runs))
             params = target.parameters.with_(**run)
-            res = first.redrive(as_circuit(self.study.drive, coils, params))
+            res = first.redrive(as_circuit(cast("FrequencyResponse", self.study).drive, coils, params))
             if first.model is not None:                                # (its description: this run's values)
                 res.model = ModelDescription({**first.model.data, "parameters": dict(params)}, first.model.files)
             results.append(res)

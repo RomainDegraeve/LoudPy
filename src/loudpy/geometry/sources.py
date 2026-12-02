@@ -42,7 +42,7 @@ CAD = CAD_UNITS | {".brep", ".brp"}
 class GeometrySource:
     """A .geo, a CAD file (.step/.stp/.iges/.igs/.brep) or a builder function (module docstring)."""
 
-    def __init__(self, geometry, parameters=None):
+    def __init__(self, geometry, parameters=None) -> None:
         self.parameters = parameters
         if callable(geometry) and not isinstance(geometry, (str, os.PathLike)):
             self.builder, self.path = geometry, None
@@ -56,6 +56,13 @@ class GeometrySource:
                              f"or a builder function")
         self.name = self.path.name
 
+    @property
+    def file(self) -> Path:
+        """The geometry's file (a .geo or a CAD file); a builder function has none."""
+        if self.path is None:
+            raise ModelError(f"geometry {self.name}: a builder function, not a file")
+        return self.path
+
     # ── what a mesh built from it depends on ─────────────────────────────────
     def files(self) -> dict:
         """{file: sha256} of the geometry and the files a .geo merges; for a builder its code and constants."""
@@ -68,10 +75,11 @@ class GeometrySource:
 
         def digest(path: Path) -> str:
             return hashlib.sha256(path.read_bytes()).hexdigest()
-        out = {self.path.name: digest(self.path)}
-        if self.path.suffix.lower() == ".geo":
-            for m in re.findall(r'Merge\s+"([^"]+)"', self.path.read_text()):
-                mp = self.path.parent / m                         # (an absolute m stays as it is)
+        file = self.file
+        out = {file.name: digest(file)}
+        if file.suffix.lower() == ".geo":
+            for m in re.findall(r'Merge\s+"([^"]+)"', file.read_text()):
+                mp = file.parent / m                         # (an absolute m stays as it is)
                 out[m] = digest(mp) if mp.exists() else "missing"
             values = self.geo_values()
             if values:
@@ -110,18 +118,18 @@ class GeometrySource:
         params = self.parameters or {}
         return {k: float(params[k]) for k in self.geo_constants if k in params}
 
-    def _open_geo(self, gmsh):
+    def _open_geo(self, gmsh) -> None:
         """Open the .geo; with parameter values, through a wrapper that defines them first (DefineConstant keeps
         a value already defined; relative Merge / Include paths still resolve from the .geo's folder)."""
-        values = self.geo_values()
+        values, file = self.geo_values(), self.file
         if not values:
-            gmsh.open(str(self.path))
+            gmsh.open(str(file))
             return
         import tempfile
         lines = [f"{k} = {v!r};" for k, v in values.items()]
-        lines.append(f'Include "{self.path.resolve()}";')
+        lines.append(f'Include "{file.resolve()}";')
         with tempfile.TemporaryDirectory() as tmp:
-            wrapper = Path(tmp) / f"{self.path.stem}_parameters.geo"
+            wrapper = Path(tmp) / f"{file.stem}_parameters.geo"
             wrapper.write_text("\n".join(lines) + "\n")
             gmsh.open(str(wrapper))
 
@@ -139,13 +147,14 @@ class GeometrySource:
             named = self._run_builder(gmsh)
             return _surfaces(gmsh, named, self.name)
         from loudpy.geometry.gmsh_session import in_metres, max_extent, step_correction
-        if self.path.suffix.lower() == ".geo":
+        file = self.file
+        if file.suffix.lower() == ".geo":
             self._open_geo(gmsh)
         else:
-            with in_metres(gmsh, self.path.suffix.lower() in CAD_UNITS):
-                gmsh.open(str(self.path))
+            with in_metres(gmsh, file.suffix.lower() in CAD_UNITS):
+                gmsh.open(str(file))
             occ.synchronize()
-            k = step_correction(self.path, max_extent(gmsh))            # (OpenCASCADE's unit state: see there)
+            k = step_correction(file, max_extent(gmsh))            # (OpenCASCADE's unit state: see there)
             if k != 1.0:
                 occ.dilate(occ.getEntities(), 0.0, 0.0, 0.0, k, k, k)
         occ.synchronize()
@@ -184,7 +193,7 @@ class GeometrySource:
                 named.setdefault((dim, str(label)), []).append(tag)
         return named
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return f"GeometrySource({self.name})"
 
 
@@ -320,7 +329,7 @@ class GeometryIndex:
       curves    {tag: (samples + 1, 2) points along the curve}
     """
 
-    def __init__(self, source, samples: int = 16):
+    def __init__(self, source, samples: int = 16) -> None:
         from loudpy.geometry.gmsh_session import gmsh_session
         source = source if isinstance(source, GeometrySource) else GeometrySource(source)
         self.source, self.name = source, source.name
@@ -355,7 +364,7 @@ class GeometryIndex:
         segs = [np.stack([x[:-1], x[1:]], axis=1) for x in (self.curves[int(t)] for t in tags)]
         return np.concatenate(segs) if segs else np.zeros((0, 2, 2))
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return (f"GeometryIndex({self.name}: {self.kind}, {len(self.domains)} domains, {len(self.groups)} curve "
                 f"groups, {len(self.curves)} curves)")
 

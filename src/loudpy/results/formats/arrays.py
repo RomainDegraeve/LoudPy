@@ -194,7 +194,7 @@ def write_h5(table: Table, path, shape):
     from loudpy.results.data import write_atomic
     n = len(table)
 
-    def go(tmp):
+    def go(tmp) -> None:
         with h5py.File(tmp, "w") as f:
             f.attrs["table"] = json.dumps(_st(table, shape, True), separators=(",", ":"))
             for k, v in table.meta.items():
@@ -262,7 +262,7 @@ def write_nc(table: Table, path, shape):
     e = table.entries
     edim = var(e.dims[0]) if len(e.dims) == 1 else "entry"
 
-    def go(tmp):
+    def go(tmp) -> None:
         f = netcdf_file(str(tmp), "w", version=2)
         try:
             f.Conventions = attr("CF-1.8")
@@ -289,7 +289,7 @@ def write_nc(table: Table, path, shape):
     return write_atomic(Path(path), go)
 
 
-def _put(f, name, dims, v):
+def _put(f, name, dims, v) -> None:
     v = np.asarray(v)
     if v.dtype.kind in "fiub":
         var = f.createVariable(name, "d", dims)
@@ -326,7 +326,7 @@ def read_nc(path) -> Table:
     return _back(st, arrays, [arrays] * len(st["sheets"]))
 
 
-def _no_more_than_one_place(table, shape):
+def _no_more_than_one_place(table, shape) -> str | None:
     return "netCDF: one place per file (split by place)" if len(table.sheets) > 1 else None
 
 

@@ -49,7 +49,7 @@ class AcouAssembler(ElementAssembler):
     PTS_PER_TRI = 6
     dofs_per_node = 1
 
-    def __init__(self, objects):
+    def __init__(self, objects) -> None:
         self._setup(select(objects, "air", "pml"))
 
     def assemble(self):

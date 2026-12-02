@@ -203,7 +203,7 @@ def number_text(x) -> str:
     return str(x)
 
 
-def write_block(fh, cols, delimiter):
+def write_block(fh, cols, delimiter) -> None:
     """Rows of columns (1D arrays) written as delimited text: numbers to 10 digits, other values as text."""
     if not cols:
         return
@@ -222,7 +222,7 @@ def writer(delimiter: str):
         head, names, blocks = layout(table, shape)
         sep = "," if delimiter == "," else delimiter
 
-        def go(tmp):
+        def go(tmp) -> None:
             with Path(tmp).open("w", newline="") as fh:
                 fh.writelines(f"# {ln}\n" for ln in head)
                 fh.write("# " + sep.join(names) + "\n")

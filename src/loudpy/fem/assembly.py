@@ -53,7 +53,7 @@ class ElementAssembler(SparseAssemblerBase):
             raise ValueError(f"regions with different cell types ({sorted(widths)} nodes per cell)")
         return widths.pop()
 
-    def _setup(self, subdomains):
+    def _setup(self, subdomains) -> None:
         """Node numbering and pattern for `subdomains` (objects with node_tags, node_coords, tri)."""
         self.subdomains = subdomains
         self.PTS_PER_TRI = self._cell_width(subdomains)
@@ -64,7 +64,7 @@ class ElementAssembler(SparseAssemblerBase):
         self.matrix_size = len(self.unique_tags) * self.dofs_per_node
         self._build_topology()
 
-    def _build_topology(self):
+    def _build_topology(self) -> None:
         n_elem_total = sum(len(sd.tri) for sd in self.subdomains)
         V_size = n_elem_total * self.block
         I = np.empty(V_size, dtype=np.int32)

@@ -47,7 +47,7 @@ def write_data(data, path) -> Path:
     q = data.quantity
     vname = _name(q.name)
 
-    def write(tmp):
+    def write(tmp) -> None:
         f = netcdf_file(str(tmp), "w", version=2)
         try:
             f.Conventions = attr("CF-1.8")

@@ -57,7 +57,7 @@ class ShellStructure:
     """
 
     def __init__(self, nodes, cells, material, thickness, damping=None, fixed=(), fixed_dofs=None,
-                 shear_factor=fe.SHEAR_FACTOR, drill=fe.DRILL, panels=None):
+                 shear_factor=fe.SHEAR_FACTOR, drill=fe.DRILL, panels=None) -> None:
         from loudpy.checks import check
         from loudpy.model.damping import Hysteretic, Rayleigh, Undamped
         from loudpy.model.materials import Material, materials
@@ -80,14 +80,14 @@ class ShellStructure:
             dofs.append(np.asarray(fixed_dofs, np.int64))
         self.fixed = np.unique(np.concatenate(dofs)) if dofs else np.zeros(0, np.int64)
         self.free = np.setdiff1d(np.arange(fe.NDOF * len(self.nodes)), self.fixed)
-        self.panels = None
+        self.panels: dict | None = None
         if panels is None:
             self._K, self._M = fe.shell_matrices(self.nodes, self.cells, mat.E, mat.nu, mat.rho, thickness,
                                                  shear_factor, drill)
         else:
             self._panel_matrices(panels, shear_factor, drill)
 
-    def _panel_matrices(self, panels, shear_factor, drill):
+    def _panel_matrices(self, panels, shear_factor, drill) -> None:
         """K, M of panels of their own material (one cell set), and the damping C, K_η they carry."""
         from loudpy.model.damping import Hysteretic, Rayleigh, Undamped
         from loudpy.model.materials import Material, materials
@@ -386,7 +386,7 @@ class WallModes:
     B[i, k] = ∫ N_i (φ_k·n) dS on the cavity nodes `rows` (n into the air: the definition of the drivers' Bc).
     """
 
-    def __init__(self, walls: WallShells, shell: ShellStructure, freq, phi, zeta, n_air):
+    def __init__(self, walls: WallShells, shell: ShellStructure, freq, phi, zeta, n_air) -> None:
         self.walls, self.shell = walls, shell
         self.freq, self.phi, self.zeta = np.asarray(freq), np.asarray(phi), np.asarray(zeta)
         self.labels: np.ndarray | None = None                     # each shell cell's panel (walls with panels)
@@ -395,10 +395,10 @@ class WallModes:
         self.B = np.asarray(A.T @ self.phi)[self.rows]
         self.volume_disp = self.B.sum(axis=0)                     # ∫ φ_k·n dS (into the air)
 
-    def __len__(self):
+    def __len__(self) -> int:
         return len(self.freq)
 
-    def add_faces(self, rows, B):
+    def add_faces(self, rows, B) -> None:
         """More coupling columns on other cavity rows (wall_face_coupling: faces moving with the shells)."""
         rows = np.asarray(rows)
         every = np.union1d(self.rows, rows)
@@ -461,7 +461,7 @@ def _closest_point(P, A, B, C):
     den = np.where(np.abs(va + vb + vc) > 0, va + vb + vc, 1.0)
     v, w = vb / den, vc / den
     lam[:] = np.c_[1 - v - w, v, w]                                   # inside the face
-    def put(mask, l):
+    def put(mask, l) -> None:
         lam[mask] = l[mask]
     with np.errstate(divide="ignore", invalid="ignore"):
         tab = np.where(np.abs(d1 - d3) > 0, d1 / (d1 - d3), 0.0)

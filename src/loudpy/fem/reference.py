@@ -166,7 +166,7 @@ class LagrangeElement:
     the facet element of the same order: corners first, then edge / face nodes as gmsh numbers them).
     """
 
-    def __init__(self, cell: str, order: int):
+    def __init__(self, cell: str, order: int) -> None:
         if cell not in CELLS:
             raise ValueError(f"unknown reference cell {cell!r}; known: {sorted(CELLS)}")
         if (cell, order) not in _GMSH_TYPE_OF:
@@ -191,7 +191,7 @@ class LagrangeElement:
         """Dimension of the reference cell."""
         return self.cell.dim
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return f"LagrangeElement({self.cell.name!r}, {self.order})  # gmsh type {self.gmsh_type}"
 
     def tabulate(self, points) -> tuple[np.ndarray, np.ndarray]:

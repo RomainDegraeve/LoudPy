@@ -57,14 +57,14 @@ from loudpy.solvers.eigen import modes_up_to
 class CavityModes:
     """Rigid-wall acoustic modes of a 3D cavity (P2 tetrahedra)."""
 
-    def __init__(self, nodes, tets, patch_tris, patches=None):
+    def __init__(self, nodes, tets, patch_tris, patches=None) -> None:
         self.nodes = np.asarray(nodes, float)            # (n, 3)
         self.tets = np.asarray(tets, np.int64)           # (n_e, 10)
         self.patch_tris = np.asarray(patch_tris, np.int64)  # (n_f, 6) wet surface (all drivers)
         self.patches = dict(patches or {})               # wet surface of each driver, by name
-        self.surfaces = {}                               # other named TRI6 surfaces (e.g. port mouth)
-        self.kappa2 = None                               # (n_modes,) κ_n² = (ω_n / c)²
-        self.psi = None                                  # (n, n_modes), ψᵀMψ = I
+        self.surfaces: dict[str, np.ndarray] = {}        # other named TRI6 surfaces (e.g. port mouth)
+        self.kappa2 = np.zeros(0)                        # (n_modes,) κ_n² = (ω_n / c)² (none until solved)
+        self.psi = np.zeros((len(self.nodes), 0))        # (n, n_modes), ψᵀMψ = I
         self.c = C_AIR
         self.f_max = np.nan                              # the frequency the modes were solved up to [Hz]
         self._K = self._M = self._lu = None
@@ -147,11 +147,11 @@ class CavityModes:
         return X - np.outer(psi0, psi0 @ (self._M @ X))
 
     # ── storage ────────────────────────────────────────────────────────────
-    def save(self, path):
+    def save(self, path) -> None:
         """Write the mesh and the modes to an HDF5 file (whole or not at all), with the f_max they were solved to."""
         import h5py
 
-        def write(tmp):
+        def write(tmp) -> None:
             with h5py.File(tmp, "w") as f:
                 f["nodes"], f["tets"], f["patch_tris"] = self.nodes, self.tets, self.patch_tris
                 f["kappa2"], f["psi"] = self.kappa2, self.psi.astype(np.float32)
@@ -196,7 +196,7 @@ class DriverModes:
     result with the partners (lp.Modes(…).solve(partners=True)) the modes alone are read (half +1).
     """
 
-    def __init__(self, xy, tris, m, family, freq, zeta, U):
+    def __init__(self, xy, tris, m, family, freq, zeta, U) -> None:
         self.xy, self.tris = np.asarray(xy, float), np.asarray(tris, np.int64)
         self.m, self.family = np.asarray(m, int), np.asarray(family)
         self.freq, self.zeta = np.asarray(freq, float), np.asarray(zeta, float)
@@ -212,7 +212,7 @@ class DriverModes:
         from loudpy.solvers.eigen import NORM_MASS, NORM_STATE
         m_, fam, fr, ze, Us = [], [], [], [], []
 
-        def add(m, freq, zeta, U, norm):
+        def add(m, freq, zeta, U, norm) -> None:
             if f_max is not None and freq > f_max:
                 return
             U = np.asarray(U)
@@ -250,7 +250,7 @@ class DriverModes:
         out.node_tags = tags                    # node tag of each row of xy (for boundaries of the file)
         return out
 
-    def __len__(self):
+    def __len__(self) -> int:
         return len(self.freq)
 
     def angular(self, theta):
@@ -283,7 +283,7 @@ class MultiDriver:
     driver. Identical drivers can share one DriverModes object (pass it once).
     """
 
-    def __init__(self, modes, frames, names=None):
+    def __init__(self, modes, frames, names=None) -> None:
         self.frames = [as_frame(f) for f in frames]
         n_d = len(self.frames)
         self.modes = [modes] * n_d if isinstance(modes, DriverModes) else list(modes)
@@ -298,7 +298,7 @@ class MultiDriver:
         self.zeta = np.concatenate([d.zeta for d in self.modes])
         self.driver_index = np.repeat(np.arange(n_d), n)        # driver of each modal column
 
-    def __len__(self):
+    def __len__(self) -> int:
         return int(self.offsets[-1])
 
     @property
@@ -338,7 +338,7 @@ class MultiDriver:
                               for j in range(self.n_drivers)])
         return Fs if amplitudes is None else Fs @ np.asarray(amplitudes)
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return (f"MultiDriver({self.n_drivers} drivers, {len(self)} modes: "
                 + ", ".join(f"{nm} {len(d)} @ {fr.origin.round(4).tolist()}"
                             for nm, d, fr in zip(self.names, self.modes, self.frames)) + ")")
@@ -388,7 +388,7 @@ def wet_edges(driver: DriverModes, profile, tol=2.5e-4):
 # ════════════════════════════════════════════════════════════════════════════
 #  Coupling
 # ════════════════════════════════════════════════════════════════════════════
-def add_driver_modes(b, w_s, zeta, S, R, kappa2, rho=RHO_AIR, c=C_AIR, eta_air=0.0, field="q"):
+def add_driver_modes(b, w_s, zeta, S, R, kappa2, rho=RHO_AIR, c=C_AIR, eta_air=0.0, field="q") -> None:
     """
     Terms of the driver (and wall) modes on the field `field` of a SystemBuilder, the cavity eliminated through
     its modes (time convention e^{st}, s = jω, k = ω/c):
@@ -567,7 +567,7 @@ class DriverCavityCoupling:
 
     def __init__(self, cavity: CavityModes, driver: DriverModes | MultiDriver, profile,
                  center=(0.0, 0.0), rho=RHO_AIR, c=None, eta_air=0.0, map_tol=5e-4,
-                 static_correction=True, patch=None, walls=None):
+                 static_correction=True, patch=None, walls=None) -> None:
         """
         driver, profile, center: one DriverModes, its wet profile and its center or Frame;
             or a MultiDriver (frames inside, center ignored) and a list with one wet profile per
@@ -604,7 +604,7 @@ class DriverCavityCoupling:
         self.w_a = self.c * np.sqrt(np.maximum(cavity.kappa2, 0.0))
 
     # ── Bc = ∫_S N_i (φ_k·n) dS on the cavity side ─────────────────────────
-    def _build_Bc(self, faces, profiles, map_tol):
+    def _build_Bc(self, faces, profiles, map_tol) -> None:
         self.patch_nodes, self.Bc, self.wet_areas, self.wet = couple_drivers(
             self.cav.nodes, faces, self.drivers, profiles, map_tol)
         self.wet_area = float(sum(self.wet_areas))

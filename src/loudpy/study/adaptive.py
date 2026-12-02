@@ -37,10 +37,16 @@ import copy
 import itertools
 import json
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
 from loudpy.errors import ModelError, StateError
+
+if TYPE_CHECKING:
+    from loudpy.model.model import Model
+    from loudpy.results.results import Results
+    from loudpy.study.base import Study
 
 __all__ = ["Adaptive", "convergence", "Convergence", "estimate_errors"]
 
@@ -177,7 +183,7 @@ def _variant(study, model):
     return st
 
 
-def _check_study(study, what):
+def _check_study(study, what) -> None:
     from loudpy.study.base import Study
     if not isinstance(study, Study):
         raise ModelError(f"{what} takes a study (lp.Modes, lp.FrequencyResponse …), got {type(study).__name__}")
@@ -191,7 +197,8 @@ class Adaptive:
     """Solves `study` on meshes adapted to its own error estimate until the relative estimate is ≤ target
     (module docstring)."""
 
-    def __init__(self, study, target: float = 0.05, max_iterations: int = 4, folder=None):
+    def __init__(self, study: Study, target: float = 0.05, max_iterations: int = 4,
+                 folder: str | Path | None = None) -> None:
         from loudpy.study.transient import Transient
         _check_study(study, "lp.Adaptive")
         if isinstance(study, Transient):
@@ -204,15 +211,17 @@ class Adaptive:
         self.folder = Path(folder) if folder is not None else None
         self.history: list = []
         self.results = None
-        self.model = None
+        self.model: Model | None = None                            # (the last mesh's model, once solved)
 
-    def solve(self, *args, **kwargs):
+    def solve(self, *args: Any, **kwargs: Any) -> Results:
         """Calls ``study.solve(*args, **kwargs)`` on each mesh; returns the results of the last one."""
         if kwargs.get("remesh") is not None:
             raise ModelError("lp.Adaptive adapts the mesh itself: no remesh= (lp.PerWavelength) inside it")
         base = self.study.model
-        folder = self.folder or base._mesh_path.parent
-        stem = base._mesh_path.stem
+        mesh = base._mesh_path
+        if mesh is None:
+            raise StateError("lp.Adaptive: mesh the model first (model.mesh(path)): it adapts that mesh")
+        folder, stem = self.folder or mesh.parent, mesh.stem
         model, self.history = base, []
         for it in range(self.max_iterations + 1):
             st = _variant(self.study, model)
@@ -235,7 +244,7 @@ class Adaptive:
         """True when the last estimate is at or below the target."""
         return bool(self.history) and self.history[-1]["estimate"] <= self.target
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         head = f"lp.Adaptive(target {self.target:g}, {len(self.history)} mesh(es)"
         if not self.history:
             return head + ", not solved)"
@@ -306,7 +315,7 @@ class Convergence:
     Complex quantities: tabulated, not fitted (give abs / angle / real parts as the quantity).
     """
 
-    def __init__(self, factors, n_dofs, values, mesh_order, results):
+    def __init__(self, factors, n_dofs, values, mesh_order, results) -> None:
         self.factors = np.asarray(factors, float)
         self.n_dofs = np.asarray(n_dofs, int)
         self.h = self.n_dofs.astype(float) ** -0.5
@@ -325,7 +334,7 @@ class Convergence:
         p = int(mesh_order)
         self.expected = {"eigenfrequency": 2 * p, "energy norm": p, "L2 norm / point values": p + 1}
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         m = self.values.shape[1]
         cols = min(m, 6)
         lines = [f"lp.convergence: {len(self.factors)} meshes, {m} value(s)" + (f" (first {cols} shown)" if m > cols else ""),

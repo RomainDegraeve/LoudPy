@@ -5,6 +5,18 @@ versions follow [Semantic Versioning](https://semver.org/) (0.x: the API may sti
 
 ## [Unreleased]
 
+- **Development: types where they matter, the interface checked like the kernel, a faster full check.** The public
+  API (lp.*: functions, classes' constructors, public methods and properties) is being annotated — 741 annotations
+  missing, now 583, a count that may only go down (tests/test_typing.py); every kernel module whose functions are all
+  annotated is checked by mypy with `disallow_untyped_defs` (the list in pyproject.toml only grows: a module that
+  becomes typed must join it). Return types added across the kernel (`-> None`, dunder methods): 45 type errors the
+  newly checked bodies showed, fixed — a scene's meshing reads its settings through one check
+  (`scene._given`), `GeometrySource.file` (a builder function has none), the cavity's modes arrays empty until
+  solved, `Results.save(path)` returns a Path. lp.Sweep tells a frequency response by its class, not its name.
+  `tools/check.sh` on a tree with the interface: its counts held by its own ratchets, `--full` runs its browser
+  tests; `tools/check.sh --land BRANCH` fast-forwards to a branch whose tip passed `--full` (a branch never pushed).
+  The parallel suite spreads tests/test_plot_contract.py by parameter over the workers (conftest.SPREAD; its results
+  made on first use), the rest stays one file per worker.
 - **Fix: no silent wrong answers, part 2.** A multishift shift whose Lanczos stalls (a pile of overdamped eigenvalues
   — soft parts with strong Rayleigh damping — next to the wanted ones: it ran for hours) stops after 300 ARPACK
   restarts, is asked half then a quarter of its modes, and is skipped if it still fails; each is said (a

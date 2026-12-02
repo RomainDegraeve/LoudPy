@@ -43,7 +43,7 @@ class SparseAssemblerBase:
     Base class providing CSR pattern/mapping construction utilities
     for any global FE matrix assembled from element COO triplets.
     """
-    def _finalize_pattern(self, I, J, V_size, shape):
+    def _finalize_pattern(self, I, J, V_size, shape) -> None:
         self.shape = shape
         self.V_size = V_size
         self.indptr, self.indices, self.nnz, self.mapping = \

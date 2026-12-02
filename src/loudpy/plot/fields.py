@@ -170,7 +170,7 @@ def field(f, show: str | None = None, ax=None, deformed=None, scale: float | Non
     return ax
 
 
-def _arrows(ax, f, xy, sgn=1.0, phase=None, n_max: int = 400):
+def _arrows(ax, f, xy, sgn=1.0, phase=None, n_max: int = 400) -> None:
     """Arrows of a vector field (r, z components) at up to n_max nodes, at the phase shown (the peak's when None)."""
     v = np.asarray(f.values)
     if np.iscomplexobj(v):

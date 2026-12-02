@@ -24,7 +24,7 @@ class Part:
     radiation) and the data its contribution needs."""
     role: str = ""
 
-    def __init__(self, group):
+    def __init__(self, group) -> None:
         self.group = group
 
     @property
@@ -42,7 +42,7 @@ class Part:
         """Coordinates of the group's nodes."""
         return self.group.node_coords
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return f"{type(self).__name__}({self.name!r}, role={self.role!r}, {len(self.node_tags)} nodes)"
 
 
@@ -70,7 +70,7 @@ class SolidPart(RegionPart):
     dofs_per_node = 2
 
     def __init__(self, group, rho, E, nu, alpha_ray=0.0, beta_ray=0.0, eta=0.0,
-                 rayleigh_fitted_to: float | None = None):
+                 rayleigh_fitted_to: float | None = None) -> None:
         super().__init__(group)
         self.rho, self.E, self.nu = rho, E, nu
         self.alpha_ray, self.beta_ray, self.eta = alpha_ray, beta_ray, eta
@@ -82,7 +82,7 @@ class AirPart(RegionPart):
     role = "air"
     dofs_per_node = 1
 
-    def __init__(self, group, rho, c):
+    def __init__(self, group, rho, c) -> None:
         super().__init__(group)
         self.rho, self.c = rho, c
 
@@ -92,7 +92,7 @@ class PMLPart(AirPart):
     PMLLayer stored with the mesh; for meshes written before, read from the name of the surface)."""
     role = "pml"
 
-    def __init__(self, group, rho, c, alpha, n, f_pml, layer=None):
+    def __init__(self, group, rho, c, alpha, n, f_pml, layer=None) -> None:
         super().__init__(group, rho, c)
         self.alpha, self.n = alpha, n
         self.omega_pml = 2 * np.pi * f_pml
@@ -104,7 +104,7 @@ class ClampedEdge(EdgePart):
     """Blocked displacement components `direction` (0 = r, 1 = z)."""
     role = "clamped"
 
-    def __init__(self, group, direction):
+    def __init__(self, group, direction) -> None:
         super().__init__(group)
         self.direction = direction
 
@@ -113,7 +113,7 @@ class CoilEdge(EdgePart):
     """Where the drive acts, along the components `direction`."""
     role = "coil"
 
-    def __init__(self, group, direction):
+    def __init__(self, group, direction) -> None:
         super().__init__(group)
         self.direction = direction
 
@@ -126,7 +126,7 @@ class CouplingEdge(EdgePart):
     """
     role = "fluid_structure"
 
-    def __init__(self, group, signs=None):
+    def __init__(self, group, signs=None) -> None:
         super().__init__(group)
         self.signs = None if signs is None else np.asarray(signs, float)
 

@@ -717,7 +717,7 @@ def normalise_symmetric(phi, s_vals, Ms, Cs):
         out[:, k] = phi[:, k] / (np.sqrt(norm) if abs(norm) > 1e-300 else 1.0)
     return out
 
-def print_acoustic_summary(frequencies):
+def print_acoustic_summary(frequencies) -> None:
     """The acoustic modes found: count at INFO, table at DEBUG."""
     log.debug("  %4s  %12s\n  %s", "#", "f [Hz]", "─" * 20)
     for i, f in enumerate(frequencies, 1):
@@ -725,7 +725,7 @@ def print_acoustic_summary(frequencies):
     log.info("  %d acoustic modes (undamped)", len(frequencies))
 
 
-def print_mode_summary(frequencies, zeta, loss_factors, hysteretic, viscous):
+def print_mode_summary(frequencies, zeta, loss_factors, hysteretic, viscous) -> None:
     """The structural modes found: count and frequency range at INFO, table at DEBUG."""
     kind = "viscous-damped" if viscous else "hysteretic" if hysteretic else "undamped"
     log.debug("  %4s  %12s  %10s  %10s\n  %s", "#", "f [Hz]", "ζ", "η = 2ζ", "─" * 44)

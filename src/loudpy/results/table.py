@@ -84,7 +84,7 @@ class Entries:
             raise ResultsError(f"entries: coordinates {self.dims} not among the keys {list(self.keys)}")
         self.keys = {k: self.keys[k] for k in list(self.dims) + [k for k in self.keys if k not in self.dims]}
 
-    def __len__(self):
+    def __len__(self) -> int:
         return len(next(iter(self.keys.values()))) if self.keys else 1
 
     @property
@@ -130,7 +130,7 @@ class Points:
             self.shape = (n,) if (self.ids or self.positions is not None) else ()
         self.shape = tuple(int(s) for s in self.shape)
 
-    def __len__(self):
+    def __len__(self) -> int:
         if self.ids:
             return len(next(iter(self.ids.values())))
         return len(self.positions) if self.positions is not None else 1
@@ -235,10 +235,10 @@ class Table:
                     raise ResultsError(f"{s.name}: column {c.name!r} has {c.values.size} values for {ne} entries × "
                                        f"{len(s.points)} points")
 
-    def __len__(self):
+    def __len__(self) -> int:
         return len(self.entries)
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         sheets = ", ".join(f"{s.name} ({len(s.points)} points: {', '.join(c.name for c in s.columns)})"
                            for s in self.sheets)
         return f"Table({len(self)} entries [{', '.join(self.entries.keys) or '—'}]; {sheets or 'no sheet'})"

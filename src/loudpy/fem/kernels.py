@@ -36,7 +36,7 @@ TWO_PI = 2.0 * np.pi
 # ------------------------------------------------------------------------------------ geometry (njit)
 
 @njit(cache=True, fastmath=False, inline="always")
-def cell_jacobian(ec_e, dNq, J):
+def cell_jacobian(ec_e, dNq, J) -> None:
     """J[i, j] = Σ_a x_a[i] ∂N_a/∂ξ_j, by np.dot (the summation order of the former kernels: on flat
     cells det J cancels, and a plain loop differs from them by up to 2e-11 relative)."""
     gdim = ec_e.shape[1]
@@ -77,7 +77,7 @@ def det_inv(J, Ji):
 
 
 @njit(cache=True, fastmath=False, inline="always")
-def physical_gradients(dNq, J, Ji, det, G):
+def physical_gradients(dNq, J, Ji, det, G) -> None:
     """Physical gradients G[a, i] = ∂N_a/∂x_i = Σ_j ∂N_a/∂ξ_j (J⁻¹)[j, i]. In 2D the cofactor form
     (J₁₁ ∂_ξ N − J₁₀ ∂_η N) / det of the former kernels (same rounding on flat, ill-conditioned cells)."""
     n, d = G.shape
@@ -122,7 +122,7 @@ def point_radius(ec_e, Nq):
 # -------------------------------------------------------------------------------------- kernels (njit)
 
 @njit(parallel=True, cache=True, fastmath=False)
-def mass_kernel(ec, N, dN, w, coef, axisym, out):
+def mass_kernel(ec, N, dN, w, coef, axisym, out) -> None:
     n_e, n, gdim = ec.shape
     n_q = N.shape[0]
     for e in prange(n_e):
@@ -143,7 +143,7 @@ def mass_kernel(ec, N, dN, w, coef, axisym, out):
 
 
 @njit(parallel=True, cache=True, fastmath=False)
-def laplace_kernel(ec, N, dN, w, coef, axisym, out):
+def laplace_kernel(ec, N, dN, w, coef, axisym, out) -> None:
     n_e, n, gdim = ec.shape
     n_q = N.shape[0]
     for e in prange(n_e):
@@ -169,7 +169,7 @@ def laplace_kernel(ec, N, dN, w, coef, axisym, out):
 
 
 @njit(parallel=True, cache=True, fastmath=False)
-def diffusion_diag_kernel(ec, N, dN, w, coef, axisym, out):
+def diffusion_diag_kernel(ec, N, dN, w, coef, axisym, out) -> None:
     """Blocks ∫ Σ_i coef_i ∂_i N_a ∂_i N_b dx, coef (n_e, n_q, gdim): a diagonal (e.g. PML) tensor."""
     n_e, n, gdim = ec.shape
     n_q = N.shape[0]
@@ -195,7 +195,7 @@ def diffusion_diag_kernel(ec, N, dN, w, coef, axisym, out):
 
 
 @njit(parallel=True, cache=True, fastmath=False)
-def _load_kernel(ec, N, dN, w, coef, axisym, out):
+def _load_kernel(ec, N, dN, w, coef, axisym, out) -> None:
     n_e, n, gdim = ec.shape
     n_q = N.shape[0]
     for e in prange(n_e):
@@ -214,7 +214,7 @@ def _load_kernel(ec, N, dN, w, coef, axisym, out):
 
 
 @njit(parallel=True, cache=True, fastmath=False)
-def _boundary_mass_kernel(ec, N, dN, w, coef, axisym, out):
+def _boundary_mass_kernel(ec, N, dN, w, coef, axisym, out) -> None:
     n_e, n, gdim = ec.shape
     n_q, _, tdim = dN.shape
     for e in prange(n_e):
@@ -234,7 +234,7 @@ def _boundary_mass_kernel(ec, N, dN, w, coef, axisym, out):
 
 
 @njit(parallel=True, cache=True, fastmath=False)
-def boundary_load_kernel(ec, N, dN, w, coef, axisym, out):
+def boundary_load_kernel(ec, N, dN, w, coef, axisym, out) -> None:
     n_e, n, gdim = ec.shape
     n_q, _, tdim = dN.shape
     for e in prange(n_e):
@@ -252,7 +252,7 @@ def boundary_load_kernel(ec, N, dN, w, coef, axisym, out):
 
 
 @njit(parallel=True, cache=True, fastmath=False)
-def boundary_normal_mass_kernel(ec, N, dN, w, axisym, out):
+def boundary_normal_mass_kernel(ec, N, dN, w, axisym, out) -> None:
     """Blocks ∫_Γ N_a N_b n_i (2π r) ds for every component i of the (unnormalised) normal n ds:
     (∂z/∂ξ, −∂r/∂ξ) on lines in 2D (the right of the direction of travel), ∂x/∂ξ × ∂x/∂η on
     triangles in 3D. out (n_e, gdim, n²)."""
@@ -338,12 +338,12 @@ def _blocks(kernel, space, rule, value, axisymmetric, square):
     return np.concatenate(out_all) if out_all else np.zeros((0, n * n if square else n))
 
 
-def _check_volume(space):
+def _check_volume(space) -> None:
     if space.element.dim != space.gdim:
         raise ValueError(f"volume kernel on {space.element.dim}D cells in {space.gdim}D: use boundary_*")
 
 
-def _check_boundary(space):
+def _check_boundary(space) -> None:
     if space.element.dim != space.gdim - 1:
         raise ValueError(f"boundary kernel needs cells of dimension {space.gdim - 1}")
 
@@ -417,7 +417,7 @@ class Assembler(SparseAssemblerBase):
     the space's cell order (groups concatenated).
     """
 
-    def __init__(self, space):
+    def __init__(self, space) -> None:
         self.space = space
         self.dofs = np.ascontiguousarray(np.concatenate(space.cell_dofs)) if space.cell_dofs else \
             np.zeros((0, 0), np.int32)

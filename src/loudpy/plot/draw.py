@@ -92,8 +92,9 @@ def _line_kwargs(s) -> dict:
     return kw
 
 
-def _palette(ax, s):
+def _palette(ax, s) -> None:
     name = opts.get(s, "palette")
+    colours: list[str] | list[tuple[float, float, float, float]]
     if name == "loudpy":
         colours = lstyle.COLORS
     else:
@@ -104,7 +105,7 @@ def _palette(ax, s):
     ax.set_prop_cycle(color=colours)
 
 
-def _finish(ax, s, polar=False):
+def _finish(ax, s, polar=False) -> None:
     grid = opts.get(s, "grid")
     if grid == "none":
         ax.grid(False, which="both")

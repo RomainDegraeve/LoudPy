@@ -123,7 +123,7 @@ class _Package(types.ModuleType):
     (loudpy.plot.selection …) — the import system sets a submodule on its package when it is first imported, which
     would hide the function: the function is kept."""
 
-    def __setattr__(self, name, value):
+    def __setattr__(self, name, value) -> None:
         attr = _DRAWING.get(name, (None, None))[1]
         if attr is not None and isinstance(value, types.ModuleType) and value.__name__ == f"{__name__}.{name}":
             value = getattr(value, attr)

@@ -121,7 +121,7 @@ class Absorption:
         return f"z {self.impedance}"
 
 
-def _walls_check(walls, names, who):
+def _walls_check(walls, names, who) -> None:
     for k, v in dict(walls or {}).items():
         if k != "default" and k not in names:
             raise ModelError(f"{who}: no wall {k!r} (walls: {', '.join(map(str, names))}, default)")

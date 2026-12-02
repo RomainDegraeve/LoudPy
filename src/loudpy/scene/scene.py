@@ -48,6 +48,8 @@ from loudpy.model.materials import Material, materials
 
 if TYPE_CHECKING:
     from loudpy.scene.driver import PlacedDriver
+    from loudpy.scene.rooms import Box as RoomBox
+    from loudpy.scene.rooms import Step as RoomStep
 
 log = logging.getLogger("loudpy")
 
@@ -281,7 +283,7 @@ class _OpenAir:
 
 @dataclass
 class _RoomAir:
-    room: object                           # lp.rooms.Box / lp.rooms.Step
+    room: RoomBox | RoomStep               # lp.rooms.Box / lp.rooms.Step
     f_max: float = 300.0                   # the top frequency of the responses [Hz]
     modes_to: float = 1.5                  # room modes kept up to modes_to × f_max
     eta: float = 0.0                       # modal loss factor of the room's air (besides its walls)
@@ -304,13 +306,20 @@ class _RoomAir:
         return 0.004, c / (self.modes_to * self.f_max) / 4.0
 
 
+
+def _given[T](value: T | None, what: str) -> T:
+    """A setting a meshing step needs — its caller checked the configuration, so a missing one is a bug: said."""
+    if value is None:
+        raise StateError(f"the scene has no {what} setting here (configure the scene first)")
+    return value
+
 class Scene:
     """Drivers placed in a 3D cabinet, with the air as cavity modes, exterior FE/DtN, or one merged domain.
 
         scene = lp.Scene(cabinet, [hp.place("main", at=(x0, y0))])
         scene.cavity(...) / scene.exterior(...) / scene.merged(...)
         scene.mesh(folder)"""
-    def __init__(self, cabinet, drivers, air: str | Material = "Air", parameters=None):
+    def __init__(self, cabinet, drivers, air: str | Material = "Air", parameters=None) -> None:
         """cabinet: callable(occ) → Cabinet, or cabinet(occ, p) receiving the parameters;
         drivers: PlacedDriver list (Driver.place);
         air: a fluid of the material library or an lp.Material (lp.air(temperature=…, humidity=…));
@@ -1019,7 +1028,7 @@ class Scene:
         return cab
 
     @staticmethod
-    def _keep_only(occ, keep):
+    def _keep_only(occ, keep) -> None:
         """Remove every volume of the model but `keep` (the builder may create unused solids)."""
         occ.synchronize()
         g = gmsh_module()
@@ -1034,7 +1043,7 @@ class Scene:
     def _frames(self):
         return self.drivers[0].frame if self._single() else [d.frame for d in self.drivers]
 
-    def _mesh_cavity(self, path):
+    def _mesh_cavity(self, path) -> None:
         from loudpy.geometry.meshing3d import add_driver_cutout, carve_drivers, mesh_cavity
         g, occ, cab = self._start("cavity")
         if cab.openings and not self.__dict__.get("_walls_pass"):
@@ -1049,7 +1058,7 @@ class Scene:
         self._keep_only(occ, vols)
         r_c = [d.driver.r_rear for d in self.drivers]
         z_b = [d.driver.z_baffle for d in self.drivers]
-        cv = self._cavity
+        cv = _given(self._cavity, "cavity")
         names = [driver_surface(j) for j in range(len(self.drivers))]
         ramps = self._part_ramps({}, names, cv.near)
         mesh_cavity(path, vols[0], self._frames(), r_c[0] if self._single() else r_c,
@@ -1063,7 +1072,7 @@ class Scene:
         w = self._walls
         return _Cavity(mesh_size=tuple(w.mesh_size)) if w is not None and w.mesh_size is not None else _Cavity()
 
-    def _mesh_walls(self, path):
+    def _mesh_walls(self, path) -> None:
         """The inside air meshed for the shells of the elastic walls (a merged air domain has no cavity of its own):
         walls(mesh_size=), else the cavity's default sizes."""
         self._overrides, self._walls_pass = {"cavity": self._walls_sizes()}, True   # (the inside air: open)
@@ -1187,11 +1196,11 @@ class Scene:
             return names[j] if j >= 0 else None
         return names, driver_of
 
-    def _mesh_room(self, path):
+    def _mesh_room(self, path) -> None:
         """The room's air around the cabinet (with cavity(): outside it; else the inside and the openings too),
         its walls named "room_<wall>", the drivers' wet faces, the openings; P2, sized for the room's top mode."""
         from loudpy.geometry.meshing3d import add_driver_cutout, carve_drivers, mesh_volume
-        r = self._room
+        r = _given(self._room, "room")
         g, occ, cab = self._start("room")
         occ.synchronize()                                              # (the openings' boxes before any boolean:
         boxes = [np.array(occ.getBoundingBox(3, t)).reshape(2, 3) for t in cab.openings]   # the fuse consumes them)
@@ -1234,9 +1243,9 @@ class Scene:
                     parts=self._panel_surfaces(vols))                 # (a sealed chamber: a volume of its own)
         g.clear()
 
-    def _mesh_open(self, path, h_far):
+    def _mesh_open(self, path, h_far) -> None:
         from loudpy.geometry.meshing3d import add_driver_cutout, carve_drivers, mesh_exterior, mesh_volume
-        o = self._open
+        o = _given(self._open, "exterior")
         g, occ, cab = self._start(o.kind)
         if o.kind == "exterior":
             air = self._exterior_air(occ, cab)
@@ -1253,8 +1262,8 @@ class Scene:
                           z_f[0] if self._single() else z_f, o.driver_size, h_far, o.near[0], o.near[1],
                           refine=ramps, parts=self._panel_surfaces(vols))
         else:
-            boxes = [np.array(occ.getBoundingBox(3, t)).reshape(2, 3) for t in cab.openings]
-            boxes = [(b[0] - cab.opening_margin, b[1] + cab.opening_margin) for b in boxes]
+            spans = [np.array(occ.getBoundingBox(3, t)).reshape(2, 3) for t in cab.openings]
+            boxes = [(b[0] - cab.opening_margin, b[1] + cab.opening_margin) for b in spans]
             cuts = [add_driver_cutout(d.driver.rear_cutout, center=d.frame, z_top=_z_top(d)) for d in self.drivers]
             inside = [(3, t) for t in carve_drivers(cab.inner, cuts,
                                                     extra_cuts=list(cab.cuts) + _frames_of_mounted(occ, self.drivers))]
@@ -1267,15 +1276,16 @@ class Scene:
                 raise MeshError(f"the air is {len(vols)} volumes: the inside must connect to the outside")
             self._keep_only(occ, vols)
             names, driver_of = self._driver_face_classifier()
-            up = int(self.hemisphere["up"])                           # (the ground, or an infinite baffle)
-            level = float(self.hemisphere["center"][up])
+            hemi = _given(self.hemisphere, "hemisphere")
+            up = int(hemi["up"])                                      # (the ground, or an infinite baffle)
+            level = float(hemi["center"][up])
 
             def classify(t):
                 gm = gmsh_module()
                 lo_hi = np.array(gm.model.getBoundingBox(2, t)).reshape(2, 3)
                 if gm.model.getType(2, t) == "Sphere":
                     return "dtn"
-                if not self.hemisphere.get("full") and abs(lo_hi[1, up] - level) < 1e-6 and \
+                if not hemi.get("full") and abs(lo_hi[1, up] - level) < 1e-6 and \
                         abs(lo_hi[0, up] - level) < 1e-6:
                     return "ground"
                 name = driver_of(t)
@@ -1390,10 +1400,10 @@ class Scene:
         lines.append(f"└─ Meshes: {', '.join(meshes) if meshes else 'not meshed'}")
         return "\n".join(lines)
 
-    def __str__(self):
+    def __str__(self) -> str:
         return self.tree()
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         try:
             cfg = self.configuration
         except ValueError:

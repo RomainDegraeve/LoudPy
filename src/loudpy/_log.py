@@ -24,7 +24,7 @@ class _Console(logging.StreamHandler):
     """The console: sys.stderr as it is at each message — one replaced later (a notebook's, a test's capture) is
     followed, never the stream that was current when the handler was made."""
 
-    def emit(self, record):
+    def emit(self, record) -> None:
         self.stream = sys.stderr
         super().emit(record)
 
@@ -41,6 +41,6 @@ def set_verbosity(level="info") -> None:
     logger.setLevel(level.upper() if isinstance(level, str) else level)
 
 
-def info(msg, *args, **kwargs):
+def info(msg, *args, **kwargs) -> None:
     """A progress callback (the log= argument of the sweeps): logs msg at INFO."""
     logger.info(str(msg) % args if args else str(msg))

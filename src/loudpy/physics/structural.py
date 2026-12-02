@@ -31,7 +31,7 @@ class _Structural(DirichletElimination, ElementAssembler):
     PTS_PER_TRI = 6
     dofs_per_node = 2
 
-    def __init__(self, objects):
+    def __init__(self, objects) -> None:
         solids = select(objects, "solid")
         if not solids:
             raise ModelError(f"{type(self).__name__}: no solid region (role 'solid') found.")
@@ -147,7 +147,7 @@ class MecaAssemblerFourier(ElementAssembler):
     PTS_PER_TRI = 6
     dofs_per_node = 3
 
-    def __init__(self, objects, m: int, axis_tol: float = 1e-9):
+    def __init__(self, objects, m: int, axis_tol: float = 1e-9) -> None:
         solids = select(objects, "solid")
         if not solids:
             raise ModelError("MecaAssemblerFourier: no solid region (role 'solid') found.")

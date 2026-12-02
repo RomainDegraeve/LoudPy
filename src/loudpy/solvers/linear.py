@@ -65,11 +65,11 @@ class SweepSolver:
     reuse=False: factorise every call.
     """
 
-    def __init__(self, rtol=1e-10, accept=1e-8, max_iter=25, reuse=True):
+    def __init__(self, rtol=1e-10, accept=1e-8, max_iter=25, reuse=True) -> None:
         self.rtol, self.accept, self.max_iter, self.reuse = rtol, accept, max_iter, reuse and ENABLED
         self.reset()
 
-    def reset(self):
+    def reset(self) -> None:
         """Forget the factorisation and the statistics."""
         self.lu, self.shape, self.x_prev = None, None, None
         self.n_factor, self.n_gmres, self.iters = 0, 0, 0
@@ -133,7 +133,7 @@ class QEPShiftInvert:
         (A − σB) z = y,  y = (y1, y2)   ⇔   z1 = −Q⁻¹ (y2 + (C + σM) y1),   z2 = y1 + σ z1.
     """
 
-    def __init__(self, K, M, C, sigma):
+    def __init__(self, K, M, C, sigma) -> None:
         self.n, self.sigma = K.shape[0], sigma
         self.M = sp.csr_matrix(M)
         self.CsM = sp.csr_matrix(C + sigma * M)

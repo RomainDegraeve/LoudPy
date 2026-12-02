@@ -69,7 +69,7 @@ class HalfSpaceDtN:
     factor = 2.0                                          # c_h = factor / R² ∫_Γ p Y_h dS (Γ: half of the sphere)
     full = False
 
-    def __init__(self, center, radius, up=1, n_extra=10):
+    def __init__(self, center, radius, up=1, n_extra=10) -> None:
         self.center = np.asarray(center, float)
         self.R = float(radius)
         self.up = int(up)
@@ -173,7 +173,7 @@ class ExteriorFE:
     """P2 exterior air: K, M, the DtN pieces on Γ and (optionally) the front coupling Bf."""
 
     def __init__(self, msh_path, dtn: HalfSpaceDtN, f_max, front="interface_front", c=C_AIR, surfaces=(),
-                 truncation="dtn"):
+                 truncation="dtn") -> None:
         """
         front: name of the wet surface; with a single name the per-driver surfaces "<front>_0",
         "<front>_1", … of a multi-driver mesh are read too. A list of names is also accepted.
@@ -272,7 +272,7 @@ class ExteriorFE:
         return x["p"], it, info
 
 
-def add_exterior(b, ext, c, field="p"):
+def add_exterior(b, ext, c, field="p") -> None:
     """Terms of the exterior FE air on `field`: (K + s² M/c²) p − G γ(k) Gᵀ p on Γ (the DtN, LowRank), or
     (s/c + 1/R) M_Γ p (truncation "abc": the local absorbing condition, sparse)."""
     from loudpy.physics.builder import LowRank, Term

@@ -83,7 +83,7 @@ def _dataset(g, name, data):
     return g.create_dataset(name, data=data, **kw)
 
 
-def _write_attachments(f, attachments):
+def _write_attachments(f, attachments) -> None:
     for name, att in (attachments or {}).items():
         ag = f.require_group(f"attachments/{name}")
         for k, v in att.items():
@@ -230,13 +230,13 @@ def version(text: str) -> tuple:
         return (0, 0)
 
 
-def write(results, path):
+def write(results, path) -> None:
     """A result file (format 3); a SweepResults gives one file with a run per value. Written to a temporary file
     renamed at the end: an interrupted save keeps the old file, and saving over the file the results were read
     from (their fields read lazily from it) keeps it readable until the new one is whole."""
     from loudpy.atomic import write_atomic
 
-    def go(tmp):
+    def go(tmp) -> None:
         with h5py.File(tmp, "w") as f:
             if getattr(results, "is_sweep", False):
                 _head(f, "sweep")
@@ -372,7 +372,7 @@ class StreamWriter:
     The file is flushed after every row: an interrupted run keeps what it computed.
     """
 
-    def __init__(self, path, kind, meta=None, results_class=None):
+    def __init__(self, path, kind, meta=None, results_class=None) -> None:
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.f = h5py.File(self.path, "w")
@@ -402,7 +402,7 @@ class StreamWriter:
         self.n_blocks += 1
         return i
 
-    def row(self, block, field, i, data):
+    def row(self, block, field, i, data) -> None:
         """Write entry i of a field of a block (and flush)."""
         self.f[f"blocks/{block:04d}/fields/{field}"][i] = data
         done = max(self._done.get(block, 0), int(i) + 1)                 # (entries written so far, in order)
@@ -411,7 +411,7 @@ class StreamWriter:
             self.f[f"blocks/{block:04d}"].attrs["n_done"] = done
         self.f.flush()
 
-    def extra(self, block, name, data):
+    def extra(self, block, name, data) -> None:
         """Write a per-entry array of a block (and flush)."""
         g = self.f[f"blocks/{block:04d}"].require_group("extra")
         if name in g:
@@ -419,7 +419,7 @@ class StreamWriter:
         _dataset(g, name, np.asarray(data))
         self.f.flush()
 
-    def close(self, attachments=None, boundaries=None, meta=None, described=None):
+    def close(self, attachments=None, boundaries=None, meta=None, described=None) -> None:
         """Finish the file; `described`: an object with .model / .study (format 3 description)."""
         if meta is not None:
             self.f.attrs["meta"] = _json(meta)

@@ -180,7 +180,7 @@ def write_vtkhdf(table: Table, path, shape):
     offsets, types = np.asarray(grid.offset, np.int64), np.asarray(grid.celltypes, np.uint8)
     st = json.dumps(_structure(table, shape), separators=(",", ":"))
 
-    def go(tmp):
+    def go(tmp) -> None:
         with h5py.File(tmp, "w") as f:
             root = f.create_group("VTKHDF")
             root.attrs["Version"] = np.array([2, 0], np.int64)
@@ -233,7 +233,7 @@ def read_vtkhdf(path) -> Table:
     ks = s["only"] if s.get("only") is not None else list(range(st["n"]))
 
     class _G:                                                         # (a grid's points and point data, as pyvista)
-        def __init__(self, i):
+        def __init__(self, i) -> None:
             self.points, self.point_data = P, {k: v[i] for k, v in arrays.items()}
     return _rebuild(st, [{k: _G(i) for i, k in enumerate(ks)}])
 

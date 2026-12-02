@@ -36,13 +36,13 @@ from loudpy.results.selection import Arc, as_selection, shaped
 class DriverResponse:
     """One driver of a scene: its modal amplitudes q (n_f, n_modes) over frequency and its modal basis."""
 
-    def __init__(self, name, modes, frame, q, freqs, coil_nodes, force=None, label=""):
+    def __init__(self, name, modes, frame, q, freqs, coil_nodes, force=None, label="") -> None:
         self.name, self.modes, self.frame = name, modes, frame
         self.q, self.frequencies, self.coil_nodes = q, np.asarray(freqs), coil_nodes
         self.force = force                                     # modal force of the drive (or None)
         self.label = label or name
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return f"DriverResponse({self.label!r}, {len(self.modes)} modes, {len(self.frequencies)} frequencies)"
 
     def _data(self, values, coords, q, **meta):

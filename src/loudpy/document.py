@@ -471,7 +471,7 @@ def _node(s: dict) -> dict:
     return {"type": s["type"], "params": s.get("params", {})}
 
 
-def _check_study(s: dict):
+def _check_study(s: dict) -> None:
     if not isinstance(s, dict) or "name" not in s or "type" not in s:
         raise ModelError(f"a study is {{'name': …, 'type': …, 'params': {{…}}}}, got {s!r}")
     if schema.block(s["type"]).section != "studies":
@@ -548,7 +548,7 @@ def _motors_to_the_drives(data: dict) -> tuple[dict, list[str]]:
     if not motors:
         return data, notes
 
-    def coils(circuit: dict, where: str):
+    def coils(circuit: dict, where: str) -> None:
         for part in (circuit.get("params") or {}).get("parts", []):
             if not isinstance(part, dict):
                 continue

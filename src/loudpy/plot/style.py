@@ -251,10 +251,10 @@ def save(fig, path, close: bool = True, **kwargs) -> Path:
 class _Pages:
     """PdfPages whose savefig tidies the figure (loudpy look) and closes it (memory) by default."""
 
-    def __init__(self, pdf):
+    def __init__(self, pdf) -> None:
         self.pdf = pdf
 
-    def savefig(self, fig, close: bool = True, **kwargs):
+    def savefig(self, fig, close: bool = True, **kwargs) -> None:
         import matplotlib.pyplot as plt
         with mpl.rc_context(RC):  # type: ignore
             self.pdf.savefig(tidy(fig), **kwargs)

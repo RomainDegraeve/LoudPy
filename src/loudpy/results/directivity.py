@@ -37,7 +37,7 @@ def _air(res) -> list[np.ndarray]:
     return out or [X]
 
 
-def _check(res):
+def _check(res) -> None:
     from loudpy.results.scene import SceneResults
     if isinstance(res, SceneResults):
         raise ResultsError("3D scenes: res.spl(at=lp.Arc(radius, angles, center, axis, toward)) — no axis of symmetry")

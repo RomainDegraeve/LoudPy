@@ -130,7 +130,7 @@ class ArcDtN:
     nodes. matrix(s) is a sparse (n_dof × n_dof) block, dense on the arc's nodes.
     """
 
-    def __init__(self, part, tag_to_local: dict, n_dof: int, c: float, center=None):
+    def __init__(self, part, tag_to_local: dict, n_dof: int, c: float, center=None) -> None:
         xy = np.asarray(part.node_coords).reshape(len(part.node_tags), -1)[:, :2]
         self.ctr = tuple(center) if center is not None else (0.0, float(xy[np.argmax(xy[:, 0]), 1]))
         z0 = self.ctr[1]

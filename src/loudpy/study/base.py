@@ -1,7 +1,10 @@
 """Common base of the studies: a meshed Model (or a Scene) in, Results out."""
 from __future__ import annotations
 
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
+
+if TYPE_CHECKING:
+    from loudpy.scene.scene import Scene
 
 
 def finish(study, results):
@@ -24,14 +27,14 @@ class Study:
     and the settings recorded with them."""
     accepts_scene = False
 
-    def __init__(self, model: Model):
+    def __init__(self, model: Model | Scene) -> None:
         from loudpy.scene.scene import Scene
         self.is_scene = isinstance(model, Scene)
         if not isinstance(cast(object, model), Model) and not (self.is_scene and self.accepts_scene):   # (a scene:
             # for the studies that take one)
             kinds = "an lp.Model or an lp.Scene" if self.accepts_scene else "an lp.Model"
             raise ModelError(f"{type(self).__name__} takes {kinds}, got {type(model).__name__}")
-        self.model = model
+        self.model = cast("Model", model)               # (a scene's studies read it as one: is_scene)
         self.results: Any = None
 
     def _parts(self) -> list:

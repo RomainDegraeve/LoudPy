@@ -128,7 +128,7 @@ class Group(Selector):
     glue_1 and glue_2, "glue_*" is a glob). Every label must select a group. For domains, a
     label that is the name of a region of the model stands for that region (what it covers)."""
 
-    def __init__(self, *labels: str):
+    def __init__(self, *labels: str) -> None:
         if not labels or not all(isinstance(s, str) and s.strip() for s in labels):
             raise TypeError(f"lp.Group needs one or more labels (non-empty strings), got {labels!r}")
         self.labels_ = tuple(s.strip() for s in labels)
@@ -154,11 +154,11 @@ class Group(Selector):
         return list(self.labels_)
 
     @property
-    def by_groups(self):
+    def by_groups(self) -> bool:
         """True when the selection is made of labels only (one part per named group is kept)."""
         return True
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return f"Group({', '.join(map(repr, self.labels_))})"
 
 
@@ -177,7 +177,7 @@ class Box(Selector):
     axis) or None (unbounded); 2D (axisymmetric): r, z; 3D: x, y, z. tol [m]: tolerance on the bounds
     (default 1e-6 × the size of the model)."""
 
-    def __init__(self, *, r=None, z=None, x=None, y=None, tol: float | None = None):
+    def __init__(self, *, r=None, z=None, x=None, y=None, tol: float | None = None) -> None:
         self.bounds = {k: _interval(k, v) for k, v in dict(r=r, x=x, y=y, z=z).items() if v is not None}
         if not self.bounds:
             raise TypeError("lp.Box needs at least one coordinate range (r=, z= in 2D; x=, y=, z= in 3D)")
@@ -205,7 +205,7 @@ class Box(Selector):
         keep = self.contains(ctx.points(), ctx.scale)
         return set(ctx.codes[keep].tolist())
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         parts = [f"{k}={lo:g}" if lo == hi else f"{k}=({lo:g}, {hi:g})" for k, (lo, hi) in self.bounds.items()]
         return f"Box({', '.join(parts)})"
 
@@ -226,7 +226,7 @@ class Near(Selector):
     the boundary curve nearest to `point` (on the mesh: a chain of edges between corners, junctions and
     changes of the adjacent domains; on the geometry, e.g. the base of a PML: a curve of the .geo)."""
 
-    def __init__(self, point):
+    def __init__(self, point) -> None:
         self.point = np.asarray(point, float).ravel()
 
     def domains(self, ctx):
@@ -244,14 +244,14 @@ class Near(Selector):
         chain = ctx.chains()
         return set(ctx.codes[chain == chain[int(np.argmin(d))]].tolist())
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return f"Near({tuple(float(v) for v in self.point)})"
 
 
 class Interface(Selector):
     """The edges shared by a domain of `a` and a domain of `b` (each a label, a selector or a region)."""
 
-    def __init__(self, a, b):
+    def __init__(self, a, b) -> None:
         self.a, self.b = as_selector(a), as_selector(b)
 
     def edges(self, ctx):
@@ -260,7 +260,7 @@ class Interface(Selector):
         keep = (A[g1] & B[g2]) | (B[g1] & A[g2])
         return set(ctx.codes[keep].tolist())
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return f"Interface({self.a!r}, {self.b!r})"
 
 
@@ -268,21 +268,21 @@ class BoundaryOf(Selector):
     """The edges on the boundary of the domains of `a` (a label, a selector or a region): one side in `a`,
     the other outside of it (another domain or nothing)."""
 
-    def __init__(self, a):
+    def __init__(self, a) -> None:
         self.a = as_selector(a)
 
     def edges(self, ctx):
         A = ctx.domain_mask(self.a)
         return set(ctx.codes[A[ctx.sides[:, 0]] ^ A[ctx.sides[:, 1]]].tolist())
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return f"BoundaryOf({self.a!r})"
 
 
 class _Item(Selector):
     """A region or boundary of the model, standing for what it covers."""
 
-    def __init__(self, item):
+    def __init__(self, item) -> None:
         self.item = item
 
     def domains(self, ctx):
@@ -301,14 +301,14 @@ class _Item(Selector):
     def by_groups(self):
         return self.item.selector.by_groups
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return f"{type(self.item).__name__}({self.item.name!r})"
 
 
 class _Binary(Selector):
     op = ""
 
-    def __init__(self, a: Selector, b: Selector):
+    def __init__(self, a: Selector, b: Selector) -> None:
         self.a, self.b = a, b
 
     def domains(self, ctx):
@@ -320,7 +320,7 @@ class _Binary(Selector):
     def labels(self):
         return list(dict.fromkeys(self.a.labels() + self.b.labels()))
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return f"({self.a!r} {self.op} {self.b!r})"
 
 
@@ -408,7 +408,7 @@ class Domains:
     """
 
     def __init__(self, names, outlines: dict | Callable[[], dict] | None = None, *, dim: int = 2,
-                 regions: dict | None = None, where: str = "the model"):
+                 regions: dict | None = None, where: str = "the model") -> None:
         self.names = list(names)
         self._outlines = outlines
         self.dim = dim
@@ -481,7 +481,7 @@ class Edges:
     {name: set of codes}).
     """
 
-    def __init__(self, mesh, regions: dict | None = None):
+    def __init__(self, mesh, regions: dict | None = None) -> None:
         self.mesh = mesh
         self.domain_names = mesh.names(2)
         self.where = "the mesh"
@@ -606,7 +606,7 @@ class Curves:
     loops {name: set of tags}. Every curve is its own "boundary curve" for lp.Near.
     """
 
-    def __init__(self, index, meshed, regions: dict | None = None):
+    def __init__(self, index, meshed, regions: dict | None = None) -> None:
         self.index = index
         self.domain_names = list(meshed)
         self.where = index.name

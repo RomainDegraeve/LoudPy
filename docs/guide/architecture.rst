@@ -92,10 +92,17 @@ The checks of a change are one script, ``tools/check.sh`` (``pip install -e ".[a
   references, materials, geometries): then every test runs. The tests that run loudpy in a child Python (marker
   ``child_python``) run each time;
 - ``tools/check.sh --full``: those, the docs and the whole suite with ``--slow``, on a committed tree — it stamps
-  the commit, and the pre-push hook refuses a commit without the stamp.
+  the commit, and the pre-push hook refuses a commit without the stamp;
+- ``tools/check.sh --land BRANCH``: fast-forwards the branch checked out to ``BRANCH`` only when its tip has the
+  stamp — how a branch that is never pushed lands, under the same rule as a push.
+
+A tree with the interface (``src/loudpy/ui``) is checked the same way: its lint and mypy counts may only go down
+(``tests/test_ui_quality.py``; ``tools/check.sh`` hands it the mypy count it measured), and ``--full`` runs its
+browser tests too (``--browser``: Playwright and its Chromium are needed).
 
 The suites run in parallel (pytest-xdist): ``pytest -n 4 --dist loadfile`` runs each test file whole in one of
-four processes, so a module fixture is computed once (``CHECK_WORKERS`` sets the count for ``tools/check.sh``; on
+four processes, so a module fixture is computed once — except the long files of ``SPREAD`` (``tests/conftest.py``),
+whose parametrized tests go one parameter per work unit (their module fixtures made on first use) (``CHECK_WORKERS`` sets the count for ``tools/check.sh``; on
 8 GB, more than four workers swap). A parallel run keeps what a single process keeps: each worker has its own
 scratch folder (``tests/.cache/gw0`` …), the workers hand their verification records to the main process, which
 writes the record and the GitHub annotations once.
@@ -104,7 +111,9 @@ Python good practice is enforced by ruff's rules in ``pyproject.toml`` — bugbe
 ``strict=``), type annotations, simplifications and comprehensions, pathlib rather than ``os.path``, pylint's errors
 and warnings, a broad ``except`` that must say why (``# noqa: BLE001  (reason)``), ruff's own rules — with the noise
 left out on purpose (math names ``K``, ``M``, ``C``; Unicode symbols; ``dict(a=…)`` calls). mypy checks the kernel
-with ``strict_equality`` and ``warn_unreachable``. ``tests/test_ratchets.py`` counts every finding: a rule not listed
+with ``strict_equality`` and ``warn_unreachable``; a module whose functions are all annotated is checked with
+``disallow_untyped_defs`` (the list in ``pyproject.toml`` only grows), and the public API's missing annotations are a
+count that may only go down (``tests/test_typing.py``). ``tests/test_ratchets.py`` counts every finding: a rule not listed
 there is at 0, a listed one (missing annotations, long lines …) may only go down — a commit that adds one fails, and
 a count that drops must be lowered in the same commit. ``tools/lint_file.py FILE`` prints the findings of the rules at
 0 on one file (what the agents' hook runs after each edit).

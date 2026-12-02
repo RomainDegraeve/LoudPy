@@ -61,7 +61,8 @@ class Model:
         return super().__new__(cls)
 
     def __init__(self, geometry, materials=None, *, mesh_order: int = 2,
-                 grading: float | None = DEFAULT_MESH_GRADING, parameters: Parameters | None = None, dim: int = 2):
+                 grading: float | None = DEFAULT_MESH_GRADING, parameters: Parameters | None = None,
+                 dim: int = 2) -> None:
         """
         geometry  : a .geo (curve loops: every closed physical curve group is a domain; or surfaces), a
                     CAD file (.step/.stp/.iges/.igs/.brep) or a builder function builder(occ) → {label:
@@ -173,7 +174,7 @@ class Model:
 
     class _Resolved:
         """Context: the model's items replaced by their resolved copies (meshing, checks), restored after."""
-        def __init__(self, model):
+        def __init__(self, model) -> None:
             self.model = model
 
         def __enter__(self):
@@ -435,7 +436,7 @@ class Model:
         if not self.regions:
             raise ModelError("the model has no region to mesh: add regions (lp.Solid, lp.Air, lp.PML …); to look at "
                              "the geometry alone, model.preview_mesh()")
-        path = Path(path) if path is not None else self.source.path.with_suffix(".msh")
+        path = Path(path) if path is not None else self.source.file.with_suffix(".msh")
         mm, selection, _kept = self._mesh_manager(deterministic, size_field)
         ok, why = mm.can_reuse(str(path)) if reuse else (False, "")
         if ok:
@@ -659,7 +660,7 @@ class Model:
                 return "a third of each part's thickness"
             return repr(v) if isinstance(v, P) else f"{v * 1e3:g} mm"
 
-        def what(it):
+        def what(it) -> str:
             return f"  → {', '.join(sel[it.name])}" if it.name in sel else ""
 
         def material(r):
@@ -710,9 +711,9 @@ class Model:
                          + ", ".join(f"{n} {t}" for t, n in cells.items()))
         return "\n".join(lines)
 
-    def __str__(self):
+    def __str__(self) -> str:
         return self.tree()
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return (f"Model({self.source.name}: {len(self.regions)} regions, {len(self.boundaries)} boundaries, "
                 f"{'meshed' if self.meshed else 'not meshed'})")

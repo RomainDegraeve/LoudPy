@@ -344,7 +344,7 @@ class Box:
         tol = tol if tol is not None else 1e-3 * max(self.width, self.height, self.depth)
         return locate_on({name: self.panel(name) for name in self.panels()}, point, tol)
 
-    def _check_drivers(self, drivers):
+    def _check_drivers(self, drivers) -> None:
         from loudpy.model.parameters import P
         if any(isinstance(getattr(self, n), P) for n in ("width", "height", "bottom")):
             return                                                # the face is a parameter: checked once resolved

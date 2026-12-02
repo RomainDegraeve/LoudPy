@@ -42,7 +42,7 @@ class ResultCache:
     """What was computed from results, kept while they live — a weak reference: the cache never keeps a result in
     memory (a 3D result is gigabytes) — the last `size` entries, by result and key. get() → MISSING when absent."""
 
-    def __init__(self, size: int):
+    def __init__(self, size: int) -> None:
         import collections
         self.size = size
         self._entries: collections.OrderedDict = collections.OrderedDict()
@@ -69,7 +69,7 @@ class ResultCache:
             self._entries.popitem(last=False)
         return value
 
-    def __len__(self):
+    def __len__(self) -> int:
         return len(self._entries)
 
 

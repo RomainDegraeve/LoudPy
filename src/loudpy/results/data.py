@@ -22,6 +22,7 @@ from __future__ import annotations
 import json
 import re
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
@@ -29,6 +30,19 @@ from loudpy.atomic import write_atomic  # results' writers import it from here
 from loudpy.errors import ResultsError, SelectionError
 from loudpy.results.quantities import P_REF, VALUES, Quantity, db, spl  # noqa: F401  (lp.spl)
 from loudpy.results.quantities import quantity as as_quantity
+
+if TYPE_CHECKING:
+    import pandas as pd
+    import pyvista as pv
+    import xarray as xr
+    from matplotlib.axes import Axes
+
+    import loudpy.plot.view3d
+    from loudpy.geometry.mesh import Mesh
+    from loudpy.results.selection import Selection
+    from loudpy.results.table import Table
+
+PathLike = str | Path                           # (a file to write: a string or a Path)
 
 PARTS = VALUES[:3]                                 # how complex values are written to text (quantities.VALUES)
 
@@ -50,7 +64,8 @@ class Data:
     """
     __array_priority__ = 1000
 
-    def __init__(self, values, coords: dict, quantity, label: str = "", meta: dict | None = None):
+    def __init__(self, values: Any, coords: dict, quantity: str | Quantity, label: str = "",
+                 meta: dict | None = None) -> None:
         self.values = np.asarray(values)
         self.coords = {k: np.asarray(v) for k, v in coords.items()}
         self.quantity: Quantity = as_quantity(quantity)
@@ -74,16 +89,16 @@ class Data:
         return next(iter(self.coords.values()))
 
     @property
-    def shape(self):
+    def shape(self) -> tuple[int, ...]:
         """Shape of the values."""
         return self.values.shape
 
     @property
-    def ndim(self):
+    def ndim(self) -> int:
         """Number of coordinates."""
         return self.values.ndim
 
-    def __len__(self):
+    def __len__(self) -> int:
         return len(self.values)
 
     def __array__(self, dtype=None, copy=None):
@@ -96,8 +111,8 @@ class Data:
         """The values as a NumPy array."""
         return self.values
 
-    def __repr__(self):
-        def rng(k, c):
+    def __repr__(self) -> str:
+        def rng(k, c) -> str:
             if c.dtype.kind in "fiu" and len(c):
                 unit = as_quantity(k).unit
                 return f"{k}: {len(c)} ({c.min():.4g}–{c.max():.4g}{' ' + unit if unit else ''})"
@@ -113,7 +128,7 @@ class Data:
             raise ResultsError(f"no dimension {dim!r} (dimensions: {list(self.coords)})")
         return list(self.coords).index(dim)
 
-    def isel(self, **index) -> Data:
+    def isel(self, **index: int | slice | list[int]) -> Data:
         """Select by position along dimensions: d.isel(angle=0), d.isel(f=slice(0, 10))."""
         values, coords = self.values, dict(self.coords)
         for dim, i in index.items():
@@ -127,7 +142,7 @@ class Data:
                 coords[dim] = c
         return Data(values, coords, self.quantity, self.label, self.meta)
 
-    def sel(self, **value) -> Data:
+    def sel(self, **value: float | list[float] | slice) -> Data:
         """
         Select by coordinate value: the nearest one (d.sel(f=1000)), several (d.sel(angle=[0, 30, 60]))
         or a range (d.sel(t=slice(0, 0.05)), d.sel(f=slice(100, None))).
@@ -184,7 +199,7 @@ class Data:
                          Quantity("spl_peak", "Sound pressure level (peak)", "L_p", "dB re 20 µPa", "spl"))
 
     # ── operations ─────────────────────────────────────────────────────────
-    def normalize(self, **at) -> Data:
+    def normalize(self, **at: float) -> Data:
         """
         Relative to the values at a coordinate (e.g. normalize(angle=0): re on axis) or, with no
         argument, to the maximum modulus. dB quantities are subtracted, others divided.
@@ -267,7 +282,7 @@ class Data:
     def __rsub__(self, o):
         return self._new(np.asarray(o) - self.values)
 
-    def rename(self, quantity=None, label=None) -> Data:
+    def rename(self, quantity: str | Quantity | None = None, label: str | None = None) -> Data:
         """The same values with another quantity (name or Quantity) and / or legend label."""
         return Data(self.values, self.coords, self.quantity if quantity is None else quantity,
                     self.label if label is None else label, self.meta)
@@ -335,7 +350,7 @@ class Data:
         return Data(h, coords, q, self.label, {**self.meta, "fs": fs, "df": float(df)})
 
     # ── export ─────────────────────────────────────────────────────────────
-    def to_pandas(self):
+    def to_pandas(self) -> pd.Series | pd.DataFrame:
         """pandas object: Series (1D, indexed by the coordinate) or DataFrame (2D: one column per value of the second coordinate)."""
         import pandas as pd
         dims = list(self.coords)
@@ -347,7 +362,7 @@ class Data:
             return pd.DataFrame(self.values, index=idx, columns=cols)
         raise ValueError("to_pandas() takes 1D or 2D data (use .sel() first)")
 
-    def to_xarray(self):
+    def to_xarray(self) -> xr.DataArray:
         """xarray.DataArray (needs xarray)."""
         import xarray as xr
         return xr.DataArray(self.values, coords=self.coords, dims=self.dims, name=self.quantity.name,
@@ -369,13 +384,13 @@ class Data:
             return None, None
         return dims, np.asarray(pos, float)
 
-    def to_table(self):
+    def to_table(self) -> Table:
         """This data as an lp.Table (loudpy.results.table): its entries (f, t, mode, run: a mode's f, ζ, Q, m with
         it), its points (their ids and coordinates), a column per component."""
         from loudpy.results.table import Table
         return Table.of(self)
 
-    def to_csv(self, path, layout: str = "columns", parts: str = "re/im"):
+    def to_csv(self, path: PathLike, layout: str = "columns", parts: str = "re/im") -> Path:
         """
         Text table (lp.Table, CSV): '#' header lines (quantity, unit, source …; the table's structure, read back by
         lp.read_table), a line of column names, then one row per value of the first coordinate — a column per
@@ -392,7 +407,7 @@ class Data:
         lay = "long" if layout == "rows" else "by entry" if self.ndim and self.dims[0] in ENTRY_DIMS else "by point"
         return self.to_table().write(path, Shape(values=parts, layout=lay), "CSV")
 
-    def to_mat(self, path, parts: str = "re/im"):
+    def to_mat(self, path: PathLike, parts: str = "re/im") -> Path:
         """MATLAB / Octave .mat file (lp.Table, MAT): a variable per coordinate, per point id and coordinate ("x",
         "y", "z" or "r", "z") and per component (complex kept; parts "abs/phase" or "db/phase": <name>_abs or
         <name>_dB (a pressure: <name>_spl) and <name>_phase_deg), info (the header; its table: lp.read_table)."""
@@ -401,24 +416,24 @@ class Data:
             raise ValueError(f"complex values written as one of {PARTS}, got {parts!r}")
         return self.to_table().write(path, Shape(values=parts), "MAT")
 
-    def to_npz(self, path):
+    def to_npz(self, path: PathLike) -> Path:
         """NumPy .npz: values, one array per coordinate, header (JSON)."""
-        arrays = {"values": self.values, **{f"coord_{k}": c for k, c in self.coords.items()}}
+        arrays: dict[str, Any] = {"values": self.values, **{f"coord_{k}": c for k, c in self.coords.items()}}
         arrays["header"] = np.array(json.dumps(self._header() | {"dims": list(self.dims)}))
         return write_atomic(path, lambda tmp: np.savez(tmp, **arrays))
 
-    def to_netcdf(self, path):
+    def to_netcdf(self, path: PathLike) -> Path:
         """netCDF file (read by xarray, MATLAB ncread, ParaView …; loudpy.results.netcdf); lp.load_data reads it back."""
         from loudpy.results.netcdf import write_data
         return write_data(self, path)
 
-    def export(self, path):
+    def export(self, path: PathLike) -> Path | list[Path]:
         """Write by extension (lp.export): .nc (netCDF), .csv / .txt (text table), .mat (MATLAB), .npz (NumPy)."""
         from loudpy.results.exporters import export
         return export(self, path)
 
     # ── plot ───────────────────────────────────────────────────────────────
-    def plot(self, ax=None, kind: str | None = None, **kwargs):
+    def plot(self, ax: Axes | None = None, kind: str | None = None, **kwargs: Any) -> Axes:
         """
         Draw in the loudpy style (labels and units from the quantity); returns the axes.
         kind: "line" (default for 1D, and 2D with ≤ 12 columns: one line per column), "map"
@@ -438,8 +453,9 @@ class Field:
     Vector fields (u, v, a) have the components r, z (and theta for azimuthal orders m ≥ 1).
     """
 
-    def __init__(self, name: str, mesh, values, coordinate: float, coord: str = "f", extra: dict | None = None,
-                 quantity=None, meta: dict | None = None):
+    def __init__(self, name: str, mesh: Mesh, values: Any, coordinate: float, coord: str = "f",
+                 extra: dict | None = None, quantity: str | Quantity | None = None,
+                 meta: dict | None = None) -> None:
         self.name = name
         self.mesh = mesh
         self.values = np.asarray(values)
@@ -449,7 +465,7 @@ class Field:
         self.quantity: Quantity = as_quantity(quantity or name)
         self.meta = dict(meta or {})
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         comp = f", {self.values.shape[1]} components" if self.values.ndim > 1 else ""
         unit = as_quantity(self.coord).unit
         return (f"Field({self.quantity.column()} at {self.coord} = {self.coordinate:.5g}{' ' + unit if unit else ''}, "
@@ -463,7 +479,7 @@ class Field:
         """True for a vector field (values (n, components))."""
         return self.values.ndim > 1
 
-    def with_values(self, values, quantity, **meta) -> Field:
+    def with_values(self, values: Any, quantity: str | Quantity | None, **meta: Any) -> Field:
         """The same mesh, coordinate and metadata with other nodal values and quantity (a derived scalar or
         component; meta updates the metadata)."""
         return Field(self.name, self.mesh, values, self.coordinate, self.coord, self.extra, quantity,
@@ -517,7 +533,7 @@ class Field:
         return self.with_values(np.real(self.values * np.exp(1j * phi)), self.quantity.part("real"), phase=phi)
 
     # ── where ──────────────────────────────────────────────────────────────
-    def restrict(self, region) -> Field:
+    def restrict(self, region: str | object) -> Field:
         """The field on the mesh groups selected by `region`: a label ("surround"; naming rules) or a selector
         of domains (lp.Group, lp.Box, lp.Near and their combinations, evaluated on this field's mesh)."""
         from loudpy.geometry.mesh import Mesh
@@ -537,13 +553,13 @@ class Field:
         return Field(self.name, sub, self.values[rows], self.coordinate, self.coord, self.extra, self.quantity,
                      {**self.meta, "region": region})
 
-    def at_nodes(self, tags) -> tuple[np.ndarray, np.ndarray]:
+    def at_nodes(self, tags: Any) -> tuple[np.ndarray, np.ndarray]:
         """(coords, values) at the node tags present on this field's mesh (e.g. res.boundary(...))."""
         rows = self.mesh.rows_of(np.asarray(tags), missing="ignore")       # a boundary may span other meshes
         rows = rows[rows >= 0]
         return self.mesh.coords[rows], self.values[rows]
 
-    def at(self, at) -> Data | complex:
+    def at(self, at: Selection | Any) -> Data | complex:
         """Values at a point (a number or a vector) or along a selection (lp.Line, lp.Arc, …): Data."""
         from loudpy.results.selection import as_selection
         sel = as_selection(at)
@@ -557,14 +573,15 @@ class Field:
         meta = {k: v_ for k, v_ in self.meta.items() if k != "components"}
         return Data(v, coords, self.quantity, meta={**meta, self.coord: self.coordinate, "at": sel.describe()})
 
-    def revolve(self, order: int | None = None, **kwargs):
+    def revolve(self, order: int | None = None, **kwargs: Any) -> Any:
         """3D surface (pyvista) of an axisymmetric displacement: see loudpy.results.surfaces.revolve.
         order: azimuthal order m (default: the field's own, 0 for axisymmetric results)."""
         from loudpy.results.surfaces import revolve
         m = self.meta.get("order", 0) if order is None else order
         return revolve(self, m, **kwargs)
 
-    def view(self, show: str | None = None, cut=None, camera=None, **kwargs):
+    def view(self, show: str | None = None, cut: Any = None, camera: Any = None,
+             **kwargs: Any) -> loudpy.plot.view3d.View3D:
         """
         A 3D view (lp.plot.View3D) of the field, to save (.png .pdf .html .glb .gltf .vtm) or turn (.interactive()):
         a 3D field: its domain surface coloured (SPL for a pressure), cut by a plane cut=(normal, origin);
@@ -590,12 +607,12 @@ class Field:
                 cols[f"{self.quantity.name}{c}"] = vj
         return cols
 
-    def to_pandas(self):
+    def to_pandas(self) -> pd.DataFrame:
         """DataFrame: one row per node (node tag index), columns r, z (x, y, z) and the values."""
         import pandas as pd
         return pd.DataFrame(self.table(), index=pd.Index(self.mesh.node_tags, name="node"))
 
-    def to_pyvista(self):
+    def to_pyvista(self) -> pv.UnstructuredGrid:
         """pyvista mesh (linear sub-cells through the mid-side nodes) with the values as point data."""
         grid = self.mesh.grid()
         for k, v in self.table().items():
@@ -608,14 +625,14 @@ class Field:
         return {"field": self.name, "quantity": self.quantity.label, "unit": self.quantity.unit,
                 self.coord: self.coordinate, **{k: str(v) for k, v in self.meta.items()}}
 
-    def export(self, path):
+    def export(self, path: PathLike) -> Path | list[Path]:
         """Write by extension (lp.export: .vtu / .vtk ParaView, .html viewer, .csv node table, .mat, .npz, and an
         animation .gif / .mp4 for a harmonic field)."""
         from loudpy.results.exporters import export
         return export(self, path)
 
     # ── plot ───────────────────────────────────────────────────────────────
-    def plot(self, show: str | None = None, ax=None, **kwargs):
+    def plot(self, show: str | None = None, ax: Axes | None = None, **kwargs: Any) -> Axes:
         """
         Colour map on the mesh (2D: r–z section; 3D: rendered view); returns the axes.
         show: what to colour — "spl" (default for a pressure), "abs" (default otherwise), "real",

@@ -22,23 +22,45 @@ matplotlib.use("Agg")
 FREQS = [150.0, 400.0, 900.0, 1600.0]
 
 
+class _Kinds(dict):
+    """Results of each kind, small — each made on first use (a parallel run spreads this file's parametrized tests
+    over its workers, conftest.SPREAD: a worker makes only those its tests read)."""
+
+    def __init__(self, mesh_dir: Path, folder: Path) -> None:
+        super().__init__()
+        self.mesh_dir, self.folder = mesh_dir, folder
+
+    def __missing__(self, name: str) -> object:
+        self[name] = res = getattr(self, f"_{name}")()
+        return res
+
+    def _voltage(self) -> lp.Results:
+        fsi = api._meshed(api.speaker_model(acoustic=True), self.mesh_dir, api._speaker_tag(1e-3, True, False))
+        return lp.FrequencyResponse(fsi, drive=lp.Voltage(2.83, Re=8.0, Le=4e-4, Bl=7.0)).solve(FREQS)
+
+    def _modes(self) -> lp.Results:
+        meca = api._meshed(api.speaker_model(), self.mesh_dir, api._speaker_tag(1e-3, False, False))
+        return lp.Modes(meca).solve(f_max=2500.0, f_min=20.0, orders=[0, 1], n_per_shift=8)
+
+    def _time(self) -> lp.Results:
+        return api.speaker_transient(self.mesh_dir, n_steps=40)[1].solve(n_steps=40)
+
+    def _sweep(self) -> lp.Results:
+        from test_parameters import plate_model
+        plate = plate_model()
+        plate.mesh(self.folder / "plate.msh")
+        return lp.Sweep(lp.Modes(plate), "E", [1.9e11, 2.1e11]).solve(f_max=2000.0, f_min=10.0, n_per_shift=6)
+
+    def _circuit(self) -> lp.Results:
+        from loudpy.circuit import Coil, Inductor, Semi, Source
+        return self["voltage"].redrive(lp.Circuit(Source("amp", "a", U=2.83), Inductor("L", "a", "c", 5e-4),
+                                                  Coil("vc", "c", "0", Semi(Re=8.0, Bl=7.0, Le=4e-4))))
+
+
 @pytest.fixture(scope="module")
 def kinds(mesh_dir, tmp_path_factory):
-    """Results of each kind, small."""
-    folder = tmp_path_factory.mktemp("contract")
-    fsi = api._meshed(api.speaker_model(acoustic=True), mesh_dir, api._speaker_tag(1e-3, True, False))
-    voltage = lp.FrequencyResponse(fsi, drive=lp.Voltage(2.83, Re=8.0, Le=4e-4, Bl=7.0)).solve(FREQS)
-    meca = api._meshed(api.speaker_model(), mesh_dir, api._speaker_tag(1e-3, False, False))
-    modes = lp.Modes(meca).solve(f_max=2500.0, f_min=20.0, orders=[0, 1], n_per_shift=8)
-    time = api.speaker_transient(mesh_dir, n_steps=40)[1].solve(n_steps=40)
-    from test_parameters import plate_model
-    plate = plate_model()
-    plate.mesh(folder / "plate.msh")
-    sweep = lp.Sweep(lp.Modes(plate), "E", [1.9e11, 2.1e11]).solve(f_max=2000.0, f_min=10.0, n_per_shift=6)
-    from loudpy.circuit import Coil, Inductor, Semi, Source
-    circuit = voltage.redrive(lp.Circuit(Source("amp", "a", U=2.83), Inductor("L", "a", "c", 5e-4),
-                                         Coil("vc", "c", "0", Semi(Re=8.0, Bl=7.0, Le=4e-4))))
-    return {"voltage": voltage, "circuit": circuit, "modes": modes, "time": time, "sweep": sweep}
+    """Results of each kind, small, made on first use (_Kinds)."""
+    return _Kinds(mesh_dir, tmp_path_factory.mktemp("contract"))
 
 
 def _check(res, spec, seen, tmp_path):
@@ -202,6 +224,17 @@ def test_every_offered_spec_works_on_a_scene(air, mesh_dir, cache_dir, tmp_path)
             failed.append(f"{type(e).__name__}: {str(e)[:200]} — {spec}")
     assert not failed, f"{len(failed)} of {len(specs)} offered specs fail on the scene:\n" + "\n".join(failed[:30])
     assert kinds_["plane"] > 0
+    # the rigid-wall modes of its air (lp.Modes(scene, physics="acoustic")): each air's pressure, cut and table
+    modes = lp.Modes(scene, physics="acoustic").solve(f_max=freqs[-1] if air == "room" else 800.0)
+    assert [b.label for b in modes.blocks] == (["cavity", "room"] if air == "room" else ["cavity"])
+    assert {"Mode table", "Pressure field", "Pressure field, cut by a plane"} <= set(lp.plot.presets(modes))
+    specs = list(every_spec(modes))
+    for spec in specs:
+        try:
+            _check(modes, spec, seen, tmp_path)
+        except Exception as e:                                       # noqa: BLE001
+            failed.append(f"{type(e).__name__}: {str(e)[:200]} — {spec}")
+    assert not failed, f"{len(failed)} of {len(specs)} offered specs fail on its air's modes:\n" + "\n".join(failed)
     if air == "room":                                                 # its ready-made plots draw
         import matplotlib.pyplot as plt
         point = lp.plot.presets(res)["SPL on the axis"]["where"]["point"]

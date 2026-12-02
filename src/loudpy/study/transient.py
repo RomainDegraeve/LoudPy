@@ -9,6 +9,8 @@ the run starts at rest and covers len(signal) − 1 steps (or n_steps / duration
 """
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import numpy as np
 
 from loudpy.errors import ModelError
@@ -17,13 +19,17 @@ from loudpy.physics.registry import select
 from loudpy.results.results import Block, TimeResults
 from loudpy.study.base import Study
 
+if TYPE_CHECKING:
+    from loudpy.model.model import Model
+    from loudpy.results.output import Output
+
 
 class Transient(Study):
     """Time response (generalised-alpha, Newton–Raphson for the nonlinear coil) to a Force signal.
 
         res = lp.Transient(model, drive=lp.Force(signal, fs=48000)).solve(duration=0.1)"""
-    def __init__(self, model, drive: Force, nonlinear: bool = True, rho_inf: float = 0.8,
-                 nr_tol: float = 1e-5, nr_max_iter: int = 10):
+    def __init__(self, model: Model, drive: Force, nonlinear: bool = True, rho_inf: float = 0.8,
+                 nr_tol: float = 1e-5, nr_max_iter: int = 10) -> None:
         super().__init__(model)
         if not (isinstance(drive, Force) and drive.is_signal and drive.fs):
             raise ModelError("Transient needs lp.Force(signal, fs=...)")
@@ -36,7 +42,7 @@ class Transient(Study):
             raise ModelError(f"Transient: nr_tol > 0 and nr_max_iter ≥ 1, got {nr_tol!r} and {nr_max_iter!r}")
         self.drive, self.rho_inf, self.nr_tol, self.nr_max_iter = drive, rho_inf, nr_tol, nr_max_iter
 
-    def _check_damping(self):
+    def _check_damping(self) -> None:
         """Hysteretic damping (a loss factor, complex stiffness) has no time-domain form: refuse it rather
         than run the region undamped."""
         from loudpy.model.damping import Hysteretic
@@ -46,7 +52,8 @@ class Transient(Study):
                              f"exists only in frequency-domain studies; use lp.Rayleigh() (the material's fit) or "
                              f"lp.Rayleigh.from_loss_factor(eta) for a transient study")
 
-    def solve(self, n_steps: int | None = None, duration: float | None = None, output=None) -> TimeResults:
+    def solve(self, n_steps: int | None = None, duration: float | None = None,
+              output: Output | None = None) -> TimeResults:
         """Integrate in time (generalized-α, Newton for the geometric nonlinearity) for n_steps steps or a
         duration [s]; returns TimeResults. output: an lp.Output (fields kept, every n-th step, full-rate probes)."""
         from loudpy.physics.structural import MecaAssemblerNL

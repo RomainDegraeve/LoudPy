@@ -296,7 +296,7 @@ class _Drive:
     Force}: every driver's, weighted by its force — so any drive can be redriven afterwards), the circuit of a
     voltage / circuit drive, the modal force F_drive kept with the results; weights(q) combines them."""
 
-    def __init__(self, scene, study, freqs, drivers):
+    def __init__(self, scene, study, freqs, drivers) -> None:
         from loudpy.physics import electric
         self.drive, self.freqs = study.drive, freqs
         names = [d.name for d in scene.drivers]
@@ -451,7 +451,7 @@ def _solve_fe_air(scene, study, freqs, drivers, drive, cpl, walls_m, S, R, kappa
                    for (bi, sel), (_, _, ext) in zip(bmap, bands)]
     row_of = {i: (k, j) for k, (_, sel) in enumerate(bmap) for j, i in enumerate(sel)}
 
-    def on_frequency(i, b, p, c_h, q):
+    def on_frequency(i, b, p, c_h, q) -> None:
         if writer is not None:
             k, j = row_of[i]
             for kk, n in enumerate(pname):                           # each unit response

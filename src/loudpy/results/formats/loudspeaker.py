@@ -51,7 +51,7 @@ def writer(values: str):
         shape = Shape(values=values, layout="by entry", include=shape.include)
         head, names, blocks = layout(table, shape)
 
-        def go(tmp):
+        def go(tmp) -> None:
             with Path(tmp).open("w", newline="") as fh:
                 fh.writelines(f"{COMMENT} {ln}\n" for ln in head)
                 fh.write(f"{COMMENT} " + " ".join(names) + "\n")

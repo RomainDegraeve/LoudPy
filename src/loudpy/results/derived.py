@@ -75,7 +75,7 @@ def _strain_at_element_nodes(mesh, rows, Ve, grads):
     return np.stack([durdr, duzdz, durdz + duzdr, ett], axis=-1)       # (n_e, k, 4)
 
 
-def _check_axisymmetric(field):
+def _check_axisymmetric(field) -> None:
     if field.values.ndim != 2 or field.values.shape[1] != 2:
         raise ResultsError(f"strain and stress need an axisymmetric displacement (u_r, u_z); "
                            f"{field.name} has shape {field.values.shape} (azimuthal orders m ≥ 1: not available)")

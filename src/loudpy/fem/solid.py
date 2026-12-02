@@ -52,7 +52,7 @@ def material_matrix_D6(E, nu):
 
 
 @njit(parallel=True, cache=True, fastmath=False)
-def axisymmetric_kernel(ec, N, dN, w, D, out):
+def axisymmetric_kernel(ec, N, dN, w, D, out) -> None:
     n_e, n, _ = ec.shape
     n_q = N.shape[0]
     m = 2 * n
@@ -80,7 +80,7 @@ def axisymmetric_kernel(ec, N, dN, w, D, out):
 
 
 @njit(parallel=True, cache=True, fastmath=False)
-def fourier_kernel(ec, N, dN, w, D6, m, out):
+def fourier_kernel(ec, N, dN, w, D6, m, out) -> None:
     n_e, n, _ = ec.shape
     n_q = N.shape[0]
     k = 3 * n
@@ -116,7 +116,7 @@ def fourier_kernel(ec, N, dN, w, D6, m, out):
 
 
 @njit(parallel=True, cache=True, fastmath=False)
-def total_lagrangian_kernel(ec, ue, N, dN, w, D, rho, alpha, beta, K_out, M_out, C_out, F_out):
+def total_lagrangian_kernel(ec, ue, N, dN, w, D, rho, alpha, beta, K_out, M_out, C_out, F_out) -> None:
     n_e, n, _ = ec.shape
     n_q = N.shape[0]
     m = 2 * n
