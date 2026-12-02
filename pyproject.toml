@@ -30,6 +30,7 @@ dependencies = [
 plot = ["matplotlib>=3.9.2", "pandas>=2.2.3"]
 3d = ["pyvista>=0.44", "imageio>=2.35", "imageio-ffmpeg>=0.5"]
 all = ["loudpy[plot,3d]"]
+dev = ["pytest", "mypy", "ruff==0.17.6"]   # the checks (tools/check.sh); ruff pinned: tests/test_ratchets.py counts its findings
 
 [project.urls]
 Homepage = "https://github.com/RomainDegraeve/LoudPy"
@@ -78,7 +79,7 @@ src = ["src", "tests"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP"]
-ignore = ["E741", "B905", "UP038"]       # short math names (l, I), zip strictness, isinstance tuples
+ignore = ["E741", "B905"]                # short math names (l, I), zip strictness
 
 [tool.ruff.lint.per-file-ignores]
 "src/loudpy/__init__.py" = ["F401", "E402"]
