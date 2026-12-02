@@ -526,6 +526,9 @@ def _study_blocks() -> list[Block]:
             _p("f_target", "number", "Hz", "the frequency the modes are sought around", "Solver", min=0,
                stage="solve", when=((("physics", ("structure",)), ("method", ("arpack",))),
                                     (("physics", ("acoustic",)),))),
+            _p("partners", "bool", help="every eigenpair: each mode and its partner, normalised φᵀ(2sM + C)φ = 1, "
+               "with s and the coil force per row — the exact modal sum for any damping (Rayleigh, a loss factor, "
+               "both)", group="Output", stage="solve", when=((("physics", ("structure",)),),)),
             OUTPUT],
             context=("model",), solve=lp.Modes.solve,
             code_only={"options": "solver options (f_targets, mac_tol, coupled-mode covering …): see Modes.solve"}),

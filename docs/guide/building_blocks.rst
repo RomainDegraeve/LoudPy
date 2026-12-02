@@ -1088,6 +1088,11 @@ Given by the context: model.
      - Hz
      - ``100.0``
      - the frequency the modes are sought around Range: > 0.
+   * - ``partners``
+     - bool, in .solve()
+     - 
+     - ``False``
+     - every eigenpair: each mode and its partner, normalised φᵀ(2sM + C)φ = 1, with s and the coil force per row — the exact modal sum for any damping (Rayleigh, a loss factor, both)
    * - ``output``
      - block (study_options), in .solve()
      - 

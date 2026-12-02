@@ -696,15 +696,22 @@ class ModeResults(Results):
 
     def table(self):
         """pandas DataFrame, one row per mode: set, order m, frequency f [Hz], damping ratio ζ, Q = 1/(2ζ) — the
-        mode table of loudpy.results.table.entries_of (the one that plots and exports show)."""
+        mode table of loudpy.results.table.entries_of (the one that plots and exports show); with the partners
+        (solve(partners=True)) also s, half, partner and coil force (complex)."""
         import pandas as pd
 
         from loudpy.results.table import entries_of
         keys = entries_of(self).keys
         n = len(keys["mode"])
-        return pd.DataFrame({"set": [b.label for b in self.blocks for _ in range(len(b))],
-                             "order": keys.get("m", np.full(n, np.nan)), "f [Hz]": keys["f [Hz]"],
-                             "zeta": keys["zeta"], "Q": keys["Q"]}, index=pd.RangeIndex(n, name="mode"))
+        columns = {"set": [b.label for b in self.blocks for _ in range(len(b))],
+                   "order": keys.get("m", np.full(n, np.nan)), "f [Hz]": keys["f [Hz]"],
+                   "zeta": keys["zeta"], "Q": keys["Q"]}
+        if "half" in keys:
+            columns.update({"s": keys["s re [1/s]"] + 1j * keys["s im [rad/s]"], "half": keys["half"],
+                            "partner": keys["partner"]})
+        if "coil force re" in keys:
+            columns["coil force"] = keys["coil force re"] + 1j * keys["coil force im"]
+        return pd.DataFrame(columns, index=pd.RangeIndex(n, name="mode"))
 
     def to_pandas(self):
         """The mode table (see table())."""

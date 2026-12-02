@@ -192,7 +192,8 @@ class DriverModes:
       m[k], family[k] ('c' or 's'), freq[k] (undamped, Hz), zeta[k], U[k] (n_nodes, 3).
     The stored modes are turned into real ones with unit modal mass, after phase alignment: φ = Re(U √(2iω_d)) for
     modes normalised φᵀ(2sM + C)φ = 1 (viscous damping; exact for proportional damping), φ = Re(U) for φᵀMφ = 1 (a
-    loss factor only, or no damping) — the normalisation the result says (its block meta "normalisation").
+    loss factor only, or no damping) — the normalisation the result says (its block meta "normalisation"). Of a
+    result with the partners (lp.Modes(…).solve(partners=True)) the modes alone are read (half +1).
     """
 
     def __init__(self, xy, tris, m, family, freq, zeta, U):
@@ -238,7 +239,10 @@ class DriverModes:
             elif norm not in (NORM_STATE, NORM_MASS):
                 raise ModelError(f"the modes of order {m}: unknown normalisation {norm!r} (known: {NORM_STATE}, "
                                  f"{NORM_MASS})")
-            for k in range(len(b)):
+            rows = range(len(b))
+            if "half" in b.extra:                       # (partners=True: the modes alone; the modal form adds theirs)
+                rows = np.flatnonzero(np.asarray(b.extra["half"]) == 1)
+            for k in rows:
                 add(m, float(b.values[k]), float(b.extra["zeta"][k]), b.fields["u"][k], norm)
             mesh = b.mesh_of("u")
             xy, tris, tags = np.asarray(mesh.coords), mesh.triangles(), np.asarray(mesh.node_tags)

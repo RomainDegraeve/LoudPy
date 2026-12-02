@@ -20,6 +20,11 @@ Damping is read from the assembled operators:
     K complex, C      QEP
 
 and ζ = −Re(s)/|s|, η = 2ζ from the eigenvalue s for all four.
+
+partners=True (the structure's modes): every eigenpair of the band — each mode, its partner, a real s once — all
+normalised φᵀ(2sM + C)φ = 1, each row with s ("s"), its half-plane ("half": +1, −1, 0), its partner's row
+("partner_row") and its coil force φᵀF per newton on the coil ("coil_force"; 0 for m ≥ 1): the exact modal sum
+(s²M + sC + K)⁻¹ = Σ φφᵀ/(s − s_k) for any damping (solvers.eigen.with_partners).
 """
 from __future__ import annotations
 
@@ -66,7 +71,7 @@ class Modes(Study):
 
     def solve(self, f_max: float, f_min: float = 20.0, *, orders=None, method: str = "multishift",
               n_shifts: int | None = None, n_per_shift: int = 20, n_modes: int = 30, f_target: float = 100.0,
-              output=None,
+              output=None, partners: bool = False,
               **options) -> ModeResults:
         """
         f_min, f_max : band of the modes [Hz]
@@ -78,6 +83,10 @@ class Modes(Study):
                        (n_modes around f_target)
         n_modes      : arpack: the modes computed around f_target; physics="acoustic": every mode of the band is
                        returned, n_modes is the first count looked for
+        partners     : every eigenpair of the band (each mode and its partner), normalised φᵀ(2sM + C)φ = 1, with s and
+                       the coil force per row: the exact modal sum for any damping (Rayleigh, a loss factor, both);
+                       the structure's modes (physics="structure"); with a loss factor and Rayleigh damping together
+                       the partners are solved (about twice the time)
         options      : multishift: f_targets, dedup_freq_tol_hz, mac_tol;
                        coupled: dtn_center, dtn_half, dtn_order, mac_tol, cover_zeta_max, cover_overlap,
                        max_shifts, cover_goal, cover_avoid_frac, dedup_freq_tol_hz, dedup_rel_tol,
@@ -100,6 +109,12 @@ class Modes(Study):
             if "f_targets" in options:
                 raise ModelError("Modes.solve: n_shifts or f_targets (the shift frequencies themselves), not both")
             options = {**options, "f_targets": eig.default_shifts(f_min, f_max, int(n_shifts))}
+        if partners and (self.is_scene or self.physics != "structure"):
+            raise ModelError("partners=True: the structure's modes (physics='structure', in vacuo) — the coupled, "
+                             "acoustic and scene modes keep their own sets")
+        if partners and output is not None and output.every > 1:
+            raise ModelError(f"partners=True keeps every row (each mode and its partner: the modal sum needs every "
+                             f"row); Output(every={output.every}) would leave some out — keep every=1")
         if orders is not None and (self.is_scene or self.physics != "structure"):
             if self.is_scene or [int(m) for m in orders] != [0]:
                 what = "a scene's modes are 3D (its drivers carry their own orders)" if self.is_scene else \
@@ -128,11 +143,14 @@ class Modes(Study):
                 blocks = []
                 for k, m in enumerate(orders):                       # one progress count over every order
                     with progress.part(k, len(orders), f"order {m}: "):
-                        blocks.append(fourier_modes(parts, m, f_min, f_max, n_per_shift, **options))
+                        blocks.append(fourier_modes(parts, m, f_min, f_max, n_per_shift, partners=partners,
+                                                    **options))
             elif method == "multishift":
-                blocks = [structural_modes(parts, f_min, f_max, n_per_shift=n_per_shift, **options)]
+                blocks = [structural_modes(parts, f_min, f_max, n_per_shift=n_per_shift, partners=partners,
+                                           **options)]
             elif method == "arpack":
-                blocks = [structural_modes(parts, f_min, f_max, n_modes=n_modes, f_target=f_target)]
+                blocks = [structural_modes(parts, f_min, f_max, n_modes=n_modes, f_target=f_target,
+                                           partners=partners)]
             else:
                 raise ModelError(f"method must be 'multishift' or 'arpack', got {method!r}")
         elif self.physics == "coupled":
@@ -161,24 +179,48 @@ class Modes(Study):
 # ════════════════════════════════════════════════════════════════════════════
 #  Structural modes
 # ════════════════════════════════════════════════════════════════════════════
-def _structural_block(s, parts, label, order, s_vals, phi, K, M, C, hysteretic, viscous, f_min, f_max, params):
+def _structural_block(s, parts, label, order, s_vals, phi, K, M, C, hysteretic, viscous, f_min, f_max, params,
+                      partners=False, lower=None, coil=None):
+    """The block of a structural mode set; partners=True: every eigenpair (eig.with_partners; `lower`: the solved
+    partners of a complex K with C), each row's s, half, partner_row and coil force φᵀ`coil` (None: no coil)."""
     from loudpy.physics.systems import meshes, nodal
-    frequencies, zeta, loss, s_vals, phi = eig.filter_modes(s_vals, phi, f_min, f_max,
-                                                            filter_halfplane=(hysteretic or viscous))
-    reduced = eig.normalise_modes(phi, s_vals, M, C, hysteretic, viscous)
+    extra = {}
+    if partners:
+        s_vals, reduced, half, row = eig.with_partners(s_vals, phi, f_min, f_max, M, C, hysteretic, viscous, lower)
+        frequencies, zeta = eig.frequency_and_zeta(s_vals)
+        extra.update(s=s_vals, half=half, partner_row=row)
+        if coil is not None:
+            extra["coil_force"] = coil @ reduced
+        norm = eig.NORM_STATE
+    else:
+        frequencies, zeta, loss, s_vals, phi = eig.filter_modes(s_vals, phi, f_min, f_max,
+                                                                filter_halfplane=(hysteretic or viscous))
+        reduced = eig.normalise_modes(phi, s_vals, M, C, hysteretic, viscous)
+        eig.print_mode_summary(frequencies, zeta, loss, hysteretic, viscous)
+        norm = eig.normalisation(hysteretic, viscous)
     full = np.array([s.meca.expand(reduced[:, i]) for i in range(reduced.shape[1])])
-    eig.print_mode_summary(frequencies, zeta, loss, hysteretic, viscous)
     dpn = int(s.meca.dofs_per_node)
     meta = {k: v for k, v in params.items() if np.isscalar(v)}
     meta["order"] = order
-    meta["normalisation"] = eig.normalisation(hysteretic, viscous)
+    meta["normalisation"] = norm
+    if partners:
+        meta["partners"] = True
     fields = {"u": nodal(full.reshape(len(frequencies), -1), len(s.meca.unique_tags), dpn)}
-    return Block(meshes(s, parts), np.asarray(frequencies), fields, {"zeta": np.asarray(zeta)}, meta, label)
+    return Block(meshes(s, parts), np.asarray(frequencies), fields, {"zeta": np.asarray(zeta), **extra}, meta, label)
+
+
+def _lower(K, M, C, hysteretic, viscous, partners, solve):
+    """The solved partners (lower half-plane, mac_deduplicate'd) when partners are asked of a complex K with C, else
+    None: `solve(half)` gives the raw eigenpairs of a half-plane."""
+    if not (partners and hysteretic and viscous):
+        return None
+    return eig.mac_deduplicate(*solve(-1), freq_tol_rad=1.0, mac_tol=0.99999)
 
 
 def structural_modes(parts, f_min, f_max, *, n_per_shift=None, n_modes=None, f_target=100.0, f_targets=None,
-                     dedup_freq_tol_hz=0.5, mac_tol=0.99) -> Block:
-    """Axisymmetric structural modes (m = 0): multishift (n_per_shift) or one ARPACK solve (n_modes)."""
+                     dedup_freq_tol_hz=0.5, mac_tol=0.99, partners=False) -> Block:
+    """Axisymmetric structural modes (m = 0): multishift (n_per_shift) or one ARPACK solve (n_modes); partners: every
+    eigenpair with s and the coil force (see the module docstring)."""
     from loudpy.physics.systems import assemble
     s = assemble(parts)
     K, M = eig.to_csc_complex(s.K, s.M)
@@ -189,31 +231,38 @@ def structural_modes(parts, f_min, f_max, *, n_per_shift=None, n_modes=None, f_t
         s_vals, phi = (eig.solve_qep(K, M, C, n_modes, f_target) if viscous
                        else eig.solve_gep(K, M, n_modes, f_target, hysteretic))
         s_vals, phi = eig.mac_deduplicate(s_vals, phi, freq_tol_rad=1.0, mac_tol=0.99999)
+        lower = _lower(K, M, C, hysteretic, viscous, partners,
+                       lambda half: eig.solve_qep(K, M, C, n_modes, f_target, half))
         params = dict(n_modes=n_modes, f_min=f_min, f_max=f_max, f_target=f_target)
     else:
         f_targets = f_targets if f_targets is not None else eig.default_shifts(f_min, f_max)
         s_vals, phi = eig.multishift(K, M, C, f_targets, n_per_shift, hysteretic)
         s_vals, phi = eig.mac_deduplicate(s_vals, phi, freq_tol_rad=2.0 * np.pi * dedup_freq_tol_hz,
                                           mac_tol=mac_tol)
+        lower = _lower(K, M, C, hysteretic, viscous, partners,
+                       lambda half: eig.multishift(K, M, C, f_targets, n_per_shift, hysteretic, half))
         params = dict(n_modes_per_shift=n_per_shift, n_shifts=len(f_targets), f_min=f_min, f_max=f_max)
-    return _structural_block(s, parts, "m0", 0, s_vals, phi, K, M, C, hysteretic, viscous, f_min, f_max, params)
+    coil = np.asarray(s.F, float).reshape(-1) if s.F is not None else None
+    return _structural_block(s, parts, "m0", 0, s_vals, phi, K, M, C, hysteretic, viscous, f_min, f_max, params,
+                             partners, lower, coil)
 
 
 def fourier_modes(parts, m, f_min, f_max, n_per_shift=20, f_targets=None, dedup_freq_tol_hz=0.5,
-                  mac_tol=0.99) -> Block:
+                  mac_tol=0.99, partners=False) -> Block:
     """
     In-vacuo modes of azimuthal order m of the axisymmetric structure (multishift).
 
     The 3D mode is  u_r = U_r(r,z) cos mθ,  u_z = U_z(r,z) cos mθ,  u_θ = U_θ(r,z) sin mθ
     (each mode of order m ≥ 1 has a twin rotated by π/(2m): same frequency). m = 0 gives the
     axisymmetric modes (2 DOF per node); m ≥ 1 has 3 DOF per node (U_r, U_z, U_θ). The modes are
-    normalised over the full 3D body (θ-integral π for m ≥ 1, 2π for m = 0).
+    normalised over the full 3D body (θ-integral π for m ≥ 1, 2π for m = 0). partners: every eigenpair (see the
+    module docstring); the coil force of a mode of order m ≥ 1 is 0 (the coil pushes the same all around: cos 0θ).
     """
     from loudpy.physics.systems import assemble_fourier
     m = int(m)
     if m == 0:
         return structural_modes(parts, f_min, f_max, n_per_shift=n_per_shift, f_targets=f_targets,
-                                dedup_freq_tol_hz=dedup_freq_tol_hz, mac_tol=mac_tol)
+                                dedup_freq_tol_hz=dedup_freq_tol_hz, mac_tol=mac_tol, partners=partners)
     s = assemble_fourier(parts, m)
     K, M = eig.to_csc_complex(s.K, s.M)
     [C] = eig.to_csc_complex(s.C)
@@ -222,9 +271,12 @@ def fourier_modes(parts, m, f_min, f_max, n_per_shift=20, f_targets=None, dedup_
     f_targets = f_targets if f_targets is not None else eig.default_shifts(f_min, f_max)
     s_vals, phi = eig.multishift(K, M, C, f_targets, n_per_shift, hysteretic)
     s_vals, phi = eig.mac_deduplicate(s_vals, phi, freq_tol_rad=2.0 * np.pi * dedup_freq_tol_hz, mac_tol=mac_tol)
+    lower = _lower(K, M, C, hysteretic, viscous, partners,
+                   lambda half: eig.multishift(K, M, C, f_targets, n_per_shift, hysteretic, half))
     params = dict(azimuthal_order=m, n_modes_per_shift=n_per_shift, n_shifts=len(f_targets), f_min=f_min, f_max=f_max)
+    coil = np.zeros(K.shape[0]) if select(parts, "coil") else None
     return _structural_block(s, parts, f"m{m}", m, s_vals, phi, K, M, C, hysteretic, viscous, f_min, f_max,
-                             params)
+                             params, partners, lower, coil)
 
 
 # ════════════════════════════════════════════════════════════════════════════

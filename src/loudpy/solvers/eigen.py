@@ -8,6 +8,7 @@ Eigenvalue solvers on assembled matrices (no physics, no files).
                                          shifts placed until the band is covered)
   merging the shifts                     mac_deduplicate, weighted_mac
   physical selection, the only filter    filter_modes (half-plane, damping, band)
+  every eigenpair (exact modal sum)      with_partners (each mode and its partner, any damping)
   normalisation                          normalise_modes, normalise_symmetric
   ARPACK                                 arpack_eigs (start vector from a seed: reproducible)
 """
@@ -193,11 +194,12 @@ def solve_gep(K, M, n_modes, f_target, hysteretic):
 
     return s_vals, eigvecs
 
-def solve_qep(K, M, C, n_modes, f_target):
+def solve_qep(K, M, C, n_modes, f_target, half=1):
     """Quadratic eigenproblem (K + sC + s²M) φ = 0 (viscous damping): n_modes eigenvalues s nearest
-    i·2πf_target, by shift-invert on the linearised problem."""
+    i·2πf_target (half = −1: nearest −i·2πf_target, the lower half-plane), by shift-invert on the linearised
+    problem."""
     n     = K.shape[0]
-    sigma = 1j * 2.0 * np.pi * f_target
+    sigma = half * 1j * 2.0 * np.pi * f_target
     log.debug(f"  QEP | σ = {sigma:.4e}")
 
     # (A − σB)⁻¹B from an LU of Q(σ) = K + σC + σ²M (n×n) — see fast_linalg.QEPShiftInvert
@@ -233,9 +235,7 @@ def filter_modes(s_vals, phi, f_min, f_max, filter_halfplane,
                only numerical noise (scaled by the largest |s|).
     zeta_max : eigenvalues with ζ >= zeta_max are treated as real.
     """
-    omega_n      = np.abs(s_vals)
-    frequencies  = omega_n / (2.0 * np.pi)
-    zeta         = -np.real(s_vals) / np.where(omega_n > 0, omega_n, 1.0)
+    frequencies, zeta = frequency_and_zeta(s_vals)
     loss_factors = 2.0 * zeta
 
     mask = np.logical_and(frequencies >= f_min, frequencies <= f_max)
@@ -297,6 +297,109 @@ def filter_modes(s_vals, phi, f_min, f_max, filter_halfplane,
     return (frequencies[idx], zeta[idx], loss_factors[idx],
             s_vals[idx], phi[:, idx])
 
+def frequency_and_zeta(s_vals):
+    """Each eigenvalue's frequency |s|/2π [Hz] and damping ratio ζ = −Re(s)/|s|."""
+    omega = np.abs(np.asarray(s_vals))
+    return omega / (2.0 * np.pi), -np.real(s_vals) / np.where(omega > 0, omega, 1.0)
+
+
+def with_partners(s_vals, phi, f_min, f_max, M, C, hysteretic, viscous, lower=None, real_tol=1e-6,
+                  pair_tol=0.05):
+    """
+    Every eigenpair of the band for the exact modal sum of (s²M + sC + K)φ = 0 (M, C real symmetric, K complex
+    symmetric; C None: none):
+
+        (s²M + sC + K)⁻¹ = Σ_k φ_k φ_kᵀ / (s − s_k),   φ_kᵀ(2s_kM + C)φ_k = 1 (NORM_STATE)
+
+    over each mode (Im s > 0), its partner (Im s < 0) and each real s once. The partner of a mode: with viscous
+    damping and a real K its conjugate (s̄, φ̄); without C (a loss factor, or no damping) (−s, ±jφ); with both a
+    complex K and C neither — the eigenpairs `lower` (s, φ) solved near −jω (solve_qep(half=−1)), each paired with
+    the mode it mirrors (Im s opposite within pair_tol·|s|, the highest MAC).
+
+    s_vals, phi: the eigenpairs found near +jω (mac_deduplicate'd; those below the real axis are left: their partners
+    are given or solved). A mode is kept when its frequency |s|/2π is in [f_min, f_max], its partner with it; a real
+    s (|Im s| ≤ real_tol·|s|), or a solved partner left unpaired, by its own frequency.
+
+    Returns (s, phi, half, partner_row): half +1 (a mode), −1 (a partner), 0 (a real s); partner_row the row of its
+    partner (−1: none); rows by frequency, each partner right after its mode.
+    """
+    s_vals, phi = np.asarray(s_vals, complex), np.asarray(phi, complex)
+    Cs = C if C is not None else sp.csr_matrix(M.shape)
+    mag = np.abs(s_vals)
+    real = np.abs(s_vals.imag) <= real_tol * mag
+    mode = (s_vals.imag > 0) & ~real
+
+    def band(s):
+        f = np.abs(s) / (2.0 * np.pi)
+        return (f >= f_min) & (f <= f_max)
+
+    keep_m = np.flatnonzero(mode & band(s_vals))
+    keep_r = np.flatnonzero(real & band(s_vals))
+    s_m = s_vals[keep_m]
+    p_m = normalise_symmetric(phi[:, keep_m], s_m, M, Cs)
+    groups = []                                               # [(frequency, [(s, φ, half, partner offset)])]
+    if hysteretic and viscous:
+        if lower is None:
+            raise SolverError("with_partners: a complex K with C needs its partners solved (lower=…)")
+        s_l, p_l = np.asarray(lower[0], complex), np.asarray(lower[1], complex)
+        below = np.flatnonzero(s_l.imag < -real_tol * np.abs(s_l))
+        s_l, p_l = s_l[below], p_l[:, below]
+        w = np.ones(phi.shape[0])
+        pairs = sorted(((weighted_mac(p_m[:, i], p_l[:, j], w), i, j) for i in range(len(s_m))
+                        for j in range(len(s_l)) if abs(s_m[i].imag + s_l[j].imag) <= pair_tol * abs(s_m[i])),
+                       reverse=True)
+        of_mode, used = {}, set()
+        for _mac, i, j in pairs:
+            if i not in of_mode and j not in used:
+                of_mode[i] = j
+                used.add(j)
+        loose = [j for j in range(len(s_l)) if j not in used and band(s_l[j:j + 1])[0]]
+        take = sorted(of_mode.values()) + loose
+        p_take = normalise_symmetric(p_l[:, take], s_l[take], M, Cs) if take else np.zeros((phi.shape[0], 0))
+        col = {j: c for c, j in enumerate(take)}
+        for i in range(len(s_m)):
+            rows = [(s_m[i], p_m[:, i], 1)]
+            if i in of_mode:
+                j = of_mode[i]
+                rows.append((s_l[j], p_take[:, col[j]], -1))
+            groups.append((abs(s_m[i]), rows))
+        for j in loose:
+            groups.append((abs(s_l[j]), [(s_l[j], p_take[:, col[j]], -1)]))
+        missing = len(s_m) - len(of_mode)
+        if missing:
+            warnings.warn(f"{missing} mode(s) of the band without their partner found (its term is missing from the "
+                          f"modal sum): more modes per shift (n_per_shift) or more shifts may find them",
+                          LoudpyWarning, stacklevel=2)
+    else:
+        for i in range(len(s_m)):
+            partner = ((np.conj(s_m[i]), np.conj(p_m[:, i])) if viscous      # (s̄, φ̄): φ̄ᵀ(2s̄M + C)φ̄ = 1
+                       else (-s_m[i], 1j * p_m[:, i]))                       # (−s, jφ): (jφ)ᵀ(−2sM)(jφ) = 1
+            groups.append((abs(s_m[i]), [(s_m[i], p_m[:, i], 1), (*partner, -1)]))
+    if len(keep_r):
+        s_r = s_vals[keep_r].real + 0j
+        p_r = normalise_symmetric(phi[:, keep_r], s_r, M, Cs)
+        groups += [(abs(s_r[i]), [(s_r[i], p_r[:, i], 0)]) for i in range(len(s_r))]
+    growing = sum(1 for _f, rows in groups if rows[0][2] == 1 and rows[0][0].real > real_tol * abs(rows[0][0]))
+    if growing:
+        warnings.warn(f"{growing} mode(s) with Re(s) > 0 (growing in time) between {f_min} and {f_max} Hz, kept in the "
+                      f"modal sum. Check the signs of M, C and K.", LoudpyWarning, stacklevel=2)
+    groups.sort(key=lambda g: g[0])
+    rows = [r for _f, rs in groups for r in rs]
+    n = len(rows)
+    s_out = np.array([r[0] for r in rows], complex)
+    phi_out = np.column_stack([r[1] for r in rows]) if n else np.zeros((phi.shape[0], 0), complex)
+    half = np.array([r[2] for r in rows], int)
+    partner = np.full(n, -1, int)
+    k = 0
+    for _f, rs in groups:
+        if len(rs) == 2:
+            partner[k], partner[k + 1] = k + 1, k
+        k += len(rs)
+    log.info(f"  Partners | {int(np.sum(half == 1))} modes, {int(np.sum(half == -1))} partners, "
+             f"{int(np.sum(half == 0))} real, {f_min}–{f_max} Hz")
+    return s_out, phi_out, half, partner
+
+
 def default_shifts(f_min: float, f_max: float, n_shifts: int | None = None) -> list[float]:
     """Log-spaced shifts across [f_min, f_max]: n_shifts of them (None: ~1 per octave, at least 2)."""
     if n_shifts is None:
@@ -306,12 +409,15 @@ def default_shifts(f_min: float, f_max: float, n_shifts: int | None = None) -> l
     return np.geomspace(max(f_min, 20.0), f_max, int(n_shifts)).tolist()
 
 def multishift(K, M, C, f_targets, n_modes_per_shift,
-               hysteretic) -> tuple:
+               hysteretic, half=1) -> tuple:
     """
     Run the QEP (C given) or GEP (C None) solver at every shift and
     return the concatenated RAW eigenpairs (s_vals, phi) — no dedup,
-    no filtering.
+    no filtering. half = −1: the QEP's shifts at −j2πf (its lower half-plane).
     """
+    if half != 1 and C is None:
+        raise SolverError("multishift(half=-1): the lower half-plane of a QEP (C given); a GEP's is its upper "
+                          "one's (−s)")
     log.info(f"\n  Multi-shift | {len(f_targets)} shifts: "
           f"{[f'{f:.0f}' for f in f_targets]} Hz")
 
@@ -321,7 +427,7 @@ def multishift(K, M, C, f_targets, n_modes_per_shift,
         progress.step("modes: shifts done", k_t, len(f_targets))      # done so far (a shift can take long)
         try:
             if C is not None:
-                s_v, phi_v = solve_qep(K, M, C, n_modes_per_shift, ft)
+                s_v, phi_v = solve_qep(K, M, C, n_modes_per_shift, ft, half)
             else:
                 s_v, phi_v = solve_gep(K, M, n_modes_per_shift, ft, hysteretic)
             s_all.append(s_v)

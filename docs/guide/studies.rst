@@ -37,6 +37,36 @@ The structure's mode shapes say their normalisation (``res.blocks[k].meta["norma
 :math:`\varphi^T(2sM + C)\varphi = 1` with viscous (Rayleigh) damping, :math:`\varphi^T M\varphi = 1` without it
 (a loss factor only, or no damping). A scene reads a driver's modes file by it (real shapes of unit modal mass).
 
+Exact modal superposition, any damping
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The modes alone do not sum back into the forced response once the damping is complex. ``partners=True`` keeps every
+eigenpair of the band of :math:`(s^2 M + sC + K)\varphi = 0`, all normalised :math:`\varphi^T(2sM + C)\varphi = 1`:
+
+.. math::
+
+   (s^2 M + sC + K)^{-1} = \sum_k \frac{\varphi_k \varphi_k^T}{s - s_k}
+
+over each mode (Im s > 0), its partner (Im s < 0) and a real s once. With Rayleigh damping alone the partner is the
+conjugate; with a loss factor alone (or no damping) it is :math:`(-s, j\varphi)`; with both (non-proportional: a
+loss factor on some parts, Rayleigh on others) it is neither, and it is solved (shifts at :math:`-j\omega`, about
+twice the time). Each row keeps ``s``, ``half`` (+1 a mode, −1 its partner, 0 a real s), ``partner_row`` and
+``coil_force`` :math:`a_k = \varphi_k^T F` (F: 1 N on the coil, loudpy's own load; 0 for m ≥ 1):
+
+.. code-block:: python
+
+   modes = lp.Modes(model).solve(f_max=20000, partners=True)
+   s, a = modes.extra("s"), modes.extra("coil_force")
+   q = a / (2j * np.pi * f - s)                     # each row's amplitude for 1 N on the coil at f
+   u = sum(q[k] * modes.mode(k).values for k in range(len(modes)))       # the displacement
+   v_coil = 2j * np.pi * f * np.sum(a * q)          # the coil's velocity per newton
+
+On the test speaker this is the forced response to 0.1–1 % below 2 kHz (modes to 20 kHz) for Rayleigh damping, a
+loss factor, both, or none; the modes without their partners are off by 30–400 %, conjugate partners of a model
+with both by 2–58 %. Every export of such a result has the same rows, each with ``s re [1/s]``, ``s im [rad/s]``,
+``half``, ``partner`` (its partner's mode number) and ``coil force re`` / ``im``; ``modes.table()`` too. A scene
+reads the modes alone (half +1).
+
 Frequency response
 ------------------
 

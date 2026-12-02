@@ -503,7 +503,9 @@ def mode_orders(res) -> list:
 
 def entries_of(res) -> Entries:
     """The entries of results: their frequencies (f) or times (t); modes: each one's number, f [Hz], zeta, Q =
-    1/(2ζ) and azimuthal order m (when known)."""
+    1/(2ζ) and azimuthal order m (when known); modes with their partners (lp.Modes(…).solve(partners=True)) also s,
+    half (+1 a mode, −1 its partner, 0 a real s), partner (its partner's mode number, −1: none) and the coil force
+    φᵀF (per newton on the coil) — every row of the exact modal sum, the same in every export."""
     kind = getattr(res, "kind", "")
     v = np.asarray(res.values, float)
     if kind == "modes":
@@ -514,9 +516,31 @@ def entries_of(res) -> Entries:
         m = mode_orders(res)
         if len(m) == len(v) and any(x is not None for x in m):
             keys["m"] = np.array([np.nan if x is None else float(x) for x in m])
+        keys.update(_partner_keys(res))
         return Entries(keys, ("mode",))
     dim = "t" if kind == "time" else "f"
     return Entries({dim: v}, (dim,))
+
+
+def _partner_keys(res) -> dict:
+    """The keys of modes kept with their partners (every block has them), {} else: s, half, partner (the mode number
+    of its partner over the result's blocks: each block's partner_row + its first mode), the coil force."""
+    blocks = res.blocks                                               # (modes: a ModeResults)
+    if not blocks or not all("partner_row" in b.extra for b in blocks):
+        return {}
+    s = np.concatenate([np.asarray(b.extra["s"], complex) for b in blocks])
+    keys = {"s re [1/s]": s.real, "s im [rad/s]": s.imag,
+            "half": np.concatenate([np.asarray(b.extra["half"], int) for b in blocks])}
+    partner, first = [], 0
+    for b in blocks:
+        row = np.asarray(b.extra["partner_row"], int)
+        partner.append(np.where(row >= 0, row + first, -1))
+        first += len(b)
+    keys["partner"] = np.concatenate(partner)
+    if all("coil_force" in b.extra for b in blocks):
+        a = np.concatenate([np.asarray(b.extra["coil_force"], complex) for b in blocks])
+        keys["coil force re"], keys["coil force im"] = a.real, a.imag
+    return keys
 
 
 def _has_extra(res, name) -> bool:
