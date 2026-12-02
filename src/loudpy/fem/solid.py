@@ -31,13 +31,12 @@ __all__ = ["axisymmetric_kernel", "fourier_kernel", "total_lagrangian_kernel", "
 def material_matrix_D(E, nu):
     """Isotropic elasticity, axisymmetric strains [ε_r, ε_z, γ_rz, ε_θ] (4×4)."""
     factor = E / ((1 + nu) * (1 - 2 * nu))
-    D = factor * np.array([
+    return factor * np.array([
         [1 - nu, nu, 0, nu],
         [nu, 1 - nu, 0, nu],
         [0, 0, (1 - 2 * nu) / 2, 0],
         [nu, nu, 0, 1 - nu]
     ])
-    return D
 
 
 @njit(cache=True)
@@ -149,8 +148,7 @@ def total_lagrangian_kernel(ec, ue, N, dN, w, D, rho, alpha, beta, K_out, M_out,
                 du_dz += G[a, 1] * u[2 * a]
                 dw_dr += G[a, 0] * u[2 * a + 1]
                 dw_dz += G[a, 1] * u[2 * a + 1]
-            if r < 1e-8:
-                r = 1e-8
+            r = max(r, 1e-8)
             # Green–Lagrange strains
             E[0] = du_dr + 0.5 * (du_dr * du_dr + dw_dr * dw_dr)
             E[1] = dw_dz + 0.5 * (du_dz * du_dz + dw_dz * dw_dz)

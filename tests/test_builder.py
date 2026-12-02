@@ -36,7 +36,7 @@ def test_at_matches_hand_assembly():
 
 
 def test_polynomial_form():
-    b, (K, C, M, col) = small_builder(n=1.0)
+    b, (_K, _C, _M, _col) = small_builder(n=1.0)
     with pytest.raises(ModelError, match="not polynomial"):
         b.polynomial()                                   # the inductance is a callable even for n = 1
     b.terms[-1] = Term("I", "I", sp.csr_matrix([[3e-4]]), power=1)

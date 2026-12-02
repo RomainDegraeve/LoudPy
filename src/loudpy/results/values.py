@@ -86,7 +86,7 @@ def _normal_velocity(res, on):
         if "u" not in b.fields:
             raise ResultsError(f"no displacement field in block {b.label!r}")
         mesh = b.mesh_of("u")
-        N, rows, pts, n, w = edge_quadrature(mesh, edges)
+        N, rows, _pts, n, w = edge_quadrature(mesh, edges)
         U = np.asarray(b.fields["u"])[:, rows, :2]                       # (n_f, n_e, k, 2)
         un = np.einsum("gk,fekd,egd->feg", N, U, n)
         out.append((b, N, w, un, edges))
@@ -211,7 +211,7 @@ def _air_properties(res) -> tuple[float, float] | None:
         lib = res.model.get("materials")
         m = load_materials(lib if lib and lib != "loudpy library" and Path(lib).exists() else None)
         mat = m.resolve(r["material"]) if isinstance(r.get("material"), str) else None
-    except Exception:                                  # library moved / material renamed: no Vas
+    except Exception:                                  # noqa: BLE001  (library moved / material renamed: no Vas)
         return None
     return (float(mat.rho), float(mat.c)) if mat is not None and mat.rho and mat.c else None
 

@@ -1,7 +1,12 @@
 """Code quality (phase L): no private name imported across modules, docstrings on the public objects, no function
-of the kernel longer than LONGEST lines."""
+of the kernel longer than LONGEST lines; the lint of each edit (tools/lint_file.py)."""
 import ast
+import os
+import subprocess
+import sys
 from pathlib import Path
+
+import pytest
 
 SRC = Path(__file__).resolve().parents[1] / "src" / "loudpy"
 DOCSTRING_COVERAGE = 1.0             # every public module, class, function, method and property (inherited ok)
@@ -79,3 +84,21 @@ def test_no_long_function():
             if n > LONGEST:
                 long.append(f"{f.relative_to(SRC)}:{node.lineno} {node.name} ({n} lines)")
     assert not long, "functions to split: " + ", ".join(long)
+
+
+@pytest.mark.child_python
+def test_an_edit_is_linted_by_the_rules_at_zero():
+    """tools/lint_file.py (the lint of each edit): a finding of a rule at 0 is printed, one of a rule a ratchet holds
+    above 0 (a long line: tests/test_ratchets.py) is left to the commit's count."""
+    pytest.importorskip("ruff")
+    root = SRC.parents[1]
+    probe = root / "tests" / ".cache" / f"lint_probe_{os.getpid()}.py"      # (in the tree: the project's rules)
+    probe.parent.mkdir(exist_ok=True)
+    probe.write_text("def f(x=[]):\n    return x\n\n\nLONG = '" + "a" * 130 + "'\n")
+    try:
+        run = subprocess.run([sys.executable, "tools/lint_file.py", str(probe)], cwd=root, capture_output=True,
+                             text=True, timeout=120, check=False)
+    finally:
+        probe.unlink()
+    assert run.returncode == 0, run.stderr
+    assert "B006" in run.stdout and "E501" not in run.stdout, run.stdout

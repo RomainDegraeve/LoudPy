@@ -64,7 +64,7 @@ def main():
     gmsh.initialize()
     gmsh.option.setNumber("General.Terminal", 0)
     gmsh.model.add("two_way_labyrinth")
-    walls, b1, b2, chamber, mouth = draw(gmsh.model.occ)
+    walls, _b1, _b2, chamber, _mouth = draw(gmsh.model.occ)
     gmsh.option.setString("Geometry.OCCTargetUnit", "M")
     gmsh.write(str(OUT / "two_way_labyrinth.step"))
     gmsh.finalize()

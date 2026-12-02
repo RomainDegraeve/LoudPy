@@ -25,7 +25,7 @@ from pathlib import Path
 
 import numpy as np
 
-from loudpy.atomic import write_atomic  # noqa: F401  (results' writers import it from here)
+from loudpy.atomic import write_atomic  # results' writers import it from here
 from loudpy.errors import ResultsError, SelectionError
 from loudpy.results.quantities import P_REF, VALUES, Quantity, db, spl  # noqa: F401  (lp.spl)
 from loudpy.results.quantities import quantity as as_quantity

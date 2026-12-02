@@ -26,7 +26,7 @@ import loudpy as lp
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "shared"))
-from speaker import FREQS_2D, TWEETER_MOTOR, tweeter_in_baffle, tweeter_model  # noqa: E402
+from speaker import FREQS_2D, TWEETER_MOTOR, tweeter_in_baffle, tweeter_model
 
 ORDERS = [0, 1, 2, 3]
 FREQS = FREQS_2D[FREQS_2D >= 200.0]                                      # 200 Hz – 20 kHz [Hz]

@@ -18,7 +18,7 @@ import loudpy as lp
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "shared"))
-from speaker import woofer_model  # noqa: E402
+from speaker import woofer_model
 
 FS = 48_000                           # sampling rate [Hz]
 F0, CYCLES, PEAK = 600.0, 5, 2.0      # the burst: frequency [Hz], cycles, peak force [N]

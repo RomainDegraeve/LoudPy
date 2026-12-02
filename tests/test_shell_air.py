@@ -49,7 +49,7 @@ def test_cavity_backed_panel_air_spring(verify):
                            fixed_dofs=fixed_dofs(walls.feature_nodes(), "xyz"))
     f_vac = shell.modes(2)[0][0]
     f_air = np.sqrt(64 * RHO * C ** 2 / (np.pi ** 4 * steel.rho * h * L)) / (2 * np.pi)
-    f, d, p = direct_modes(shell, walls.coupling(len(nodes)), H, Ma, RHO, C, 3)
+    f, _d, p = direct_modes(shell, walls.coupling(len(nodes)), H, Ma, RHO, C, 3)
     expected = np.hypot(f_vac, f_air)
     verify("Shells", "Cavity-backed panel: air spring (direct shell–air coupling)",
            "f₁ / √(f_vacuo² + f_air²) − 1", f[0] / expected - 1, bound=(-0.004, 0.0),
@@ -174,7 +174,7 @@ def test_shell_panels_of_their_own():
     labels = np.where(walls.nodes[walls.cells].mean(axis=1)[:, 0] < 0.15, "a", "b")
     two = ShellStructure(walls.nodes, walls.cells, "MDF", np.full(len(walls.cells), 0.018), lp.Undamped(),
                          fixed=fixed, panels=(labels, {"a": ("MDF", lp.Undamped()), "b": ("MDF", lp.Undamped())}))
-    f1, _, z1 = one.modes(n=4)
+    f1, _, _z1 = one.modes(n=4)
     f2, _, z2 = two.modes(n=4)
     np.testing.assert_allclose(f1, f2, rtol=1e-10)
     assert np.all(z2 == 0)
@@ -182,7 +182,7 @@ def test_shell_panels_of_their_own():
                            panels=(labels, {"a": ("Plywood", lp.Hysteretic(0.04)), "b": ("MDF", lp.Rayleigh())}))
     f3, phi, z3 = mixed.modes(n=6)
     assert mixed.panels["a"]["thickness"] == 0.012 and mixed.panels["b"]["material"].name == "MDF"
-    a, b = lp.materials["MDF"].rayleigh                             # each mode: its share of each panel's damping
+    _a, _b = lp.materials["MDF"].rayleigh                             # each mode: its share of each panel's damping
     w = 2 * np.pi * f3
     c = np.einsum("ik,ik->k", phi, mixed.C @ phi)
     assert np.all(z3 > 0) and np.all(c > 0) and np.all(z3 >= c / (2 * w) - 1e-15)

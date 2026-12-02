@@ -30,7 +30,7 @@ import loudpy as lp
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "shared"))
-from speaker import FREQS_2D, WOOFER_BAFFLE, WOOFER_MOTOR, woofer_in_baffle, woofer_model  # noqa: E402
+from speaker import FREQS_2D, WOOFER_BAFFLE, WOOFER_MOTOR, woofer_in_baffle, woofer_model
 
 FREQS = FREQS_2D                                                          # 20 Hz – 20 kHz, 181 [Hz]
 BANDS = [20.0, 400.0, 1500.0, 4000.0, 8000.0, 14000.0]                    # a new air mesh at each [Hz]

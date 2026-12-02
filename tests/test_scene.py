@@ -400,7 +400,8 @@ def test_scene_to_script_round_trip(driver, tmp_path):
     text = lp.Scene(box_cabinet, [driver.place("main", at=(W / 2, H / 2))]).cavity().to_script()
     assert "from test_scene import box_cabinet as cabinet" in text          # a builder in a module: imported
     with pytest.raises(lp.errors.ModelError, match="builder"):              # a lambda cannot be written out
-        lp.Scene(lambda occ: box_cabinet(occ), [driver.place("main", at=(W / 2, H / 2))]).cavity().to_script()
+        lp.Scene(lambda occ: box_cabinet(occ),                              # noqa: PLW0108  (what is refused)
+                 [driver.place("main", at=(W / 2, H / 2))]).cavity().to_script()
 
 
 @pytest.mark.slow
@@ -437,7 +438,8 @@ def test_scene_document_round_trip(driver, tmp_path):
     built = lp.Document.of(lp.Scene(box_cabinet, [driver.place("main", at=(W / 2, H / 2))]).cavity())
     assert built.scene["params"]["cabinet"]["import"].endswith("test_scene.py:box_cabinet")
     with pytest.raises(lp.errors.ModelError, match="builder"):
-        lp.Document.of(lp.Scene(lambda occ: box_cabinet(occ), [driver.place("main", at=(W / 2, H / 2))]))
+        lp.Document.of(lp.Scene(lambda occ: box_cabinet(occ),               # noqa: PLW0108  (what is refused)
+                                [driver.place("main", at=(W / 2, H / 2))]))
     cache: dict = {}                                       # builds kept (lp.Workspace): a driver is read once
     a, b = back.build(cache=cache), back.build(cache=cache)
     assert a.drivers[0].driver is b.drivers[0].driver
@@ -755,7 +757,7 @@ def test_walls_in_a_merged_air_domain(driver, tmp_path):
     band = scene.band_meshes[0]
     ext = ExteriorFE(str(band["path"]), scene.dtn(), band["f_hi"], front="interface_driver", surfaces=["openings"])
     faces = np.vstack([ext.faces[n] for n in ("walls", "openings") if len(ext.faces.get(n, []))])
-    rows, B, dist = wall_face_coupling(walls, ext.nodes, ext.tets, faces)
+    _rows, B, dist = wall_face_coupling(walls, ext.nodes, ext.tets, faces)
     inside = B[dist < 1e-6].sum(axis=0)                           # faces on the shells: the inside of the walls
     outside = B[(dist >= 1e-6) & (dist < 0.02)].sum(axis=0)       # their outer faces, 12 mm away
     big = np.abs(inside) > 0.2 * np.abs(inside).max()

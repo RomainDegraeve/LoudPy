@@ -100,4 +100,13 @@ four processes, so a module fixture is computed once (``CHECK_WORKERS`` sets the
 scratch folder (``tests/.cache/gw0`` …), the workers hand their verification records to the main process, which
 writes the record and the GitHub annotations once.
 
+Python good practice is enforced by ruff's rules in ``pyproject.toml`` — bugbear (likely bugs, ``zip`` without
+``strict=``), type annotations, simplifications and comprehensions, pathlib rather than ``os.path``, pylint's errors
+and warnings, a broad ``except`` that must say why (``# noqa: BLE001  (reason)``), ruff's own rules — with the noise
+left out on purpose (math names ``K``, ``M``, ``C``; Unicode symbols; ``dict(a=…)`` calls). mypy checks the kernel
+with ``strict_equality`` and ``warn_unreachable``. ``tests/test_ratchets.py`` counts every finding: a rule not listed
+there is at 0, a listed one (missing annotations, long lines …) may only go down — a commit that adds one fails, and
+a count that drops must be lowered in the same commit. ``tools/lint_file.py FILE`` prints the findings of the rules at
+0 on one file (what the agents' hook runs after each edit).
+
 The full design notes and the migration history are in ``docs/ARCHITECTURE.md``.

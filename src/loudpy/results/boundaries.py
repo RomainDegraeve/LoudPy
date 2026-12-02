@@ -131,7 +131,7 @@ def curve_boundary(block, segments) -> dict:
     seg = float(np.median(np.linalg.norm(b - a, axis=1))) or _size(next(iter(block.meshes.values())))
     if len(cand):
         lo, hi = S.reshape(-1, 2).min(axis=0) - seg, S.reshape(-1, 2).max(axis=0) + seg
-        near = ((X >= lo) & (X <= hi)).all(axis=(1, 2))
+        near = ((lo <= X) & (hi >= X)).all(axis=(1, 2))
         cand, X = cand[near], X[near]
     if len(cand):                                                     # (each edge's nodes within a tenth of its own
         own = np.linalg.norm(X[:, 1] - X[:, 0], axis=1)               # length: not an edge across a thin layer)
@@ -156,7 +156,7 @@ def _recover(bd: dict, ref, block) -> dict:
         cand, X = _cell_edges(block)
         if len(cand):
             lo, hi = P.reshape(-1, 2).min(axis=0) - tol, P.reshape(-1, 2).max(axis=0) + tol
-            near = ((X >= lo) & (X <= hi)).all(axis=(1, 2))
+            near = ((lo <= X) & (hi >= X)).all(axis=(1, 2))
             cand, X = cand[near], X[near]
         if len(cand):
             d = _distance(X.reshape(-1, 2), a, b).reshape(X.shape[:2])

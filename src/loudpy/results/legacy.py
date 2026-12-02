@@ -40,7 +40,7 @@ def _attr(v):
 def _merged_mesh(g, prefix):
     """(unique tags, coords, triangles as rows) of the subgroups of a format-1 mesh whose name
     starts with `prefix` (the merge of the former MeshLoader: same node order)."""
-    subgroups = [g[k] for k in g.keys() if isinstance(g[k], h5py.Group) and k.startswith(prefix)]
+    subgroups = [g[k] for k in g if isinstance(g[k], h5py.Group) and k.startswith(prefix)]
     if not subgroups and {"tags", "tris"} <= set(g.keys()):
         subgroups = [g]
     all_tags, all_coords, all_tris = [], [], []
@@ -65,7 +65,7 @@ def _meshes(f, mesh_id) -> dict[str, Mesh]:
     sub = g.get("subdomains", {})
     out = {}
     for phys, prefix in PHYSICS_PREFIX.items():
-        if not any(k.startswith(prefix) for k in g.keys()):
+        if not any(k.startswith(prefix) for k in g):
             continue
         m_tags, m_coords, m_tris = _merged_mesh(g, prefix)
         tags = m_tags

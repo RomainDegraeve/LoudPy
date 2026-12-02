@@ -84,7 +84,7 @@ def test_tone_burst():
     alone, _ = lp.signals.burst(f0, cycles=cycles, fs=fs)
     assert len(alone) == n + 1
     node = {"type": "signals.burst", "params": {"f": f0, "cycles": cycles, "fs": fs, "amplitude": peak, "duration": T}}
-    built, rate2 = schema.build(node)
+    built, _rate2 = schema.build(node)
     np.testing.assert_array_equal(built, sig)
     with pytest.raises(lp.errors.ModelError, match="cycles"):
         lp.signals.burst(f0, cycles=0)

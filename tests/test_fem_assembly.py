@@ -313,7 +313,7 @@ def test_untangle_folded_p2_cells():
     from loudpy.fem import tet10
     X, tets, _ = fem_meshes.ball(0.5)
     same, n = tet10.untangle_p2(X, tets)
-    assert n == 0 and same is X or np.array_equal(same, X)
+    assert (n == 0 and same is X) or np.array_equal(same, X)
     bad = X.copy()
     e = 0
     mid = tets[e, 4]                                        # node on edge 0–1

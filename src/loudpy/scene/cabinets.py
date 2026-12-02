@@ -168,7 +168,7 @@ def _open_panel(occ, inner, outer, h):
     """The inside air fused with a driver's hole, the outer solid cut by its bore (and chamfer). inner: a volume
     tag, or a list of them (several inside voids: the hole joins the one behind it)."""
     from loudpy.geometry.gmsh_session import gmsh_module
-    kind, o, a, rh, zh, lh, rb, zb_, lb, ch = h
+    _kind, o, a, rh, zh, lh, rb, zb_, lb, ch = h
     o, a = np.asarray(o), np.asarray(a)
     several = isinstance(inner, list)
     voids = list(inner) if several else [inner]
@@ -230,7 +230,7 @@ class Box:
         if self.wall < 0 or self.bottom < 0:
             raise ModelError("lp.cabinets.Box: wall and bottom thicknesses are ≥ 0")
         for b in self.braces:
-            if not (0 <= b.y and b.y + b.thickness <= self.height):
+            if not (b.y >= 0 and b.y + b.thickness <= self.height):
                 raise ModelError(f"lp.cabinets.Box: brace at y = {b.y} m is outside the inner height")
         for p in self.ports:
             x, y = p.at
@@ -479,7 +479,7 @@ class Step:
                                                    for o in self.openings))
         if self.inner is not None:
             pts = np.asarray(self.inner, float)
-            if pts.shape not in ((3,),) and not (pts.ndim == 2 and pts.shape[1] == 3 and len(pts)):
+            if pts.shape != (3,) and not (pts.ndim == 2 and pts.shape[1] == 3 and len(pts)):
                 raise ModelError(f"lp.cabinets.Step: inner= is a point (x, y, z) or a list of points, got {self.inner!r}")
             object.__setattr__(self, "inner", tuple(map(float, pts)) if pts.ndim == 1 else
                                tuple(tuple(map(float, p)) for p in pts))
@@ -563,7 +563,7 @@ class Step:
         from loudpy.scene.scene import Cabinet
         g = gmsh_module()
         dim, solids = import_shapes(occ, self.path, self.scale, self.translate, self.rotate)   # (solids()' order)
-        zb, zf = self._front()
+        _zb, zf = self._front()
         bores, picked = [], set()
         for o in self.openings:
             if isinstance(o, Port):
@@ -699,7 +699,7 @@ class Step:
             solids, bores = self.solids(occ)
             X, N = np.asarray(points, float), np.asarray(normals, float)
             if not any(d == 3 and t in solids for d, t in g.model.getEntities(3)):     # a file of faces
-                return _on_faces(g, solids, X), {i: None for i in range(len(solids))}
+                return _on_faces(g, solids, X), dict.fromkeys(range(len(solids)))
             N = N / np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-300)
             size = float(np.linalg.norm(np.ptp(X, axis=0))) or 1.0
             delta = 1e-4 * size                                          # just inside the wall

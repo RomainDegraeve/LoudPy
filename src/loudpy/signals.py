@@ -34,7 +34,7 @@ def sine(f: float, periods: float = 5.0, fs: float = 48000.0, amplitude: float =
         raise ModelError(f"signals.sine: duration must be > 0 s (or None: periods / f), got {duration!r}")
     if not duration and not periods > 0:
         raise ModelError(f"signals.sine: periods must be > 0, got {periods!r}")
-    t = _times(duration if duration else periods / f, fs)
+    t = _times(duration or periods / f, fs)
     return amplitude * np.sin(2 * np.pi * f * t), float(fs)
 
 
@@ -47,7 +47,7 @@ def burst(f: float, cycles: float = 5.0, fs: float = 48000.0, amplitude: float =
         raise ModelError(f"signals.burst: cycles must be > 0, got {cycles!r}")
     if duration is not None and not duration > 0:
         raise ModelError(f"signals.burst: duration must be > 0 s (or None: the burst alone), got {duration!r}")
-    t = _times(duration if duration else cycles / f, fs)
+    t = _times(duration or cycles / f, fs)
     n = int(round(cycles / f * fs))                                   # samples of the burst
     window = np.zeros(len(t))
     k = min(n, len(t))
@@ -68,7 +68,7 @@ def multitone(freqs, duration: float | None = None, fs: float = 48000.0, amplitu
         raise ModelError(f"signals.multitone: duration must be > 0 s (or None), got {duration!r}")
     if not duration and not periods > 0:
         raise ModelError(f"signals.multitone: periods must be > 0, got {periods!r}")
-    t = _times(duration if duration else periods / min(freqs), fs)
+    t = _times(duration or periods / min(freqs), fs)
     n = len(freqs)
     x = sum(np.sin(2 * np.pi * f * t - np.pi * k * (k - 1) / n) for k, f in enumerate(freqs, start=1)) / n
     return amplitude * np.asarray(x, float), float(fs)

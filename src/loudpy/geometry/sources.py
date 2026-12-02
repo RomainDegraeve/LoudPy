@@ -66,14 +66,13 @@ class GeometrySource:
                 out["parameters"] = {k: float(v) for k, v in sorted((self.parameters or {}).items())}
             return out
 
-        def digest(path):
-            with open(path, "rb") as fh:
-                return hashlib.sha256(fh.read()).hexdigest()
+        def digest(path: Path) -> str:
+            return hashlib.sha256(path.read_bytes()).hexdigest()
         out = {self.path.name: digest(self.path)}
         if self.path.suffix.lower() == ".geo":
             for m in re.findall(r'Merge\s+"([^"]+)"', self.path.read_text()):
-                mp = m if os.path.isabs(m) else os.path.join(self.path.parent, m)
-                out[m] = digest(mp) if os.path.exists(mp) else "missing"
+                mp = self.path.parent / m                         # (an absolute m stays as it is)
+                out[m] = digest(mp) if mp.exists() else "missing"
             values = self.geo_values()
             if values:
                 out["parameters"] = values
@@ -87,7 +86,7 @@ class GeometrySource:
             return []
         text = re.sub(r"//[^\n]*", "", self.path.read_text())
         names = []
-        for block in re.findall(r"DefineConstant\s*\[(.*?)\]\s*;", text, re.S):
+        for block in re.findall(r"DefineConstant\s*\[(.*?)\]\s*;", text, re.DOTALL):
             names += re.findall(r"(?:^|,)\s*([A-Za-z_]\w*)\s*=", block)
         return list(dict.fromkeys(names))
 
@@ -98,7 +97,7 @@ class GeometrySource:
             return {}
         text = re.sub(r"//[^\n]*", "", self.path.read_text())
         out = {}
-        for block in re.findall(r"DefineConstant\s*\[(.*?)\]\s*;", text, re.S):
+        for block in re.findall(r"DefineConstant\s*\[(.*?)\]\s*;", text, re.DOTALL):
             for name, value in re.findall(r"(?:^|,)\s*([A-Za-z_]\w*)\s*=\s*([-+0-9.eE]+)", block):
                 try:
                     out[name] = float(value)

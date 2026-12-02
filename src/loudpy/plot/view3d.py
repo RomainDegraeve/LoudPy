@@ -207,7 +207,7 @@ class View3D:
         texts = [str(x) for x in texts]
         if len(pts) != len(texts):
             raise ValueError(f"label: {len(pts)} points for {len(texts)} texts")
-        if len(texts):
+        if texts:
             self.labels.append((pts, texts))
         return self
 

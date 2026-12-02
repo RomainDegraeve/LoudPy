@@ -279,7 +279,7 @@ class Model:
                 out[r.name] = groups
             else:
                 order = sorted(tags)
-                names = {c: r.name for c in order}
+                names = dict.fromkeys(order, r.name)
                 out[r.name] = [f"curve {c}" for c in order]
             bases[r.name] = (order, names)
         return bases
@@ -436,7 +436,7 @@ class Model:
             raise ModelError("the model has no region to mesh: add regions (lp.Solid, lp.Air, lp.PML …); to look at "
                              "the geometry alone, model.preview_mesh()")
         path = Path(path) if path is not None else self.source.path.with_suffix(".msh")
-        mm, selection, kept = self._mesh_manager(deterministic, size_field)
+        mm, selection, _kept = self._mesh_manager(deterministic, size_field)
         ok, why = mm.can_reuse(str(path)) if reuse else (False, "")
         if ok:
             log.info("mesh reused: %s", path)
@@ -518,7 +518,7 @@ class Model:
             if not sel:
                 raise SelectionError(f"MeshSize({c.label!r}) selects no meshed domain group; meshed groups: "
                                      f"{[g for g in domains if g in owner]}")
-            out.update({g: c.size for g in sel})
+            out.update(dict.fromkeys(sel, c.size))
         return out
 
     def _sizing(self) -> list[DomainSizing]:
@@ -663,8 +663,7 @@ class Model:
             return f"  → {', '.join(sel[it.name])}" if it.name in sel else ""
 
         def material(r):
-            m = r.material if isinstance(r.material, str) else r.material.name
-            return m
+            return r.material if isinstance(r.material, str) else r.material.name
         lines = [f"Model {self.source.name}  (2D axisymmetric, P{self.mesh_order} elements, grading {self.grading})",
                  f"├─ Geometry: {self.source.name}",
                  *([f"├─ Parameters: {', '.join(f'{k} = {v:g}' for k, v in self.parameters.items())}"]

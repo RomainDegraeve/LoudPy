@@ -120,7 +120,7 @@ def test_air_model():
     humid = lp.air(humidity=1.0)                     # water vapour is lighter: ρ down, c up
     assert humid.rho < std.rho and 0.0 < humid.c - std.c < 1.5
     from loudpy.model.materials import C_AIR, RHO_AIR
-    assert (RHO_AIR, C_AIR) == (std.rho, std.c)      # one air for 2D, 3D and the toolkit
+    assert (std.rho, std.c) == (RHO_AIR, C_AIR)      # one air for 2D, 3D and the toolkit
     with pytest.raises(ValueError):
         lp.air(humidity=1.5)
 

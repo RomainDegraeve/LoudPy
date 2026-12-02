@@ -30,7 +30,7 @@ def test_freq_file_roundtrip(mesh_dir, tmp_path):
     study.save(path)
     back = api.load_freq_file(path)
     assert [f for f, _, _ in back] == freqs
-    for (f, coords, u), u_mem in zip(back, res["u"]):
+    for (_f, coords, u), u_mem in zip(back, res["u"]):
         _same_by_coords(coords, u, res["coords"], u_mem)
 
 

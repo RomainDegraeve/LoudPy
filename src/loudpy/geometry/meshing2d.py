@@ -6,8 +6,8 @@ groups (MeshPart, NodeSet); the mesh signature decides reuse.
 import json
 import logging
 import multiprocessing
-import os
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 import gmsh
@@ -262,7 +262,7 @@ class MeshManager:
                    mesh_order=self.mesh_order, grading=self.grading, deterministic=bool(self.deterministic))
         if self.size_field is not None:                    # an adapted mesh depends on its size view
             import hashlib
-            with open(self.size_field, "rb") as fh:
+            with Path(self.size_field).open("rb") as fh:
                 sig["size_field"] = hashlib.sha256(fh.read()).hexdigest()
         return sig
 
@@ -270,17 +270,17 @@ class MeshManager:
         """The signature, plus what the mesh file cannot hold: the geometry of the PML layers (pml_layers)."""
         sig = self.mesh_signature()
         sig["pml_layers"] = self.pml_layers or {}
-        with open(self.signature_path(msh_path), "w") as fh:
+        with Path(self.signature_path(msh_path)).open("w") as fh:
             json.dump(sig, fh, indent=1)
 
     def can_reuse(self, msh_path: str) -> tuple[bool, str]:
         """(True, "") if msh_path was written from this geometry and these specs."""
         sig = self.signature_path(msh_path)
-        if not os.path.exists(msh_path):
+        if not Path(msh_path).exists():
             return False, "no saved mesh"
-        if not os.path.exists(sig):
-            return False, f"no signature file {os.path.basename(sig)}"
-        with open(sig) as fh:
+        if not Path(sig).exists():
+            return False, f"no signature file {Path(sig).name}"
+        with Path(sig).open() as fh:
             stored = json.load(fh)
         current = json.loads(json.dumps(self.mesh_signature()))       # same JSON types
         changed = [k for k in current if stored.get(k) != current[k] and k not in REUSE_IGNORES
@@ -289,12 +289,12 @@ class MeshManager:
 
     def load_mesh(self, msh_path: str) -> tuple[list[MeshPart], list[MeshPart], NodeSet]:
         """Read a mesh written by generate_mesh (same data as generate_mesh(..., extract_mesh_data=True))."""
-        if not os.path.exists(msh_path):
+        if not Path(msh_path).exists():
             raise FileNotFoundError(f"The file {msh_path} could not be found.")
         sig = self.signature_path(msh_path)
         self.pml_layers = None
-        if os.path.exists(sig):
-            with open(sig) as fh:
+        if Path(sig).exists():
+            with Path(sig).open() as fh:
                 self.pml_layers = json.load(fh).get("pml_layers")      # None: written before (names hold it)
         self._initialize_gmsh(False)
         gmsh.open(msh_path)
@@ -428,7 +428,7 @@ class MeshManager:
         self.pml_layers = {}
         if not self.pml:
             return surfaces
-        built = {s: name for s, name in normal_surfaces}
+        built = dict(normal_surfaces)
         kind_of = {s: obj.kind for obj, s_list in surfaces_by_obj.items() for s in s_list}
         corners: dict[int, list[dict[str, Any]]] = {}
 
@@ -621,7 +621,7 @@ class MeshManager:
     def _apply_mesh_sizes(self, surfaces_by_obj: dict):
         restrict_fields = []
         self._sizes = self._solid_sizes(surfaces_by_obj)
-        for (obj, s), size in self._sizes.items():
+        for (_obj, s), size in self._sizes.items():
             f_eval = gmsh.model.mesh.field.add("MathEval")
             gmsh.model.mesh.field.setString(f_eval, "F", repr(float(size)))
 
@@ -658,8 +658,7 @@ class MeshManager:
 
         gmsh.model.mesh.generate(2)
         if write_mesh_file:
-            if os.path.dirname(msh_path):
-                os.makedirs(os.path.dirname(msh_path), exist_ok=True)
+            Path(msh_path).parent.mkdir(parents=True, exist_ok=True)
             gmsh.write(msh_path)
             log.info("mesh written: %s", msh_path)
 

@@ -35,10 +35,9 @@ def test_commands_undo_redo_and_listeners(tmp_path, mesh_dir):
         ws.insert("circuits/amp/params/parts", {"type": "circuit.Resistor", "params": {
             "name": "R", "a": "in", "b": "in", "R": 1.0}})
     assert len(ws.undos) == 2 and seen[-1] == ["circuits/amp/params/parts/amp/params/U", "circuits/amp/params/parts"]
-    with pytest.raises(lp.errors.ModelError):
-        with ws.batch("refused half way"):
-            ws.set("studies/fr/params/freqs", [50.0])
-            ws.set("circuits/amp/params/parts/R/params/R", -1.0)
+    with pytest.raises(lp.errors.ModelError), ws.batch("refused half way"):
+        ws.set("studies/fr/params/freqs", [50.0])
+        ws.set("circuits/amp/params/parts/R/params/R", -1.0)
     assert ws.document.get("studies/fr/params/freqs") == [100.0, 300.0] and len(ws.undos) == 2
     gone = ws.remove("circuits/amp/params/parts/R")
     assert gone["params"]["R"] == 1.0
@@ -139,10 +138,9 @@ def test_tracked_edits_and_library_files(tmp_path, mesh_dir):
     with ws.tracking("nothing"):
         pass
     assert len(ws.undos) == 1
-    with pytest.raises(RuntimeError):
-        with ws.tracking("refused"):
-            ws.document.studies[0]["params"]["freqs"] = [5.0]
-            raise RuntimeError("its own check")
+    with pytest.raises(RuntimeError), ws.tracking("refused"):
+        ws.document.studies[0]["params"]["freqs"] = [5.0]
+        raise RuntimeError("its own check")
     assert ws.document.studies[0]["params"]["freqs"] == [100.0] and len(ws.undos) == 1
     with ws.tracking("one value"):
         ws.document.studies[0]["params"]["freqs"] = [150.0]

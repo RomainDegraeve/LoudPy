@@ -139,7 +139,7 @@ class SelectionEdge(EdgePart):
 
 
 # ── from the model description ───────────────────────────────────────────────
-from loudpy.model.regions import region_parameters  # noqa: E402,F401  (the model layer's: re-exported)
+from loudpy.model.regions import region_parameters  # noqa: E402  (the model layer's: re-exported)
 
 
 def region_part(region, group, lib, layer=None) -> RegionPart:

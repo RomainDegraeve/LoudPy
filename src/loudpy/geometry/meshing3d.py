@@ -222,7 +222,7 @@ def mesh_cavity(msh_path, cavity_volume, center, r_c, z_b, h_near, h_far, d_near
     driver = drivers[0] if single else drivers
 
     names = [driver_surface(j) for j in range(len(drivers))]
-    ramps = {nm: (h_near, d_near, d_far) for nm in names}
+    ramps = dict.fromkeys(names, (h_near, d_near, d_far))
     ramps.update(refine or {})
     size_field(ramps, {**dict(zip(names, drivers)), "walls": walls, **(parts or {})}, h_far, cap=False)
     gmsh.model.mesh.generate(3)
@@ -382,7 +382,7 @@ def mesh_exterior(msh_path, volume, dtn: HalfSpaceDtN, center, r_f, z_front, h_n
     gmsh.model.addPhysicalGroup(3, [volume], 1, name="air")
     for k, (name, ts) in enumerate(groups.items(), start=2):
         gmsh.model.addPhysicalGroup(2, ts, k, name=name)
-    ramps = {nm: (h_near, d_near, d_far) for nm in fronts}
+    ramps = dict.fromkeys(fronts, (h_near, d_near, d_far))
     ramps.update(refine or {})
     size_field(ramps, {**groups, **(parts or {})}, h_far, cap=False)
     gmsh.model.mesh.generate(3)

@@ -689,7 +689,8 @@ _SI = {"t": 1e12, "g": 1e9, "meg": 1e6, "k": 1e3, "mil": 25.4e-6, "m": 1e-3, "u"
 def spice_value(text: str) -> float:
     """A SPICE number with its scale suffix and unit ("4.7k", "10uF", "1.5mH", "2Meg") → a float."""
     import re
-    m = re.match(r"^([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)(meg|mil|[tgkmunpfµ])?", str(text).strip(), re.I)
+    m = re.match(r"^([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)(meg|mil|[tgkmunpfµ])?", str(text).strip(),
+                 re.IGNORECASE)
     if m is None:
         raise ModelError(f"{text!r} is not a SPICE number")
     return float(m.group(1)) * _SI.get((m.group(2) or "").lower(), 1.0)

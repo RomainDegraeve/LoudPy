@@ -30,7 +30,7 @@ def _collect(gmsh, dim, order, curved=True):
     gmsh.model.mesh.setOrder(order)
     tags, xyz, _ = gmsh.model.mesh.getNodes()
     coords = np.reshape(xyz, (-1, 3))[:, :dim]
-    types = [t for t in gmsh.model.mesh.getElementTypes(dim)]
+    types = list(gmsh.model.mesh.getElementTypes(dim))
     assert len(types) == 1, f"mixed cell types {types}"
     etype = int(types[0])
     _, nodes = gmsh.model.mesh.getElementsByType(etype)

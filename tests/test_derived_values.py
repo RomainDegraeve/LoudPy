@@ -29,7 +29,7 @@ def test_volume_velocity_of_a_rigid_translation(coupled):
     for name, sign in [(FRONT, 1.0), (REAR, -1.0)]:
         r_max = mesh.coords_of(np.unique(coupled.boundaries[name]["node_tags"]))[:, 0].max()
         Q = rigid.volume_velocity(name).values[0] / (2j * np.pi * 100.0)
-        assert Q == pytest.approx(sign * np.pi * r_max ** 2, rel=1e-12)
+        assert pytest.approx(sign * np.pi * r_max ** 2, rel=1e-12) == Q
 
 
 def test_radiated_power_two_ways(coupled, mesh_dir, verify):

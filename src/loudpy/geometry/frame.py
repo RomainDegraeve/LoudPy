@@ -92,4 +92,4 @@ def as_frame(center):
 
 def is_single(center):
     """True for one center/frame, False for a sequence of them."""
-    return isinstance(center, Frame) or np.ndim(center) == 1 and np.isscalar(center[0])
+    return isinstance(center, Frame) or (np.ndim(center) == 1 and np.isscalar(center[0]))

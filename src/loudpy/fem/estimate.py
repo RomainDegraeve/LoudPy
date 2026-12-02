@@ -156,7 +156,7 @@ def gradient_energy(space, U, axisymmetric: bool = False) -> np.ndarray:
     U = np.asarray(U).ravel()
     rule = quadrature(space.element.cell.name, 2 * space.element.degree)
     out = []
-    for nodes, N, Gx, dx, x in _cell_data(space, rule):
+    for nodes, _N, Gx, dx, x in _cell_data(space, rule):
         gh = np.einsum("eqai,ea->eqi", Gx, U[nodes])
         w = dx * (2 * np.pi * x[..., 0] if axisymmetric else 1.0)
         out.append(np.sum(w * np.sum(np.abs(gh) ** 2, axis=-1), axis=1))
@@ -260,7 +260,7 @@ def _jumps(space, U, axisymmetric):
         Gx = np.einsum("qaj,qji->qai", dN, np.linalg.inv(J))
         return np.einsum("qai,a->qi", Gx, U[cells[c]]), np.einsum("qa,ai->qi", N, coords[c])
 
-    for key, sides in owner.items():
+    for sides in owner.values():
         if len(sides) != 2:
             continue
         (c1, f1, s1), (c2, f2, _) = sides

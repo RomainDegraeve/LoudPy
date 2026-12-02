@@ -38,7 +38,7 @@ def test_layout_matches_gmsh(gmsh_type):
     gmsh.initialize(readConfigFiles=False)
     try:
         gmsh.option.setNumber("General.Terminal", 0)
-        name, dim, order, n, coords, _ = gmsh.model.mesh.getElementProperties(gmsh_type)
+        _name, dim, order, n, coords, _ = gmsh.model.mesh.getElementProperties(gmsh_type)
     finally:
         gmsh.finalize()
     elem = element_for_gmsh_type(gmsh_type)
@@ -126,7 +126,7 @@ def test_facet_nodes(cell, order):
 # ------------------------------------------------------------------------------------------ quadrature
 
 @pytest.mark.parametrize("cell", sorted(CELLS))
-@pytest.mark.parametrize("degree", range(0, 9))
+@pytest.mark.parametrize("degree", range(9))
 def test_quadrature_exact(cell, degree):
     rule = quadrature(cell, degree)
     c = CELLS[cell]

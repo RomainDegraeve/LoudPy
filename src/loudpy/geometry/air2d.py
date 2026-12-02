@@ -192,7 +192,8 @@ class InBaffle:
                     out[f"pml_{half}_z"].append(c)
                 elif np.all(r >= float(self.inner_radius) - tol) and \
                         (np.all(np.abs(z - zf) < tol) or np.all(np.abs(z - zr) < tol) or
-                         np.all(np.abs(r - float(self.inner_radius)) < tol) and np.all((z >= zr - tol) & (z <= zf + tol))):
+                         (np.all(np.abs(r - float(self.inner_radius)) < tol)
+                          and np.all((z >= zr - tol) & (z <= zf + tol)))):
                     out["baffle"].append(c)
         out["baffle"] = sorted(set(out["baffle"]))
         return out

@@ -24,7 +24,7 @@ def test_references_and_values():
     solid = lp.Solid("plate", STEEL, E=lp.P("E"), mesh_size=0.5 * lp.P("h"), damping=lp.Rayleigh(alpha=lp.P("a"), beta=0.0))
     r = resolve(solid, p)
     assert (r.E, r.mesh_size, r.damping.alpha) == (2e11, 1e-3, 5.0)
-    assert solid.E == lp.P("E")                                              # the item itself is unchanged
+    assert lp.P("E") == solid.E                                              # the item itself is unchanged
     with pytest.raises(ModelError, match="nu = 0.7"):
         resolve(lp.Solid("plate", STEEL, nu=lp.P("nu")), lp.Parameters(nu=0.7))   # checked once resolved
 
@@ -60,7 +60,7 @@ def test_sweep_equals_separate_runs(tmp_path):
         np.testing.assert_array_equal(res.frequencies, ref.frequencies)
     f = sweep.stack(lambda r: r.frequencies[:2])
     np.testing.assert_allclose(f[0] / f[1], np.sqrt(1.9 / 2.1), rtol=1e-9)          # f ∝ √E
-    assert model.parameters["E"] == 2.1e11 and model["plate"].E == lp.P("E")
+    assert model.parameters["E"] == 2.1e11 and lp.P("E") == model["plate"].E
     assert not (tmp_path / "plate_E_1.9e+11.msh").exists()                       # E changes no mesh input: model mesh
 
 

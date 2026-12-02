@@ -1,9 +1,10 @@
 """
 Ratchets: counts of what makes glue in the kernel — a broad except that may hide an error, a fallback that guesses
 (getattr with a default, hasattr), a silenced checker (type: ignore, noqa), a function too branchy to read (McCabe
-complexity over 15), a lint finding of the project's own rules (pyproject.toml). Each may only go down: a change that
-adds one fails here and says where; when one goes down, it fails until its number is lowered, so it never climbs back.
-Nothing has to be cleaned at once. (The interface has its own: test_ui_quality.)
+complexity over 15), a finding of the project's Python good-practice rules (pyproject.toml: bugbear, types,
+simplifications, pathlib, pylint, ruff's own …). Each may only go down: a change that adds one fails here and says
+where; when one goes down, it fails until its number is lowered, so it never climbs back. A rule not listed is at 0:
+its first finding fails. Nothing has to be cleaned at once. (The interface has its own: test_ui_quality.)
 """
 import ast
 import json
@@ -26,14 +27,44 @@ AT_MOST = {                                                   # set 2026-12-02 f
     "getattr default": 223,
     "hasattr": 52,
     "type: ignore": 25,
-    "noqa": 24,
-    "complexity > 15": 18,
-    "lint E501": 112,                                         # line longer than 120
-    "lint B007": 15,                                          # loop variable not used
+    "noqa": 18,
+    "complexity > 15": 17,
+    # Python good practice (the rules in pyproject.toml; every other one is at 0)
+    "lint ANN001": 3064,                                      # an argument without a type
+    "lint ANN201": 437,                                       # a public function without a return type
+    "lint ANN202": 393,                                       # a private function without a return type
+    "lint ANN204": 240,                                       # __init__ and the like without -> None
+    "lint ANN003": 74,                                        # **kwargs without a type
+    "lint ANN002": 25,                                        # *args without a type
+    "lint ANN205": 12,                                        # a static method without a return type
+    "lint ANN206": 4,                                         # a class method without a return type
+    "lint E501": 111,                                         # line longer than 120
+    "lint B905": 106,                                         # zip() without strict= (lengths silently cut)
+    "lint SLF001": 93,                                        # another object's private member
+    "lint RUF005": 55,                                        # list + [x] rather than [*list, x]
+    "lint ARG001": 31,                                        # a function argument never used
+    "lint ARG005": 29,                                        # a lambda argument never used
+    "lint ARG002": 6,                                         # a method argument never used
+    "lint PLW2901": 21,                                       # a loop variable reassigned in the loop
+    "lint G004": 20,                                          # a log message formatted before the call (f-string)
+    "lint G003": 2,                                           # a log message built with +
+    "lint RUF015": 14,                                        # list(x)[0] rather than next(iter(x))
     "lint E731": 12,                                          # a lambda given a name
+    "lint PERF401": 11,                                       # a loop that appends: a comprehension
+    "lint RUF043": 11,                                        # pytest.raises(match=) with unescaped regex signs
+    "lint SIM108": 9,                                         # an if / else assigning one name: a conditional
+    "lint PLW1510": 9,                                        # subprocess.run without check=
+    "lint A002": 5,                                           # an argument named like a builtin (format=, help=)
+    "lint A001": 1,                                           # a name like a builtin (lp.plot.map)
+    "lint PLW0603": 2,                                        # a global statement
+    "lint DTZ005": 2,                                         # datetime.now() without a time zone
+    "lint DTZ006": 1,                                         # datetime.fromtimestamp() without a time zone
+    "lint B007": 2,                                           # loop variable not used
     "lint E402": 2,                                           # an import below code
     "lint B018": 2,                                           # an expression that does nothing
     "lint B008": 1,                                           # a call in an argument's default
+    "lint N801": 1,                                           # a class name not in CapWords
+    "lint PTH207": 1,                                         # glob.glob rather than Path.glob
 }
 
 
@@ -60,8 +91,8 @@ def _source_counts() -> dict[str, list[str]]:
         text = f.read_text()
         rel = f.relative_to(ROOT)
         for node in ast.walk(ast.parse(text)):
-            if isinstance(node, ast.ExceptHandler) and (node.type is None or isinstance(node.type, ast.Name) and
-                                                         node.type.id in ("Exception", "BaseException")):
+            if isinstance(node, ast.ExceptHandler) and (node.type is None or (isinstance(node.type, ast.Name) and
+                                                         node.type.id in ("Exception", "BaseException"))):
                 out["broad except"].append(f"{rel}:{node.lineno}")
             if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
                 if node.func.id == "getattr" and len(node.args) == 3:

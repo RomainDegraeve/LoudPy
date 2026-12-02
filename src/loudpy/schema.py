@@ -1020,7 +1020,7 @@ def frequencies(v) -> np.ndarray:
 def defaults(type_: str) -> dict:
     """A node of this type with its defaults (required parameters: a placeholder of their kind)."""
     b = block(type_)
-    placeholder = {"text": type_.split(".")[-1].lower(), "number": 0.0, "file": "", "selection": "",
+    placeholder = {"text": type_.rsplit(".", maxsplit=1)[-1].lower(), "number": 0.0, "file": "", "selection": "",
                    "material": "Air" if b.facts is not None and b.facts.physics == "air" else "", "texts": [],
                    "numbers": [], "integers": [],
                    "point": [0.0, 0.0], "complex": 1.0, "mapping": {}, "block": None, "table": 0.0}
@@ -1190,15 +1190,15 @@ def code(v, p: Param | None = None, path: Callable[[str], str] | None = None) ->
     return repr(v)
 
 
-def check(node: dict) -> list[str]:
+def check(node: object) -> list[str]:
     """The problems of a node's values against its description (kinds, choices, limits, required parameters, nested
     nodes), before building it; [] when none. The block's own checks still run when it is built."""
+    if not isinstance(node, dict):
+        return [f"a node is {{'type': …, 'params': {{…}}}}, got {node!r}"]
     try:
-        b = block(node.get("type", "")) if isinstance(node, dict) else None
+        b = block(node.get("type", ""))
     except SchemaError as e:
         return [str(e)]
-    if b is None:
-        return [f"a node is {{'type': …, 'params': {{…}}}}, got {node!r}"]
     out = []
     given = node.get("params") or {}
     for name in given:
@@ -1274,8 +1274,8 @@ def _check_value(v, p: Param) -> list[str]:
     if k == "mapping":
         return [] if isinstance(v, (dict, str)) else [f"{KINDS[k]}, got {v!r}"]
     if k == "table":
-        ok = isinstance(v, (int, float)) and not isinstance(v, bool) or isinstance(v, dict) and all(
-            _is_number(f) and isinstance(x, (int, float)) and not isinstance(x, bool) for f, x in v.items())
+        ok = (isinstance(v, (int, float)) and not isinstance(v, bool)) or (isinstance(v, dict) and all(
+            _is_number(f) and isinstance(x, (int, float)) and not isinstance(x, bool) for f, x in v.items()))
         return [] if ok else [f"{KINDS[k]}, got {v!r}"]
     if k == "block":
         return [f"a node of section {p.of!r}, got {v!r}"]

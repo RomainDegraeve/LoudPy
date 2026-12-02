@@ -86,7 +86,7 @@ class ReferenceTable:
         xv, yv = np.real(self.column(x)).astype(float), self.column(y)
         o = np.argsort(xv)
         if coordinate is None:
-            coordinate = "f" if re.match(r"(freq|f\b)", x, re.I) else x
+            coordinate = "f" if re.match(r"(freq|f\b)", x, re.IGNORECASE) else x
         return Data(yv[o], {coordinate: xv[o]}, quantity or y, meta={"source": self.meta.get("path", "reference")})
 
 

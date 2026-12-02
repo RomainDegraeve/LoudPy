@@ -30,7 +30,7 @@ def _read_one(path):
     with h5py.File(path, "r") as f:
         fmt = str(f.attrs.get("loudpy_format", "1.0"))
         need = str(f.attrs.get("min_reader", fmt))
-    major = fmt.split(".")[0]
+    major = fmt.split(".", maxsplit=1)[0]
     newest = ".".join(map(str, schema.READER))
     if major in ("2", "3"):
         if schema.version(need) > schema.READER:

@@ -179,7 +179,7 @@ def read_npz(path) -> Table:
     names = _unique([var(s["name"]) for s in st["sheets"]])
     entry = {k[len("coord_"):]: z[k] for k in z.files if k.startswith("coord_")}
     sheets = []
-    for name, s in zip(names, st["sheets"]):
+    for name, _s in zip(names, st["sheets"]):
         pre = "" if len(st["sheets"]) == 1 else f"{name}/"
         d = {k[len(pre):].removeprefix("coord_"): z[k] for k in z.files if k.startswith(pre)}
         sheets.append(d)

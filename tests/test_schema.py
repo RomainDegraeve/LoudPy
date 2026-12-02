@@ -215,7 +215,7 @@ def test_declared_limits_are_what_the_blocks_enforce(tmp_path):
     model = api.plate_model()
     model.mesh(tmp_path / "plate.msh")
     checked, wrong = 0, []
-    for t in LIMIT_SAMPLES:
+    for t, sample in LIMIT_SAMPLES.items():
         for p in schema.block(t).params:
             for lim, incl, sign in ((p.min, p.min_inclusive, -1), (p.max, p.max_inclusive, 1)):
                 if lim is None:
@@ -227,7 +227,7 @@ def test_declared_limits_are_what_the_blocks_enforce(tmp_path):
                     checked += 1
                     if got != want and not (want == "accepted" and got.startswith("other")):
                         wrong.append(f"{t}.{p.name} = {value}: the description says {want}, the block {got}")
-                    assert schema.check({"type": t, "params": {**LIMIT_SAMPLES[t], p.name: value}}) == [] or \
+                    assert schema.check({"type": t, "params": {**sample, p.name: value}}) == [] or \
                         want == "refused" or p.stage == "solve", (t, p.name, value)
     assert not wrong, "\n".join(wrong)
     assert checked > 60

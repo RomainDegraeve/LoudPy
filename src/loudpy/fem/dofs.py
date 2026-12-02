@@ -60,9 +60,9 @@ class DirichletElimination:
                 r, c = A.shape
                 if r == n and c == n:
                     return A[free, :][:, free].tocsr()
-                elif r == n:
+                if r == n:
                     return A[free, :].tocsr()
-                elif c == n:
+                if c == n:
                     return A[:, free].tocsr()
                 return A
             arr = np.asarray(A)
@@ -72,9 +72,9 @@ class DirichletElimination:
                 r, c = arr.shape
                 if r == n and c == n:
                     return arr[np.ix_(free, free)]
-                elif r == n:
+                if r == n:
                     return arr[free, :]
-                elif c == n:
+                if c == n:
                     return arr[:, free]
             return A
 

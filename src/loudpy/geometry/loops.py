@@ -89,8 +89,8 @@ def _faces_in_plane(normal, curves, ends, samples):
         da, db = to2(s[1]) - to2(s[0]), to2(s[-2]) - to2(s[-1])
         half.setdefault(a, []).append((np.arctan2(da[1], da[0]), c, True, b))
         half.setdefault(b, []).append((np.arctan2(db[1], db[0]), c, False, a))
-    for v in half:
-        half[v].sort(key=lambda h: h[0])
+    for around in half.values():
+        around.sort(key=lambda h: h[0])
     used, faces = set(), []
     for v0, hs in half.items():
         for h0 in hs:
@@ -131,8 +131,8 @@ def _holes(regions, k) -> list[int]:
 
 
 def _inside(poly, x) -> bool:
-    from matplotlib.path import Path as P
-    return bool(P(poly).contains_point(x))
+    from matplotlib.path import Path as PolygonPath
+    return bool(PolygonPath(poly).contains_point(x))
 
 
 def fill_loops(curves, tol: float | None = None) -> list[int]:

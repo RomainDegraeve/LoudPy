@@ -44,7 +44,7 @@ def test_mesh_size_control(tmp_path):
         if control:
             model.add(lp.MeshSize(on="plate", size=api.PLATE["h"] / 2))
         model.mesh(tmp_path / f"plate_{control}.msh")
-        return model, json.load(open(tmp_path / f"plate_{control}.msh.json"))
+        return model, json.loads((tmp_path / f"plate_{control}.msh.json").read_text())
     coarse, sig0 = meshed(False)
     fine, sig1 = meshed(True)
     n0 = sum(len(g) for g in coarse.meshed.groups.values() if g.dim == 2)

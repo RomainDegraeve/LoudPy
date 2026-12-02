@@ -46,7 +46,7 @@ def _check(res, spec, seen, tmp_path):
     out = PlotSpec.from_dict(spec).resolve(res)
     shown = out.shown()
     v = np.asarray(shown.values)
-    assert v.dtype.kind != "c" or display.is_field(shown) and out.component == "vector", spec
+    assert v.dtype.kind != "c" or (display.is_field(shown) and out.component == "vector"), spec
     if v.size and v.dtype.kind in "fc":
         assert np.isfinite(v).any() or (spec.get("where") or {}).get("kind") == "plane", f"all NaN: {spec}"
     key = (spec["quantity"], (spec.get("where") or {}).get("kind"), out.view, spec.get("component"),
@@ -122,7 +122,7 @@ def test_every_offered_spec_works(kinds, name, tmp_path):
     assert not failed, f"{len(failed)} of {len(specs)} offered specs fail on {name}:\n" + "\n".join(failed[:30])
     import matplotlib.pyplot as plt
     drawn = []
-    for key, spec in views.items():          # each view × component × transform × field × place × show kind drawn
+    for spec in views.values():          # each view × component × transform × field × place × show kind drawn
         try:
             PlotSpec.from_dict(spec).resolve(res).plot()
         except Exception as e:                                       # noqa: BLE001
@@ -254,7 +254,7 @@ def test_presets_resolve_and_draw(kinds, tmp_path):
         p = lp.plot.presets(res)
         assert expect[name] <= set(p), (name, sorted(p))
         assert name == "scene" or not any("on a plane" in t for t in p)   # (2D: the field view, not a sampled map)
-        for title, spec in p.items():
+        for spec in p.values():
             PlotSpec.from_dict(spec).resolve(res).plot()
             plt.close("all")
 
@@ -279,7 +279,7 @@ def test_modes_of_one_order_revolved_in_3d(kinds, tmp_path):
         surf = revolved_view(out).items[0][0]
         u = np.asarray(surf.point_data["|u| [m]"]).reshape(-1, 73)          # (rows: boundary nodes; columns: θ)
         spread[order] = float(np.max(np.std(u, axis=1)) / np.max(u))
-    assert spread[0] < 1e-9 < 0.1 < spread[1], spread
+    assert spread[0] < 1e-9 and spread[1] > 0.1, spread
     path = tmp_path / "revolved.png"
     out.plot().figure.savefig(path)
     assert path.stat().st_size > 0

@@ -52,9 +52,8 @@ def writer(values: str):
         head, names, blocks = layout(table, shape)
 
         def go(tmp):
-            with open(tmp, "w", newline="") as fh:
-                for ln in head:
-                    fh.write(f"{COMMENT} {ln}\n")
+            with Path(tmp).open("w", newline="") as fh:
+                fh.writelines(f"{COMMENT} {ln}\n" for ln in head)
                 fh.write(f"{COMMENT} " + " ".join(names) + "\n")
                 for b in blocks:
                     write_block(fh, b, " ")
@@ -65,7 +64,7 @@ def writer(values: str):
 def read(path) -> Table:
     """The Table an FRD / ZMA file loudpy wrote holds (its "*" header lines)."""
     comments, rows = [], []
-    with open(path) as fh:
+    with Path(path).open() as fh:
         for line in fh:
             s = line.strip()
             if not s:

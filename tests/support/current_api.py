@@ -178,7 +178,7 @@ def speaker_fsi_energy(mesh_dir: Path, freqs):
     from loudpy.physics.structural import MecaAssembler
     model = _meshed(speaker_model(acoustic=True), mesh_dir, _speaker_tag(1e-3, True, False))
     meca, acou = MecaAssembler(model.parts), AcouAssembler(model.parts)
-    K, M, C = meca.assemble()
+    _K, _M, C = meca.assemble()
     F = ForceAssembler(model.parts, meca).assemble()
     mesh = model.meshed
     key = lambda c: tuple(np.round(np.asarray(c)[:2], 10))
@@ -300,7 +300,7 @@ def hemisphere_radiation(mesh_dir: Path, freqs, a=0.10, R=0.25, h=0.04, curved=F
         g.clear()
     dtn = HalfSpaceDtN((0, 0, 0), R, up=1)
     ext = ExteriorFE(msh, dtn, max(freqs), front="inner")
-    xq, wq, inodes, W = surface_quadrature(ext.nodes, ext.faces["inner"])
+    _xq, wq, inodes, W = surface_quadrature(ext.nodes, ext.faces["inner"])
     far = np.array([[np.cos(t), np.sin(t) * 0.6, np.sin(t) * 0.8] for t in np.linspace(0, np.pi, 7)])
     fe, exact = [], []
     for f in freqs:
@@ -426,7 +426,7 @@ def assembled_operators(mesh_dir: Path):
                  Ax=F.reshape(-1, 2), coords=_coords_of(p, mm[0]), nnz=np.array(np.count_nonzero(F)),
                  abs_sum=np.array(np.abs(F).sum()))
     out["rho"] = dict(value=np.array(rho))
-    Kr, Mr, Cr, Fr = meca.apply_blocked_boundaries(fo, K, M, C, F)
+    Kr, _Mr, _Cr, _Fr = meca.apply_blocked_boundaries(fo, K, M, C, F)
     out["free"] = dict(value=np.array([len(meca._free), Kr.shape[0], abs(Kr).sum()]))
 
     four = MecaAssemblerFourier(fo, 1)

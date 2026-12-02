@@ -70,7 +70,7 @@ def options(res, spec) -> dict:
         tables = gather(res, s)
     except (ResultsError, ValueError, KeyError) as err:
         out["problem"] = str(err)
-        out["format"] = {name: None for name in FORMATS}
+        out["format"] = dict.fromkeys(FORMATS)
         out["layout"] = list(LAYOUTS)
         return out
     shape = s.shape()

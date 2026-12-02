@@ -31,7 +31,7 @@ import loudpy as lp
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "shared"))
-from speaker import WOOFER_MOTOR, woofer  # noqa: E402
+from speaker import WOOFER_MOTOR, woofer
 
 W, H, D, WALL = 0.16, 0.26, 0.18, 0.009              # inside width, height, depth; wall thickness [m]
 PORT = lp.cabinets.Port(at=(W / 2, WALL + 0.05), radius=0.02, length=0.10)   # under the woofer, through the front

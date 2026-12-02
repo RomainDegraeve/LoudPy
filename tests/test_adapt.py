@@ -63,7 +63,7 @@ def l_shape(h, pos=None):
 def energy_error(sp, U):
     rule = quadrature(sp.element.cell.name, 2 * sp.element.degree + 6)
     total = 0.0
-    for nodes, N, G, dx, x in est._cell_data(sp, rule):
+    for nodes, _N, G, dx, x in est._cell_data(sp, rule):
         gh = np.einsum("eqai,ea->eqi", G, U[nodes])
         total += np.sum(dx * np.sum((grad(x.reshape(-1, 2)).reshape(gh.shape) - gh) ** 2, -1))
     return np.sqrt(total)

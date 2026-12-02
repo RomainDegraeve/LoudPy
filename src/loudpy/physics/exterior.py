@@ -208,7 +208,7 @@ class ExteriorFE:
         with one profile (or tuple of profiles) per driver, and patch the wet surface of each
         driver (default: the names given as `front` if it was a list, else "<front>_<j>").
         """
-        drivers, profiles, single = as_drivers(drv, profile, center)
+        drivers, profiles, _single = as_drivers(drv, profile, center)
         if patch is not None:
             names = [patch] if isinstance(patch, str) else list(patch)
         elif isinstance(self.front, str):                             # each driver's own (old meshes read too)

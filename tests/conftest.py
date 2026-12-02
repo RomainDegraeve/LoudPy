@@ -72,7 +72,7 @@ def pytest_collection_modifyitems(config, items):
 @pytest.fixture(scope="session", autouse=True)
 def _repo_root():
     """Run from the repository root: the example geometries use paths relative to it."""
-    old = os.getcwd()
+    old = Path.cwd()
     os.chdir(ROOT)
     yield
     os.chdir(old)

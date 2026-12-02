@@ -26,14 +26,14 @@ def du_axi(x):
 def energy_error(space, U, grad, axisym=False):
     rule = quadrature(space.element.cell.name, 2 * space.element.degree + 4)
     total = 0.0
-    for nodes, N, G, dx, x in est._cell_data(space, rule):
+    for nodes, _N, G, dx, x in est._cell_data(space, rule):
         gh = np.einsum("eqai,ea->eqi", G, U[nodes])
         ge = grad(x.reshape(-1, 2)).reshape(gh.shape)
         total += np.sum(dx * (2 * np.pi * x[..., 0] if axisym else 1.0) * np.sum((ge - gh) ** 2, -1))
     return np.sqrt(total)
 
 
-MESHES = {"tri": lambda n, p: fm.unit_square(n, p), "quad": lambda n, p: fm.unit_square(n, p, quads=True),
+MESHES = {"tri": fm.unit_square, "quad": lambda n, p: fm.unit_square(n, p, quads=True),
           "curved": lambda n, p: fm.quarter_annulus(1.0 / n, p)}
 
 

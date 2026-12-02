@@ -42,8 +42,8 @@ def is_field(x) -> bool:
 def is_pressure(x) -> bool:
     """A pressure (SPL applies)."""
     q = x.quantity
-    return q.name in ("p", "pressure", "Re p", "Im p") or getattr(q, "kind", "") in ("pressure",) or \
-        "pressure" in q.label.lower() and not q.unit.startswith("dB")
+    return q.name in ("p", "pressure", "Re p", "Im p") or getattr(q, "kind", "") == "pressure" or \
+        ("pressure" in q.label.lower() and not q.unit.startswith("dB"))
 
 
 def is_complex(x) -> bool:
@@ -81,7 +81,7 @@ def resolved(x, show_: str | None) -> str:
         if is_complex(x):
             return "spl" if is_pressure(x) else "abs"
         return "real"
-    if s in ("real",) and not is_complex(x):
+    if s == "real" and not is_complex(x):
         return "real"
     if s not in shows(x):
         raise ValueError(f"show {s!r} does not apply to {x.quantity.label.lower()} "

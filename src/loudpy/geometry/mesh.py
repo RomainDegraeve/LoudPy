@@ -280,7 +280,7 @@ def _holding_spheres(X, pts) -> np.ndarray:
     for c, lst in enumerate(hits):
         for i in lst:
             per[i].append(c)
-    k = max(1, max(len(v) for v in per))
+    k = max([1, *(len(v) for v in per)])
     out = np.full((len(pts), k), -1, dtype=np.int64)
     for i, v in enumerate(per):
         if v:

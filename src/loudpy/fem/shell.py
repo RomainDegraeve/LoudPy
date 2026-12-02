@@ -220,7 +220,7 @@ def element_matrices(nodes, cells, E, nu, rho, thickness, shear_factor=SHEAR_FAC
     pts, wts = _QUAD_GAUSS if cell == "quad4" else _TRI3
     for pt, w in zip(pts, wts):
         N, dN = _shape(cell, pt)
-        J, inv, det = cell_jacobian(dN[0], xl)
+        _J, inv, det = cell_jacobian(dN[0], xl)
         if np.any(det <= 0):
             raise MeshError(f"{int(np.sum(det <= 0))} inverted shell cells")
         g = _cart(dN[0], inv)

@@ -38,7 +38,7 @@ def as_circuit(drive, coils: list, params=None, motors: dict | None = None):
     from loudpy.model.drives import Force, Voltage
     if isinstance(drive, Circuit):
         return drive.with_parameters(params) if params is not None else drive
-    per = drive if isinstance(drive, dict) else {c: drive for c in coils}
+    per = drive if isinstance(drive, dict) else dict.fromkeys(coils, drive)
     values = list(per.values())
     if all(isinstance(v, Force) for v in values):
         return None

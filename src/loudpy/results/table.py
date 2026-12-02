@@ -37,7 +37,7 @@ from typing import Any
 import numpy as np
 
 from loudpy.errors import ResultsError
-from loudpy.results.quantities import P_REF, VALUES, Quantity, db, spl  # noqa: F401
+from loudpy.results.quantities import P_REF, VALUES, Quantity, db, spl
 from loudpy.results.quantities import quantity as as_quantity
 
 ENTRY_DIMS = ("run", "f", "t", "mode")              # coordinates that are entries; any other one runs over points

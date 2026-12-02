@@ -22,9 +22,9 @@ def chain(omega=OMEGA, alpha=None, beta=None):
 def test_gep_undamped_frequencies():
     K, M, _ = chain()
     s, phi = eig.multishift(K, M, None, eig.default_shifts(20.0, 5000.0), 4, hysteretic=False)
-    f, zeta, eta, s, phi = eig.filter_modes(s, phi, 20.0, 5000.0, filter_halfplane=False)
+    f, _zeta, _eta, s, phi = eig.filter_modes(s, phi, 20.0, 5000.0, filter_halfplane=False)
     s, phi = eig.mac_deduplicate(s, phi)
-    f, idx = np.unique(np.round(np.abs(s) / 2 / np.pi, 6), return_index=True)
+    f, _idx = np.unique(np.round(np.abs(s) / 2 / np.pi, 6), return_index=True)
     np.testing.assert_allclose(f, OMEGA / 2 / np.pi, rtol=1e-10)
 
 
@@ -34,7 +34,7 @@ def test_qep_rayleigh_damping():
     K, M, C = chain(alpha=alpha, beta=beta)
     s, phi = eig.multishift(K, M, C, eig.default_shifts(20.0, 5000.0), 4, hysteretic=False)
     s, phi = eig.mac_deduplicate(s, phi)
-    f, zeta, _, s, phi = eig.filter_modes(s, phi, 20.0, 5000.0, filter_halfplane=True)
+    _f, zeta, _, s, phi = eig.filter_modes(s, phi, 20.0, 5000.0, filter_halfplane=True)
     zeta_exact = 0.5 * (alpha / OMEGA + beta * OMEGA)
     np.testing.assert_allclose(zeta, zeta_exact, rtol=1e-6)        # ARPACK tolerance 1e-7
     np.testing.assert_allclose(np.abs(s), OMEGA, rtol=1e-6)        # |s| = ω
@@ -46,7 +46,7 @@ def test_qep_rayleigh_damping():
 
 def test_covering_finds_every_mode_in_the_band():
     K, M, C = chain(alpha=20.0, beta=2e-6)
-    s, phi, shifts = eig.covering(K, M, C, 20.0, 5000.0, 3)
+    s, _phi, _shifts = eig.covering(K, M, C, 20.0, 5000.0, 3)
     f = np.sort(np.abs(s[s.imag > 0]) / 2 / np.pi)
     np.testing.assert_allclose(f, OMEGA / 2 / np.pi, rtol=1e-8)
 
@@ -69,7 +69,7 @@ def test_filter_modes_keeps_upper_half_plane():
     s = np.array([-1 + 2 * np.pi * 100j, -1 - 2 * np.pi * 100j, -5000.0 + 0j, 3 + 2 * np.pi * 200j])
     phi = np.eye(4, dtype=complex)
     with pytest.warns(UserWarning):                  # the growing one (Re s > 0) is reported
-        f, zeta, _, s_kept, _ = eig.filter_modes(s, phi, 10.0, 1000.0, filter_halfplane=True)
+        _f, _zeta, _, s_kept, _ = eig.filter_modes(s, phi, 10.0, 1000.0, filter_halfplane=True)
     assert len(s_kept) == 1 and s_kept[0].imag > 0
 
 

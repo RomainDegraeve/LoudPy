@@ -31,6 +31,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import inspect
+import itertools
 import json
 import logging
 from dataclasses import dataclass, field
@@ -122,8 +123,8 @@ def _n_voids(cab) -> int:
 
 AIR_TABLE = {                                            # (inside, outside) → (configuration, what it is)
     ("modes", "none"): ("cavity", "the inside air as its modes, no outside air (the drivers' fronts in vacuo)"),
-    ("modes", "open"): ("cavity+exterior", "the inside air as its modes, the outside as FE air bounded by the exact "
-                                           "radiation condition (sealed boxes)"),
+    ("modes", "open"): ("cavity+exterior", ("the inside air as its modes, the outside as FE air bounded by the exact "
+                                           "radiation condition (sealed boxes)")),
     ("none", "open"): ("exterior", "the outside air only (FE + exact radiation), the inside not modelled"),
     ("joined", "open"): ("merged", "one FE air inside, through the openings and outside (vented boxes)"),
     ("modes", "room"): ("cavity+room", "the inside air as its modes, a closed room's air as its modes"),
@@ -272,7 +273,7 @@ class _OpenAir:
                 if not lo < hi:
                     raise ModelError(f"scene.{self.kind}(bands=…): each band from its lower to its upper frequency, "
                                      f"got ({lo:g}, {hi:g})")
-            for (_, hi), (lo, _) in zip(bands, bands[1:]):
+            for (_, hi), (lo, _) in itertools.pairwise(bands):
                 if not np.isclose(hi, lo, rtol=1e-9):
                     raise ModelError(f"scene.{self.kind}(bands=…): each band starts where the one before ends, in "
                                      f"order — {hi:g} Hz then {lo:g} Hz leaves {'a gap' if lo > hi else 'an overlap'}")
@@ -412,7 +413,7 @@ class Scene:
     def bands(f_max: float, width: float = 1000.0, f_min: float = 20.0) -> list:
         """Frequency bands of the FE air meshes up to f_max: [(20, 1000), (1000, 2000), …] [Hz]."""
         edges = [f_min] + list(np.arange(width, f_max, width)) + [f_max]
-        return [(float(a), float(b)) for a, b in zip(edges, edges[1:]) if b > a]
+        return [(float(a), float(b)) for a, b in itertools.pairwise(edges) if b > a]
 
     @classmethod
     def sealed_box(cls, cabinet, driver, at=None, *, f_max: float = 3000.0, radiating: bool = False,

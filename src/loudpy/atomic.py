@@ -7,7 +7,6 @@ and no temporary file behind).
 """
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 
@@ -19,7 +18,7 @@ def write_atomic(path, write) -> Path:
     tmp = path.with_name(path.stem + ".tmp" + path.suffix)
     try:
         write(tmp)
-        os.replace(tmp, path)
+        Path(tmp).replace(path)
     except BaseException:
         Path(tmp).unlink(missing_ok=True)
         raise

@@ -62,7 +62,6 @@ class Hysteretic:
 @dataclass(frozen=True)
 class Undamped:
     """No structural damping."""
-    pass
 
 
 Damping = Rayleigh | Hysteretic | Undamped

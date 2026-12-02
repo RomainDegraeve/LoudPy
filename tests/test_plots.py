@@ -92,7 +92,7 @@ def test_global_style_untouched(tmp_path, mesh_dir):
     lp.plot.field(u, show="z")
     lp.plot.boundary(u, r.boundary("interface_acou_meca_front"))
     lp.plot.modes(lp.load(_legacy("eigen_fourier.h5")).order(0), indices=[0])
-    fig, ax = lp.plot.figure("wide")
+    fig, _ax = lp.plot.figure("wide")
     lp.plot.selection(api.plate_problem(mesh_dir), lp.Box(r=0))
     lp.plot.html(u, tmp_path / "u.html")
     lp.plot.save(fig, tmp_path / "x.pdf")
@@ -133,7 +133,7 @@ def test_selection_3d_surfaces():
 
 def _viewer_data(path):
     text = Path(path).read_text()
-    data = json.loads(re.search(r"const D=(\{.*?\});\n", text, re.S).group(1))
+    data = json.loads(re.search(r"const D=(\{.*?\});\n", text, re.DOTALL).group(1))
     dec = lambda s, t: np.frombuffer(base64.b64decode(s), t)
     return text, data, dec
 
@@ -164,7 +164,7 @@ def test_html_viewer_3d(tmp_path):
     nodes, tets, faces = box_cavity(0.3, 0.2, 0.1, 0.08)
     mesh = Mesh(np.arange(len(nodes)), nodes, {"air": MeshGroup("air", 3, "tet10", tets)})
     p = lp.Field("p", mesh, np.cos(np.pi * nodes[:, 0] / 0.3) + 0j, 500.0, "f")
-    _, data, dec = _viewer_data(lp.plot.html(p, tmp_path / "p.html", show="real"))
+    _, data, _dec = _viewer_data(lp.plot.html(p, tmp_path / "p.html", show="real"))
     assert data["n_tri"] == sum(len(v) for v in faces.values())
 
 
@@ -175,8 +175,9 @@ def _can_render() -> bool:
     code = ("import pyvista as pv; pl = pv.Plotter(off_screen=True); pl.add_mesh(pv.Sphere()); "
             "pl.screenshot(return_img=True)")
     try:
-        return subprocess.run([sys.executable, "-c", code], capture_output=True, timeout=120).returncode == 0
-    except Exception:
+        return subprocess.run([sys.executable, "-c", code], capture_output=True, timeout=120,
+                              check=False).returncode == 0
+    except (subprocess.TimeoutExpired, OSError):
         return False
 
 

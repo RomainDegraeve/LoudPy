@@ -79,12 +79,46 @@ target-version = "py313"
 src = ["src", "tests"]
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "B", "UP"]
-ignore = ["E741", "B905"]                # short math names (l, I), zip strictness
+# Python good practice, held by tests/test_ratchets.py: every finding of these rules is counted, and a count may only
+# go down (most are at 0; the others — type annotations, unused arguments, … — fall as the code is touched).
+select = [
+    "E", "F", "W", "I", "UP",            # errors, style, imports, modern syntax
+    "B",                                 # likely bugs (bugbear), zip without strict= included
+    "A",                                 # a builtin shadowed
+    "ANN",                               # type annotations (the kernel; not tests and examples)
+    "ARG",                               # an argument never used
+    "BLE",                               # a broad except (each one says why: # noqa: BLE001 (reason))
+    "C4", "SIM", "PERF", "FURB", "PIE", "RET",   # simpler, faster equivalents
+    "DTZ",                               # a datetime without a time zone
+    "G",                                 # logging calls formatted eagerly
+    "ICN", "ISC",                        # import conventions, implicit string concatenation
+    "N801", "N817",                      # class names, acronyms (math names are fine: K(), M(), C(), material_matrix_D)
+    "PL",                                # pylint: errors, warnings, conventions, refactors (the noisy ones below off)
+    "PTH",                               # pathlib rather than os.path
+    "RUF",                               # ruff's own rules
+    "S102", "S307",                      # exec, eval
+    "SLF",                               # another object's private member
+    "T20",                               # print in the library
+]
+ignore = [
+    "E741",                              # short math names (l, I)
+    "RUF001", "RUF002", "RUF003",        # Unicode in strings and comments: φ, ω, ×, — are meant
+    "PLC0415",                           # imports inside functions: optional dependencies and start-up time, on purpose
+    "PLR2004",                           # numbers in comparisons: physics constants and tolerances
+    "PLR0911", "PLR0912", "PLR0913", "PLR0915", "PLR0917",   # size limits: complexity is held by C901 (> 15) instead
+    "ANN401",                            # Any where a value really is any (counted by mypy later instead)
+    "C408",                              # dict(a=…, b=…) calls kept: they read like the parameters they hold
+    "ICN001",                            # matplotlib, datetime under their own names
+    "RUF022",                            # __all__ grouped by theme, not sorted
+    "RUF046",                            # int(round(x)) kept: a NumPy scalar's round() is not always an int
+    "SIM105",                            # try / except / pass with its reason on the except line, not suppress()
+]
 
 [tool.ruff.lint.per-file-ignores]
 "src/loudpy/__init__.py" = ["F401", "E402"]
-"examples/**" = ["E402"]
+"examples/**" = ["E402", "ANN", "T20", "ARG"]   # scripts: printing is their output
+"tests/**" = ["ANN", "T20", "ARG", "SLF", "S102", "S307"]   # tests: fixtures are arguments used for their effect;
+#                                                              they reach into private members and exec scripts on purpose
 
 [tool.mypy]
 python_version = "3.13"
@@ -93,6 +127,8 @@ ignore_missing_imports = true          # gmsh, numba, h5py, pyvista, scipy ship 
 warn_unused_ignores = false         # library versions differ between machines (an ignore may be needed on one only)
 warn_redundant_casts = true
 no_implicit_optional = true
+strict_equality = true              # a comparison that can never be true (different types) is an error
+warn_unreachable = true             # code after a return / a condition that cannot hold
 
 [[tool.mypy.overrides]]
 module = "loudpy.plot.view3d"

@@ -30,6 +30,7 @@ an offered choice always resolves and draws.
 """
 from __future__ import annotations
 
+import contextlib
 import copy
 import dataclasses
 from dataclasses import dataclass
@@ -39,7 +40,7 @@ import numpy as np
 
 from loudpy.errors import ResultsError
 from loudpy.plot import display
-from loudpy.plot.catalog import (  # noqa: F401
+from loudpy.plot.catalog import (
     COUPLED,
     MISSING,
     QUANTITIES,
@@ -54,7 +55,7 @@ from loudpy.plot.catalog import (  # noqa: F401
     transform,
     transforms,
 )
-from loudpy.plot.where import PARTS, dim_of, is_scene, kinds, places, where  # noqa: F401  (re-exported)
+from loudpy.plot.where import PARTS, dim_of, is_scene, kinds, places, where  # re-exported
 from loudpy.plot.where import default as default_where
 from loudpy.results.quantities import pretty
 
@@ -272,7 +273,7 @@ class PlotSpec:
     @classmethod
     def from_dict(cls, d: dict) -> PlotSpec:
         """A spec from plain data (unknown keys refused)."""
-        known = {f for f in cls.__dataclass_fields__}
+        known = set(cls.__dataclass_fields__)
         bad = set(d) - known
         if bad:
             raise ResultsError(f"PlotSpec: unknown keys {sorted(bad)} (keys: {sorted(known)})")
@@ -610,15 +611,13 @@ def options(res, spec: dict | PlotSpec) -> dict:
         if len(orders_of(run)) > 1:
             out["orders"] = orders_of(run)                            # (style "order": the modes of one order)
             if (s.style or {}).get("order") not in (None, ""):
-                try:
+                with contextlib.suppress(ResultsError):
                     run = of_order(run, s.style["order"])
-                except ResultsError:
-                    pass
         k = _index(list(np.asarray(run.values)), s.at.get(_axis(run)[0]))
         name = s.field if s.field in out["field"] else out["field"][0]
         try:
             f = field_at(run, name, k)
-        except Exception:                                            # noqa: BLE001
+        except Exception:
             if STRICT[0]:
                 raise
             return out
@@ -645,7 +644,7 @@ def options(res, spec: dict | PlotSpec) -> dict:
     out["transform"] = transforms(run)
     try:
         d = s.evaluate(run)
-    except Exception:                                                # noqa: BLE001  (an unfinished spec)
+    except Exception:                                                # an unfinished spec
         if STRICT[0]:
             raise
         return out

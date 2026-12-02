@@ -20,7 +20,7 @@ def _package(module: str):
     parts = module.split(".")
     if parts[0] != "loudpy" or len(parts) < 2:
         return None
-    return parts[1] if (ROOT / parts[1]).is_dir() else parts[1]
+    return parts[1]
 
 
 def _runtime_imports(tree):
@@ -40,7 +40,7 @@ def graph() -> dict:
     for f in ROOT.rglob("*.py"):
         rel = f.relative_to(ROOT.parent)
         me = _package(".".join(rel.with_suffix("").parts).removesuffix(".__init__"))
-        if me is None or me == "ui" or (ROOT / "__init__.py") == f:
+        if me is None or me == "ui" or f == (ROOT / "__init__.py"):
             continue
         for node in _runtime_imports(ast.parse(f.read_text())):
             if isinstance(node, ast.ImportFrom) and node.module == "loudpy" and not node.level:

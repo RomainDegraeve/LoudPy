@@ -131,7 +131,7 @@ def read_pvd(path) -> Table:
     import pyvista as pv
     path = Path(path)
     text = path.read_text()
-    m = re.search(r"<!-- loudpy table: (.*?) -->", text, re.S)
+    m = re.search(r"<!-- loudpy table: (.*?) -->", text, re.DOTALL)
     if m is None:
         raise ResultsError(f"{path}: not a series loudpy wrote (no table comment)")
     st = json.loads(m.group(1))

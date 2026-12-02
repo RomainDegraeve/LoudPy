@@ -31,7 +31,7 @@ import loudpy as lp
 HERE = Path(__file__).resolve().parent
 EXAMPLES = HERE.parent
 sys.path.insert(0, str(EXAMPLES / "shared"))
-from speaker import cab, crossover, placed  # noqa: E402
+from speaker import cab, crossover, placed
 
 F_MAX = 400.0                                                             # [Hz]
 FREQS = np.arange(20.0, F_MAX + 1e-9, 2.0)                                # [Hz]

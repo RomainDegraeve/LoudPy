@@ -19,7 +19,6 @@ Choices (journal-like, colour-blind safe):
 """
 from __future__ import annotations
 
-import os
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -216,7 +215,7 @@ def tidy(fig):
         else:
             try:
                 fig.tight_layout(rect=(0, 0, 1, 0.95) if fig._suptitle is not None else (0, 0, 1, 1), w_pad=1.5)
-            except Exception:                         # images / unusual layouts: keep as is
+            except Exception:                         # noqa: BLE001  (images / unusual layouts: kept as they are)
                 pass
     return fig
 
@@ -243,7 +242,7 @@ def save(fig, path, close: bool = True, **kwargs) -> Path:
     tmp = path.with_name(path.stem + ".tmp" + path.suffix)
     with mpl.rc_context(RC):  # type: ignore
         tidy(fig).savefig(tmp, **kwargs)
-    os.replace(tmp, path)
+    Path(tmp).replace(path)
     if close:
         plt.close(fig)
     return path
@@ -276,7 +275,7 @@ def pdf_pages(path):
     tmp = path.with_name(path.stem + ".tmp.pdf")
     with PdfPages(tmp) as pdf:
         yield _Pages(pdf)
-    os.replace(tmp, path)
+    Path(tmp).replace(path)
 
 
 __all__ = ["COLORS", "CMAPS", "DIVERGING", "LABELS", "SIZES", "RC", "use", "reset", "context", "is_active",

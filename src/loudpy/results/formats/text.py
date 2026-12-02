@@ -223,9 +223,8 @@ def writer(delimiter: str):
         sep = "," if delimiter == "," else delimiter
 
         def go(tmp):
-            with open(tmp, "w", newline="") as fh:
-                for ln in head:
-                    fh.write(f"# {ln}\n")
+            with Path(tmp).open("w", newline="") as fh:
+                fh.writelines(f"# {ln}\n" for ln in head)
                 fh.write("# " + sep.join(names) + "\n")
                 for b in blocks:
                     write_block(fh, b, delimiter)
@@ -238,7 +237,7 @@ def reader(delimiter: str):
     """The read function of a text table format with this delimiter: the Table its header and rows hold."""
     def read(path) -> Table:
         comments, rows = [], []
-        with open(path, newline="") as fh:
+        with Path(path).open(newline="") as fh:
             for line in fh:
                 if line.startswith("#"):
                     comments.append(line[1:].strip("\n").removeprefix(" "))

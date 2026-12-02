@@ -25,12 +25,11 @@ def _plate(tmp_path):
     geo = tmp_path / "geometry" / "plate.geo"
     geo.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy(api.PLATE_GEO, geo)
-    model = lp.Model(geo, parameters=lp.Parameters(size=0.004)).add(
+    return lp.Model(geo, parameters=lp.Parameters(size=0.004)).add(
         lp.Solid("plate", lp.Material("Steel", rho=7800.0, E=2.1e11, nu=0.3), damping=lp.Undamped(),
                  mesh_size=lp.P("size")),
         lp.Clamped("interface_constrained_rz"), lp.Clamped("interface_constrained_r", dofs="r"),
         lp.MeshSize(lp.Near((0.0, 0.0)), 0.003))
-    return model
 
 
 def test_a_model_and_its_studies_round_trip(tmp_path):

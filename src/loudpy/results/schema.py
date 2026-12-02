@@ -36,7 +36,6 @@ StudySaver) are read by loudpy.results.legacy.
 from __future__ import annotations
 
 import json
-import os
 from datetime import datetime
 from pathlib import Path
 
@@ -297,7 +296,7 @@ def info(path) -> dict:
     knows the layout: lp.Workspace, the interface's catalog and its driver pages use it. A file's head is read once
     while the file does not change (its modification time and size): a project of many results lists fast."""
     import copy
-    st = os.stat(path)
+    st = Path(path).stat()
     key = (str(Path(path).resolve()), st.st_mtime_ns, st.st_size)
     if key not in _HEADS:
         if len(_HEADS) >= 512:
@@ -313,7 +312,7 @@ def _read_head(path) -> dict:
         out["format"] = str(f.attrs.get("loudpy_format", "1.0"))
         out["complete"] = bool(f.attrs.get("complete", True))         # (False: an interrupted run)
         out["sweep"] = "runs" in f
-        g = f["runs"][sorted(f["runs"])[0]] if out["sweep"] and len(f["runs"]) else f
+        g = f["runs"][min(f["runs"])] if out["sweep"] and len(f["runs"]) else f
         out["kind"] = str(g.attrs.get("kind", f.attrs.get("kind", "")))
         out["class"] = str(g.attrs.get("results_class", ""))
         values = []

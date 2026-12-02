@@ -59,7 +59,7 @@ class AcouAssembler(ElementAssembler):
         Hv = np.zeros(self.V_size, dtype=dtype)
         Qv = np.zeros(self.V_size, dtype=dtype)
 
-        for sd, ec, gdofs, s0, s1, n_e in self.prep:
+        for sd, ec, _gdofs, s0, s1, n_e in self.prep:
             He = np.empty((n_e, self.block), dtype=dtype)
             Qe = np.empty((n_e, self.block), dtype=dtype)
             N, dN, w = self.tabulation

@@ -195,7 +195,7 @@ def polar(d, ax=None, rlim=None, title=None, zero="N", clockwise=True, legend: b
     if rlim is None and s.quantity.unit.startswith("dB"):
         rlim = REL_RANGE if s.quantity.unit == "dB" else (np.nanmax(V) - 40, np.nanmax(V) + 3)
     if rlim is not None:
-        V = np.where(V < rlim[0], np.nan, V)             # below the inner limit: not drawn
+        V = np.where(rlim[0] > V, np.nan, V)             # below the inner limit: not drawn
     if V.ndim == 1:
         ax.plot(ang, V, label=d.label or None, **kwargs)
     else:
@@ -226,7 +226,7 @@ def data(d, ax=None, kind=None, **kwargs):
     if kind is None:
         if d.ndim == 2:
             n_other = d.shape[1]
-            kind = "line" if n_other <= MAX_LINES and list(d.coords)[1] in ("point", "component", "order", "angle") \
+            kind = "line" if (n_other <= MAX_LINES and list(d.coords)[1] in ("point", "component", "order", "angle")) \
                 or n_other <= 6 else "map"
         else:
             kind = "line"

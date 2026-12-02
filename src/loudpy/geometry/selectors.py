@@ -432,7 +432,7 @@ class Domains:
             for n in names:
                 rows = _tri_edges(mesh.groups[n].cells)[0]
                 codes = _codes(rows)
-                u, inv, cnt = np.unique(codes, return_inverse=True, return_counts=True)
+                _u, inv, cnt = np.unique(codes, return_inverse=True, return_counts=True)
                 b = rows[cnt[inv] == 1]
                 X = mesh.coords_of(b)
                 out[n] = np.concatenate([X[:, [0, 2]], X[:, [2, 1]]]) if X.shape[1] == 3 else X[:, :2]
@@ -584,7 +584,7 @@ class Edges:
         end = np.concatenate([np.zeros(k, int), np.ones(k, int)])
         order = np.argsort(ends, kind="stable")
         ends, idx, end = ends[order], idx[order], end[order]
-        u, first, cnt = np.unique(ends, return_index=True, return_counts=True)
+        _u, first, cnt = np.unique(ends, return_index=True, return_counts=True)
         for f in first[cnt == 2]:
             i, j = idx[f], idx[f + 1]
             if (label[i] != label[j]).any():

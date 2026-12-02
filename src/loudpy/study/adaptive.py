@@ -32,7 +32,9 @@ corners and clamped edges lower them).
 """
 from __future__ import annotations
 
+import contextlib
 import copy
+import itertools
 import json
 from pathlib import Path
 
@@ -271,10 +273,8 @@ def _order(h, q):
 
         def f(r, ratio=ratio):
             return (h[0] ** r - h[1] ** r) / (h[1] ** r - h[2] ** r) - ratio
-        try:
+        with contextlib.suppress(ValueError):
             out[j] = brentq(f, 0.05, 30.0)
-        except ValueError:
-            pass
     return out
 
 
@@ -351,11 +351,10 @@ def convergence(study, factors=(1.0, 0.7, 0.5), quantity=None, *args, folder=Non
     from loudpy.study.modes import Modes
     _check_study(study, "lp.convergence")
     factors = [float(f) for f in factors]
-    if len(factors) < 2 or any(f <= 0 for f in factors) or any(b >= a for a, b in zip(factors, factors[1:])):
+    if len(factors) < 2 or any(f <= 0 for f in factors) or any(b >= a for a, b in itertools.pairwise(factors)):
         raise ModelError("lp.convergence factors: at least two, positive, decreasing (finer meshes)")
-    if quantity is None:
-        if not isinstance(study, Modes):
-            raise ModelError("lp.convergence needs quantity=(results → values) for this study")
+    if quantity is None and not isinstance(study, Modes):
+        raise ModelError("lp.convergence needs quantity=(results → values) for this study")
     base = study.model
     folder = Path(folder) if folder is not None else base._mesh_path.parent
     stem = base._mesh_path.stem

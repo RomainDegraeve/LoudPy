@@ -13,10 +13,10 @@ statistics, measured the first time they are asked for and kept while the file i
 """
 from __future__ import annotations
 
+import contextlib
 import datetime as _dt
 import hashlib
 import json
-import os
 from pathlib import Path
 
 INFO = "info"
@@ -41,7 +41,7 @@ def _write(path, data: dict) -> None:
     sc = sidecar(path)
     tmp = sc.with_name(sc.name + ".tmp")
     tmp.write_text(json.dumps(data, indent=1, default=str))
-    os.replace(tmp, sc)
+    Path(tmp).replace(sc)
 
 
 def signature_of(stored: dict) -> dict:
@@ -138,10 +138,8 @@ def mesh_info(path) -> dict:
         info.update(_stats(path), stamp=stamp)
         if data:                                            # kept for the next time (a mesh loudpy wrote)
             data[INFO] = info
-            try:
+            with contextlib.suppress(OSError):
                 _write(path, data)
-            except OSError:
-                pass
     out = dict(info)
     out.pop("stamp", None)
     out.update(bytes=int(st.st_size), built=_dt.datetime.fromtimestamp(st.st_mtime).isoformat(timespec="seconds"),

@@ -526,6 +526,6 @@ def nodes_on(res, on, field: str | None = None, block: int = 0) -> dict:
     b = res.blocks[block]
     name = field or next(iter(b.fields))
     mesh = b.mesh_of(name)
-    kind, label, tags, rows, s, w, piece = _place(res, b, on, mesh)
+    kind, label, tags, rows, s, _w, piece = _place(res, b, on, mesh)
     xy = np.asarray(mesh.coords)[rows, :2]
     return {"node_tags": tags, "r": xy[:, 0], "z": xy[:, 1], "s": s, "piece": piece, "part": kind, "on": label}

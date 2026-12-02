@@ -279,7 +279,7 @@ def suggest(model, selection: dict | None = None) -> list[Suggestion]:
             elif len(sides) == 1:
                 places.add(f"{m[0]}|axis" if on_axis else f"{m[0]}|-")
             else:
-                a, b = sorted(m, key=lambda x: ("solid", "air").index(x))
+                a, b = sorted(m, key=("solid", "air").index)
                 places.add(f"{a}|{b}")
             shapes.add(_shape(xy, tol) if xy is not None else "")
         return (places.pop() if len(places) == 1 else ""), (shapes.pop() if len(shapes) == 1 else "")

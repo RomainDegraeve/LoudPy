@@ -152,7 +152,7 @@ def test_circuit_in_documents_and_scripts():
                    Coil("vc", "f", "0", Semi(Re=6.0, Bl=5.0, Le=3e-4)))
     node = {"type": "FrequencyResponse", "params": {"drive": schema.describe(c), "freqs": [100.0, 200.0]}}
     assert schema.check(node) == []
-    study, kwargs = schema.build(json.loads(json.dumps(node)), model=api.speaker_model(acoustic=True))
+    study, _kwargs = schema.build(json.loads(json.dumps(node)), model=api.speaker_model(acoustic=True))
     assert isinstance(study.drive, lp.Circuit) and study.drive.to_dict() == c.to_dict()
     text = schema.code(node["params"]["drive"])
     assert text.startswith("lp.Circuit(lp.circuit.Source(name='amp'")

@@ -216,7 +216,7 @@ class MaterialLibrary(Mapping):
     def load(cls, path) -> MaterialLibrary:
         """Read a material library file (JSON, formats 1 and 2)."""
         path = Path(path)
-        with open(path) as fh:
+        with Path(path).open() as fh:
             data = json.load(fh)
         entries = data["materials"] if isinstance(data.get("materials"), dict) else data
         return cls({k: Material.from_dict({"name": k, **v}) for k, v in entries.items()}, path)

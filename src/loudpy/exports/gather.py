@@ -162,7 +162,7 @@ def runs(tables: list, params: list) -> Table:
     for h in homes:
         only = sorted(set(h["entries"]))
         cols = []
-        for name, (c, where) in h["columns"].items():
+        for (c, where) in h["columns"].values():
             m = len(h["points"])
 
             def src(k, where=where, m=m, cx=c.complex):                # (k: the entry itself — Sheet.at)

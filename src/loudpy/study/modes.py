@@ -31,8 +31,8 @@ from __future__ import annotations
 import contextlib
 import io
 import logging
-import os
 import warnings
+from pathlib import Path
 
 import numpy as np
 
@@ -440,7 +440,7 @@ def coupled_modes(parts, f_min=20.0, f_max=5000.0, n_per_shift=30, *, dedup_freq
         tmp = f"{checkpoint_path}.partial"
         try:
             ModeResults([b], dict(meta or {}, checkpoint_shifts=len(shifts)), boundaries).save(tmp)
-            os.replace(tmp, checkpoint_path)
+            Path(tmp).replace(checkpoint_path)
             log.info("checkpoint: %d modes after %d shifts → %s", len(b), len(shifts), checkpoint_path)
         except OSError as e:                                       # e.g. a synced folder holding the file
             log.warning("checkpoint skipped (%s: %s)", type(e).__name__, e)

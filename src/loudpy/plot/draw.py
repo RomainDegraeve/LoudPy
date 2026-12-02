@@ -329,7 +329,7 @@ def bode(d, ax=None, style: dict | None = None, **kwargs):
     ph = d.phase(deg=True, unwrap=bool(opts.get(s, "unwrap")))
     if ax is None:
         import matplotlib.pyplot as plt
-        fig, (ax, ax2) = plt.subplots(2, 1, sharex=True, figsize=lstyle.SIZES.get("wide", (6.4, 4.0)),
+        _fig, (ax, ax2) = plt.subplots(2, 1, sharex=True, figsize=lstyle.SIZES.get("wide", (6.4, 4.0)),
                                       constrained_layout=True)
         twin = False
     else:

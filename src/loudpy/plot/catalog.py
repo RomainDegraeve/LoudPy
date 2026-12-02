@@ -61,7 +61,8 @@ class ResultCache:
         try:
             ref = weakref.ref(res)
         except TypeError:                                             # (no weak reference: kept while cached)
-            ref = (lambda r: (lambda: r))(res)
+            def ref(kept=res):
+                return kept
         self._entries[(id(res), key)] = (ref, value)
         self._entries.move_to_end((id(res), key))
         while len(self._entries) > self.size:
@@ -282,7 +283,7 @@ QUANTITIES: dict[str, Quantity] = {
                     reads="p"),
     "pressure": Quantity("Pressure", lambda r: _forced(r) and _pressure(r), lambda r, at, s: r.pressure(at=at),
                          reads="p"),
-    "displacement": Quantity("Displacement", lambda r: _moves(r),               # modes too: their shapes
+    "displacement": Quantity("Displacement", _moves,               # modes too: their shapes
                              lambda r, at, s: r.displacement(at=at), reads="u"),
     "velocity": Quantity("Velocity", lambda r: _forced(r) and _moves(r), lambda r, at, s: r.velocity(at=at),
                          reads="u"),
@@ -327,7 +328,7 @@ def quantities(res) -> list[str]:
         try:
             if q.offered(res):
                 out.append(name)
-        except Exception:                                            # noqa: BLE001  (results without that part)
+        except Exception:                                            # results without that part
             if STRICT[0]:
                 raise
             continue

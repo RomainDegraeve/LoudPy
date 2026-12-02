@@ -108,7 +108,7 @@ class Document:
         text = json.dumps(self.to_dict(path.parent), indent=1, ensure_ascii=False)
         tmp = path.with_name(path.name + ".tmp")
         tmp.write_text(text + "\n")
-        os.replace(tmp, path)
+        Path(tmp).replace(path)
         self.folder = path.parent.resolve()
         return path
 
@@ -165,8 +165,9 @@ class Document:
             out += [(f"{key}/drivers/{where}", e) for e in schema.check(d["driver"]) + schema.check(d["place"])]
         for cname, node in self.circuits.items():
             if not is_variable_name(cname):
-                out.append((f"circuits/{cname}", f"circuit {cname!r}: a name of letters, digits and _ (not first), not "
-                            f"one of the script's own names ({', '.join(sorted(RESERVED))})"))
+                out.append((f"circuits/{cname}",
+                            (f"circuit {cname!r}: a name of letters, digits and _ (not first), not "
+                             f"one of the script's own names ({', '.join(sorted(RESERVED))})")))
             if not isinstance(node, dict) or node.get("type") != "Circuit":
                 out.append((f"circuits/{cname}", f"circuit {cname!r}: a Circuit node, got {node!r}"))
                 continue
@@ -199,8 +200,8 @@ class Document:
                 if isinstance(node, dict) and node.get("type") == "CircuitRef":
                     ref = (node.get("params") or {}).get("name")
                     if ref not in self.circuits:
-                        out.append((f"{where}/params/drive", f"study {s.get('name')!r}: no circuit {ref!r} "
-                                    f"(circuits: {sorted(self.circuits)})"))
+                        out.append((f"{where}/params/drive", (f"study {s.get('name')!r}: no circuit {ref!r} "
+                                                              f"(circuits: {sorted(self.circuits)})")))
         return out
 
     # ── paths: what an edit, a check or a dependency points at (loudpy.docpath) ─────────────────────────────────────
@@ -281,7 +282,7 @@ class Document:
             if st.st_size > big and legacy:                           # (the former digest: size and date)
                 return f"{q.name}:{st.st_size}:{st.st_mtime_ns}"
             if st.st_size > big:                                      # (a modes file: its size, its ends)
-                with open(q, "rb") as f:
+                with Path(q).open("rb") as f:
                     head = f.read(1 << 20)
                     f.seek(-(1 << 20), 2)
                     tail = f.read()
@@ -494,8 +495,8 @@ def _study_code(s: dict, target: str, path) -> list[str]:
     name = s["name"]
     kept = [p for p in s.get("plots") or [] if not (isinstance(p, dict) and "items" in p)]
     exports = [p for p in s.get("plots") or [] if isinstance(p, dict) and "items" in p]
-    plots = [f"lp.plot.save_plots(res, {_plots_code(kept)}, HERE / 'plots' / {name!r}, "
-             f"exports=HERE / 'exports')"] if kept else []
+    plots = [(f"lp.plot.save_plots(res, {_plots_code(kept)}, HERE / 'plots' / {name!r}, "
+              f"exports=HERE / 'exports')")] if kept else []
     if exports:                                                       # (lp.ExportSpec: written after each solve)
         plots += [f"for spec in {_plots_code(exports)}:",
                   "    lp.ExportSpec.from_dict(spec).write(res, HERE / 'exports')"]

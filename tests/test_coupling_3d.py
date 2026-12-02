@@ -77,9 +77,9 @@ def two_drivers(mesh_dir, drv):
 
 
 def test_two_drivers_transfer(two_drivers, coil, reference):
-    cav, drivers, cpl = two_drivers
+    _cav, _drivers, cpl = two_drivers
     Fs = cpl.coil_forces(coil)
-    q, P = cpl.forced(FREQS, Fs)                                        # (n_f, n, 2)
+    q, _P = cpl.forced(FREQS, Fs)                                        # (n_f, n, 2)
     u = np.einsum("ni,fnj->fij", Fs, q)                                 # coil displacement i ← force j
     rel = lambda a, b: np.abs(a - b).max() / np.abs(b).max()
     assert rel(u, u.transpose(0, 2, 1)) < 1e-10                         # reciprocity (exact)

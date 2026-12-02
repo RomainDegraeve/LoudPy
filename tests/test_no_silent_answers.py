@@ -236,7 +236,7 @@ def test_scene_modes_above_their_basis_are_refused(driver, mesh_dir, tmp_path):
 def test_the_exterior_uses_the_scenes_speed_of_sound(driver, mesh_dir, tmp_path, monkeypatch):
     """A scene in air at 0 °C (c = 331 m/s): its exterior's DtN is sized and evaluated with that c (it was sized
     with 343 m/s, and failed near a band's top with operands of different shapes)."""
-    import loudpy.physics.exterior as exterior
+    from loudpy.physics import exterior
     seen = []
     original = exterior.ExteriorFE
 
@@ -320,7 +320,7 @@ def test_a_newer_format_is_refused(mesh_dir, tmp_path):
 def test_scene_settings_out_of_range_are_refused():
     """cavity(f_max=-5, eta=-0.3), a mesh size of 3 m, bands backwards or with a gap: refused when given (they were
     accepted, then failed deep in the solve with an IndexError, or not at all)."""
-    W, H, _ = api.BOX
+    _W, _H, _ = api.BOX
     from loudpy.scene.driver import PlacedDriver
     scene = lp.Scene(box_cabinet, [PlacedDriver("main", driver=None, frame=None)])
     for call, match in ((lambda: scene.cavity(f_max=-5.0), "f_max"), (lambda: scene.cavity(eta=-0.3), "eta"),
@@ -366,7 +366,7 @@ def test_air_meshes_are_checked_when_read(tmp_path):
     from loudpy.physics.exterior import ExteriorFE, SphereDtN
     with pytest.raises(lp.errors.MeshError, match="second-order tetrahedra"):
         read_p2_mesh(_box_mesh(tmp_path / "p1.msh", 1), ["dtn"])
-    nodes, tets, faces = read_p2_mesh(_box_mesh(tmp_path / "p2.msh", 2), ["dtn"])
+    _nodes, tets, faces = read_p2_mesh(_box_mesh(tmp_path / "p2.msh", 2), ["dtn"])
     assert tets.shape[1] == 10 and len(faces["dtn"])
     with pytest.raises(lp.errors.MeshError, match="no surface group 'dtn'"):
         ExteriorFE(str(_box_mesh(tmp_path / "no_dtn.msh", 2, groups=("walls",))), SphereDtN((0.05, 0.05, 0.05), 0.5), 500.0,

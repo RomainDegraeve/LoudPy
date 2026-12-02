@@ -60,7 +60,7 @@ class MecaAssembler(_Structural):
         Mv = np.zeros(self.V_size, dtype=np.float64)
         Cv = np.zeros(self.V_size, dtype=np.float64)
 
-        for sd, ec, gdofs, s0, s1, n_e in self.prep:
+        for sd, ec, _gdofs, s0, s1, n_e in self.prep:
             N, dN, w = self.tabulation
             Ke = np.empty((n_e, self.block))
             axisymmetric_kernel(ec, N, dN, w, material_matrix_D(sd.E, sd.nu), Ke)
@@ -176,7 +176,7 @@ class MecaAssemblerFourier(ElementAssembler):
         Kv = np.zeros(self.V_size, dtype=np.complex128)
         Mv = np.zeros(self.V_size, dtype=np.float64)
         Cv = np.zeros(self.V_size, dtype=np.float64)
-        for sd, ec, gdofs, s0, s1, n_e in self.prep:
+        for sd, ec, _gdofs, s0, s1, n_e in self.prep:
             N, dN, w = self.tabulation
             Ke = np.empty((n_e, self.block))
             fourier_kernel(ec, N, dN, w, material_matrix_D6(sd.E, sd.nu), self.m, Ke)

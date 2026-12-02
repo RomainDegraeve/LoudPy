@@ -26,7 +26,7 @@ import loudpy as lp
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "shared"))
-from speaker import woofer_model  # noqa: E402
+from speaker import woofer_model
 
 ORDERS = [0, 1, 2, 3]                 # azimuthal orders m
 F_MIN, F_MAX = 20.0, 12000.0          # band of the mode search [Hz]

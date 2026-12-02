@@ -103,7 +103,7 @@ class SweepSolver:
             it = [0]
             M = spla.LinearOperator(A.shape, matvec=self.lu.solve, dtype=complex)
             x0 = self.x_prev if self.x_prev is not None and self.x_prev.shape == b.shape else None
-            x, info = spla.gmres(A, b, x0=x0, M=M, rtol=self.rtol, atol=0.0, restart=self.max_iter,
+            x, _info = spla.gmres(A, b, x0=x0, M=M, rtol=self.rtol, atol=0.0, restart=self.max_iter,
                                  maxiter=1, callback=lambda r: it.__setitem__(0, it[0] + 1),
                                  callback_type="pr_norm")
             # accepted on the true residual (GMRES may stop just above rtol at the precision floor)

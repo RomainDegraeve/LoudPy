@@ -33,7 +33,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from dataclasses import field as dc_field
 from pathlib import Path
-from typing import Self
+from typing import TYPE_CHECKING, Self, cast
 
 import numpy as np
 
@@ -42,6 +42,9 @@ from loudpy.geometry.mesh import Mesh
 from loudpy.results.data import Data, Field, mat_name, spl  # noqa: F401  (spl re-exported)
 from loudpy.results.quantities import component_index, component_names, quantity
 from loudpy.results.selection import as_selection, shaped
+
+if TYPE_CHECKING:
+    from loudpy.results.description import ModelDescription
 
 PHYSICS_OF = {"u": "solid", "v": "solid", "a": "solid", "p": "air"}
 ELECTRIC_EXTRA = ("weights", "e", "I_coil", "U", "Ze", "Bl", "Re", "Le", "n", "I")    # set by the drive (redrive)
@@ -124,7 +127,7 @@ class Results:
         self.boundaries = dict(boundaries or {})     # name → {"node_tags", "edges"}
         self.source = source
         self.attachments: dict = {}                  # name → {array name: array, "meta": {...}}
-        self.model = None                            # the model description (results.description), format 3
+        self.model: ModelDescription | None = None   # the model description (results.description), format 3
         self.study: dict = {}                        # the study settings, format 3
 
     @property
@@ -293,7 +296,8 @@ class Results:
         on 2D meshes, the nearest node on 3D meshes. Vector fields: one component ("r", "z",
         "theta") or all of them (a "component" dimension). Complex amplitudes for harmonic results.
         """
-        if isinstance(name, (tuple, list, np.ndarray)) and isinstance(at, str):   # former order probe(point, name)
+        if isinstance(cast(object, name), (tuple, list, np.ndarray)) and isinstance(at, str):   # former order
+            # probe(point, name): a script's value, whatever the annotation says
             name, at = at, name
         name = canonical(name)
         sel = as_selection(at)

@@ -23,7 +23,7 @@ SHARED = Path(__file__).resolve().parent
 EXAMPLES = SHARED.parent
 GEOMETRIES = EXAMPLES / "geometries"
 sys.path.insert(0, str(GEOMETRIES))
-import make_labyrinth as cab  # noqa: E402  (the cabinet's dimensions and the points inside its airs)
+import make_labyrinth as cab  # the cabinet's dimensions and the points inside its airs
 
 WOOFER_GEO = GEOMETRIES / "hpnew" / "HPNEW-driver.geo"
 TWEETER_GEO = GEOMETRIES / "tweeter" / "dome25.geo"
