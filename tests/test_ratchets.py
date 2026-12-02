@@ -32,7 +32,6 @@ AT_MOST = {                                                   # set 2026-12-02 f
     "lint E402": 2,                                           # an import below code
     "lint B018": 2,                                           # an expression that does nothing
     "lint B008": 1,                                           # a call in an argument's default
-    "lint UP031": 1,                                          # % formatting
 }
 
 

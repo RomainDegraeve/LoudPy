@@ -342,8 +342,8 @@ def test_open_scene_matches_toolkit(driver, mesh_dir, tmp_path, kind, reference)
     import subprocess
     import sys
     code = ("import sys, numpy as np, loudpy as lp; r = lp.load(sys.argv[1]); "
-            "a = lp.Arc(2.0, [0, 45, 90], center=(%r, %r, 0.0), axis='z', toward='x'); "
-            "np.save(sys.argv[2], np.asarray(r.far_field(a)))" % (W / 2, H / 2))
+            f"a = lp.Arc(2.0, [0, 45, 90], center=({W / 2!r}, {H / 2!r}, 0.0), axis='z', toward='x'); "
+            "np.save(sys.argv[2], np.asarray(r.far_field(a)))")
     out = subprocess.run([sys.executable, "-c", code, str(tmp_path / "s.h5"), str(tmp_path / "far.npy")],
                          capture_output=True, text=True)
     assert out.returncode == 0, out.stderr
