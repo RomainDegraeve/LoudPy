@@ -130,3 +130,32 @@ def pml_layer(group: str) -> PMLLayer | None:
         kw.update(use_z=True, z0=get("z0"), sgn_z=-1.0 if "z-" in group else 1.0,
                   tz=get("tz") or get("t") or 0.0)
     return PMLLayer(**kw)
+
+
+# ── a driver's surfaces in a 3D air mesh ────────────────────────────────────────────────────────────────────────────
+DRIVER = "interface_driver"                    # its wet surface in an inside air (a cavity, one merged air, a room)
+FRONT = "interface_front"                      # its wet front in an outside air
+
+
+def driver_surface(j: int, base: str = DRIVER) -> str:
+    """Driver j's surface as a mesh is written now: "<base>_<j>" — one driver too (REVIEW-2026-12-01 M4: one
+    naming for one driver and several)."""
+    return f"{base}_{j}"
+
+
+def driver_surfaces(names, n: int, base: str = DRIVER) -> list[str]:
+    """The surface of each of n drivers among a mesh's group names: "<base>_<j>"; a mesh made when one driver's
+    surface was plain "<base>" is read the same (driver 0) — such meshes keep working, none is rebuilt."""
+    from loudpy.errors import MeshError
+    names = set(names)
+    out = []
+    for j in range(n):
+        if driver_surface(j, base) in names:
+            out.append(driver_surface(j, base))
+        elif n == 1 and base in names:
+            out.append(base)
+        else:
+            raise MeshError(f"no surface of driver {j} in the mesh: {driver_surface(j, base)!r} "
+                            f"(its groups: {sorted(names)})")
+    return out
+

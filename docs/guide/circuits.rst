@@ -59,8 +59,9 @@ solving again — another crossover, an EQ, other coil values, a voltage for a f
    res2 = res.redrive(circuit2)               # instant: the field, SPL, impedance with circuit2
    res2.spl(at=(0.1, 0.2, 1.0)), res2.impedance("main"), res2.save("b.h5")
 
-A result is redrivable (``res.redrivable``) when its study was driven by a voltage or a circuit, or by a force on
-one coil; one force on several drivers at once is solved as one response.
+A result is redrivable (``res.redrivable``) when it keeps one unit response per coil: every 3D scene response, and
+a 2D model's driven by a voltage, a circuit or a force (results written by older versions with one force on several
+drivers at once excepted).
 
 **What a circuit must be.** ``circuit.check()`` (done before any solve) refuses, saying why: no source; a node joined
 to one part only; two parts setting the voltage of one node — sources and filter outputs are ideal, each fixes its

@@ -85,6 +85,29 @@ def test_cavity_two_drivers_transfer(driver, mesh_dir):
     _ref("test_two_drivers_transfer").check(u=u, rtol=RTOL_RESPONSE)
 
 
+def test_one_path_for_one_driver_and_several(driver, mesh_dir):
+    """REVIEW-2026-12-01 M4: a driver's surface is "interface_driver_<j>" — one driver too — and a mesh written with
+    one driver's plain "interface_driver" (the committed ones) is read the same; a force on two drivers at once keeps
+    one unit response per coil: the sum of each driver's own, and redrivable."""
+    from loudpy.geometry.naming import FRONT, driver_surfaces
+    assert driver_surfaces(["walls", "interface_driver"], 1) == ["interface_driver"]            # (an older mesh)
+    assert driver_surfaces(["interface_driver_1", "interface_driver_0"], 2) == ["interface_driver_0",
+                                                                                 "interface_driver_1"]
+    assert driver_surfaces(["interface_front_0"], 1, FRONT) == ["interface_front_0"]
+    with pytest.raises(lp.errors.MeshError, match="driver 1"):
+        driver_surfaces(["interface_driver_0"], 2)
+    centers = [(0.07, H / 2), (W - 0.07, H / 2)]
+    scene = lp.Scene(box_cabinet, [driver.place("left", at=centers[0]), driver.place("right", at=centers[1])])
+    scene.cavity(f_max=3000.0, eta=0.02, file="box_two_drivers.msh", cache_modes=False)
+    scene.mesh(mesh_dir, reuse="always")
+    both = lp.FrequencyResponse(scene, drive=lp.Force(1.0)).solve(FREQS)
+    left, right = (lp.FrequencyResponse(scene, drive={n: lp.Force(1.0)}).solve(FREQS) for n in ("left", "right"))
+    scale = np.abs(both.q).max()
+    np.testing.assert_allclose(both.q, left.q + right.q, rtol=1e-9, atol=1e-12 * scale)
+    assert both.redrivable and both.blocks[0].meta["basis"]["coils"] == ["left", "right"]
+    np.testing.assert_allclose(both.redrive({"left": lp.Force(1.0)}).q, left.q, rtol=1e-9, atol=1e-12 * scale)
+
+
 def test_scene_coupled_modes(driver, mesh_dir):
     scene = lp.Scene(box_cabinet, [driver.place("main", at=(W / 2, H / 2))])
     scene.cavity(f_max=3000.0, eta=0.02, file="box_one_driver.msh", cache_modes=False)
@@ -919,9 +942,9 @@ def test_redrive_scene(driver, mesh_dir, kind, tmp_path):
             np.testing.assert_allclose(again.coil_current(d).values, direct.coil_current(d).values, rtol=1e-8,
                                        atol=1e-12)
     force = lp.FrequencyResponse(scene, drive=lp.Force(1.0)).solve(freqs)
-    assert not force.redrivable
-    with pytest.raises(lp.errors.ResultsError, match="no unit response per coil"):
-        force.redrive(v)
+    assert force.redrivable                                                  # (M4: a force on both keeps one unit
+    again = force.redrive(v)                                                 #  response per coil, so a voltage
+    np.testing.assert_allclose(again.q, both.q, rtol=1e-6, atol=1e-9 * np.abs(both.q).max())   # can be put after)
 
 
 def test_driver_motor(driver, mesh_dir, cache_dir, tmp_path):

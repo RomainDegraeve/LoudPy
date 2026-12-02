@@ -270,13 +270,13 @@ Selections
 ``lp.plot.selection(model, selector)`` shows what a selector selects on the mesh, as the solver sees it: on a
 meshed 2D model the selected domain groups are filled and the selected edges drawn thick (``kind="domain"`` or
 ``"boundary"`` for one of them); on a meshed ``lp.Scene`` the selector names surface groups of its meshes
-(``"walls"``, ``"interface_driver"``, ``"dtn"``, ``"ground"``…; ``mesh="cavity"`` or the index of a band mesh); a
+(``"walls"``, ``"interface_driver_0"``, ``"dtn"``, ``"ground"``…; ``mesh="cavity"`` or the index of a band mesh); a
 3D ``lp.Mesh`` works the same way. The 3D views use matplotlib's 3D axes (no OpenGL needed).
 
 .. code-block:: python
 
     lp.plot.selection(model, lp.Interface("coil", "former"))
-    lp.plot.selection(scene, ["walls", "interface_driver"])
+    lp.plot.selection(scene, ["walls", "interface_driver_0"])
 
 Interactive viewer
 ------------------

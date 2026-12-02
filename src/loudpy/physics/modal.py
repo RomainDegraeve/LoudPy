@@ -554,8 +554,8 @@ class DriverCavityCoupling:
         driver, profile, center: one DriverModes, its wet profile and its center or Frame;
             or a MultiDriver (frames inside, center ignored) and a list with one wet profile per
             driver.
-        patch: wet patch name(s) in the cavity. Default: the whole wet surface for one driver,
-            "interface_driver_<j>" for driver j of a MultiDriver.
+        patch: wet patch name(s) in the cavity. Default: "interface_driver_<j>" for driver j (geometry.naming
+            .driver_surfaces: a mesh with one driver's plain "interface_driver" read too).
         walls: elastic walls (physics.shell.WallModes): their in-vacuo modes are appended after the driver modes
             (same modal form: unit modal mass, ω, ζ) and couple through the cavity modes like the drivers.
         """
@@ -564,10 +564,11 @@ class DriverCavityCoupling:
         self.center = np.asarray(center, float) if single else None
         self.rho, self.c = rho, (c or cavity.c)
         self.eta_air = eta_air
-        if single:
-            faces = [cavity.patch_tris if patch is None else cavity.face_set(patch)]
-        else:
-            names = patch or [f"interface_driver_{j}" for j in range(self.drivers.n_drivers)]
+        if single and patch is not None and isinstance(patch, str):
+            faces = [cavity.face_set(patch)]
+        else:                                                         # each driver's own (old meshes read too)
+            from loudpy.geometry.naming import driver_surfaces
+            names = patch or driver_surfaces(cavity.patches, self.drivers.n_drivers)
             faces = [cavity.face_set(nm) for nm in names]
         self.patch_nodes: np.ndarray
         self.Bc: np.ndarray

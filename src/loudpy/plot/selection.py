@@ -4,7 +4,7 @@ What a selector selects, drawn on the mesh (lp.plot.selection).
     lp.plot.selection(model, lp.Interface("coil", "former"))      2D model: selected edges over the r–z mesh
     lp.plot.selection(model, "surround")                          selected domain groups filled
     lp.plot.selection(scene, "walls")                             3D scene: named surfaces of its meshes
-    lp.plot.selection(mesh, ["walls", "interface_driver"])        a 3D Mesh (TRI3 / TRI6 surface groups)
+    lp.plot.selection(mesh, ["walls", "interface_driver_0"])      a 3D Mesh (TRI3 / TRI6 surface groups)
 
 The model must be meshed (selections are evaluated on the mesh, as the solver sees them). 3D views use
 matplotlib's 3D axes (no OpenGL needed), drawing the corner triangles of the surface cells.
@@ -103,7 +103,7 @@ def selection(model, selector, kind: str | None = None, ax=None, title=None, mes
     """
     Draw what `selector` selects. model: a meshed lp.Model (2D: selector = any selector or item; kind
     "domain", "boundary" or None for both), an lp.Scene (selector: surface group name(s) of its meshes —
-    "walls", "interface_driver", "dtn", "ground"…; mesh: "cavity" (default when there is one) or the index of a
+    "walls", "interface_driver_0", "dtn", "ground"…; mesh: "cavity" (default when there is one) or the index of a
     band mesh), or a 3D Mesh. Returns the axes.
     """
     from loudpy.geometry.mesh import Mesh

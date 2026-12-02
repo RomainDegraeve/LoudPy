@@ -43,6 +43,7 @@ import numpy as np
 
 from loudpy.geometry.gmsh_session import gmsh_module
 from loudpy.geometry.mesh_files import same_signature, write_sidecar
+from loudpy.geometry.naming import FRONT, driver_surface
 from loudpy.model.materials import Material, materials
 from loudpy.errors import MeshError, ModelError, StateError
 
@@ -989,7 +990,7 @@ class Scene:
         r_c = [d.driver.r_rear for d in self.drivers]
         z_b = [d.driver.z_baffle for d in self.drivers]
         cv = self._cavity
-        names = ["interface_driver"] if self._single() else [f"interface_driver_{j}" for j in range(len(self.drivers))]
+        names = [driver_surface(j) for j in range(len(self.drivers))]
         ramps = self._part_ramps({}, names, cv.near)
         mesh_cavity(path, vols[0], self._frames(), r_c[0] if self._single() else r_c,
                     z_b[0] if self._single() else z_b, cv.mesh_size[0], cv.mesh_size[1], cv.near[0], cv.near[1],
@@ -1112,11 +1113,10 @@ class Scene:
         return h, float(near[0]) * h / float(size), float(near[1])
 
     def _driver_face_classifier(self):
-        """face tag → its driver's wet surface name ("interface_driver[_j]") or None (the drivers' front and rear
+        """face tag → its driver's wet surface name ("interface_driver_<j>") or None (the drivers' front and rear
         faces in an air mesh)."""
         from loudpy.geometry.meshing3d import classify_driver_faces
-        names = ["interface_driver"] if self._single() else \
-            [f"interface_driver_{j}" for j in range(len(self.drivers))]
+        names = [driver_surface(j) for j in range(len(self.drivers))]
         frames = [d.frame for d in self.drivers]
         r_f = [d.driver.r_front for d in self.drivers]
         z_planes = [d.driver.z_front for d in self.drivers]
@@ -1186,8 +1186,7 @@ class Scene:
                 raise MeshError(f"the exterior air is {len(vols)} volumes (expected one)")
             r_f = [d.driver.r_front for d in self.drivers]
             z_f = [d.driver.z_front for d in self.drivers]
-            fronts = ["interface_front"] if self._single() else \
-                [f"interface_front_{j}" for j in range(len(self.drivers))]
+            fronts = [driver_surface(j, FRONT) for j in range(len(self.drivers))]
             ramps = self._part_ramps({n: self._driver_ramp(j, o.driver_size, o.near) for j, n in enumerate(fronts)},
                                      fronts, o.near)
             mesh_exterior(path, vols[0], self.dtn(), self._frames(), r_f[0] if self._single() else r_f,

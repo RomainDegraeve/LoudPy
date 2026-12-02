@@ -167,9 +167,7 @@ def room_air(scene, drivers, n_y: int):
     modes = room_modes(scene)
     one_air = scene.configuration == "room"
     profiles = [(d.driver.front, d.driver.rear) if one_air else d.driver.front for d in scene.drivers]
-    patch = ["interface_driver"] if len(scene.drivers) == 1 else None
-    cpl = DriverCavityCoupling(modes, drivers, profiles, rho=scene.rho, c=scene.c, eta_air=scene._room.eta,
-                               patch=patch)
+    cpl = DriverCavityCoupling(modes, drivers, profiles, rho=scene.rho, c=scene.c, eta_air=scene._room.eta)
     n = cpl.S.shape[0]
     S = np.zeros((n_y, cpl.S.shape[1]))
     S[:n] = cpl.S
@@ -184,9 +182,8 @@ def room_air(scene, drivers, n_y: int):
 def cavity_coupling(scene, drivers, cav):
     """The cavity coupling of the scene's drivers (and walls) with its cavity modes."""
     from loudpy.physics.modal import DriverCavityCoupling
-    patch = ["interface_driver"] if len(scene.drivers) == 1 else None
     return DriverCavityCoupling(cav, drivers, [d.driver.rear for d in scene.drivers], rho=scene.rho, c=scene.c,
-                                eta_air=scene._cavity.eta, patch=patch, walls=scene_walls(scene, cav))
+                                eta_air=scene._cavity.eta, walls=scene_walls(scene, cav))
 
 
 def _wall_attachment(walls, offset):
@@ -240,9 +237,9 @@ def _driver_volume_disp(scene, drivers, mesh_path):
     """∫ φ·n dS of the driver modes on their rear patches of an inside-air mesh (merged air: the walls mesh)."""
     from loudpy.geometry.meshing3d import read_p2_mesh
     from loudpy.physics.modal import couple_drivers
-    names = ["interface_driver"] if len(scene.drivers) == 1 else \
-        [f"interface_driver_{j}" for j in range(len(scene.drivers))]
-    nodes, _, faces = read_p2_mesh(mesh_path, names)
+    from loudpy.geometry.naming import DRIVER, driver_surfaces
+    nodes, _, faces = read_p2_mesh(mesh_path, [DRIVER, f"{DRIVER}_*"])
+    names = driver_surfaces([k for k, v in faces.items() if len(v)], len(scene.drivers))
     _, Bc, _, _ = couple_drivers(nodes, [faces[n] for n in names], drivers, [d.driver.rear for d in scene.drivers],
                                  5e-4)
     return np.asarray(Bc).sum(axis=0)
@@ -288,9 +285,10 @@ def _check_frequencies(scene, freqs) -> None:
 
 
 class _Drive:
-    """What drives the scene, as unit responses: F (n_s, K) the unit coil forces solved for (one per driven coil;
-    one column: a force on several drivers at once), the coils they belong to (None: that one force), the circuit
-    of a voltage / circuit drive, the modal force F_drive kept with the results; weights(q) combines them."""
+    """What drives the scene, as unit responses — one path for one driver and several (REVIEW-2026-12-01 M4): F
+    (n_s, K) the unit coil forces solved for, one per coil (a circuit: the coils it drives; a Force or {driver:
+    Force}: every driver's, weighted by its force — so any drive can be redriven afterwards), the circuit of a
+    voltage / circuit drive, the modal force F_drive kept with the results; weights(q) combines them."""
 
     def __init__(self, scene, study, freqs, drivers):
         from loudpy.physics import electric
@@ -302,14 +300,11 @@ class _Drive:
         if self.circuit is not None:                                  # unit response per driven coil
             self.circuit.check(freqs)
             cols = electric.columns(self.circuit, names)
-            self.coils: list | None = [names[k] for k in sorted(set(cols))]
+            self.coils = [names[k] for k in sorted(set(cols))]
             self.F_drive = np.zeros(self.n_s, complex)
-        elif len(names) == 1:                                         # one coil: its unit response
-            self.coils, self.F_drive = names, coil_force(scene, drivers, study.drive)
-        else:                                                         # one force on several drivers at once
-            self.coils, self.F_drive = None, coil_force(scene, drivers, study.drive)
-        self.F = Fc[:, [names.index(n) for n in self.coils]] if self.coils is not None else \
-            np.asarray(self.F_drive)[:, None]
+        else:                                                         # a force: every coil's unit response
+            self.coils, self.F_drive = list(names), coil_force(scene, drivers, study.drive)
+        self.F = Fc[:, [names.index(n) for n in self.coils]]
         self.K = self.F.shape[1]
 
     def on(self, n_y: int) -> np.ndarray:
@@ -321,8 +316,6 @@ class _Drive:
         drive and the circuit's unknowns."""
         from loudpy.physics import electric
         freqs = self.freqs
-        if self.coils is None:
-            return None, np.ones((len(freqs), 1), complex), {}
         Y = 2j * np.pi * freqs[:, None, None] * np.einsum("sj,fsk->fjk", self.F.real, q[:, :self.n_s, :])
         if self.circuit is None:
             return Y, electric.force_weights(self.drive, self.coils, len(freqs)), {}
@@ -402,12 +395,13 @@ def _air_bands(scene, freqs, drivers, cpl, walls_m, log) -> tuple[list, list]:
     """The FE air of each band that holds frequencies (ExteriorFE coupled to the drivers and walls): bands
     [(f_lo, f_hi, ext)] and their (band index, frequency indices)."""
     from loudpy.physics.exterior import ExteriorFE
+    from loudpy.geometry.naming import DRIVER, FRONT
     if scene.configuration == "merged":
         profiles = [(d.driver.front, d.driver.rear) for d in scene.drivers]
-        front_name = "interface_driver"
+        front_name = DRIVER
     else:
         profiles = [d.driver.front for d in scene.drivers]
-        front_name = "interface_front"
+        front_name = FRONT
     dtn = scene.dtn()
     f_top = float(freqs.max())
     bands, bmap = [], []
@@ -417,10 +411,7 @@ def _air_bands(scene, freqs, drivers, cpl, walls_m, log) -> tuple[list, list]:
             continue
         ext = ExteriorFE(str(b["path"]), dtn, min(b["f_hi"], f_top), front=front_name, surfaces=["openings"],
                          c=scene.c, truncation=scene._open.truncation)      # (the scene's air: its c sizes G)
-        if len(scene.drivers) == 1:
-            ext.couple_driver(drivers, profiles, patch=[front_name])
-        else:
-            ext.couple_driver(drivers, profiles)
+        ext.couple_driver(drivers, profiles)                          # (each driver's surface, old meshes too)
         wm = cpl.walls if cpl is not None else walls_m
         if wm is not None and len(wm):
             ext.couple_walls(wm)                                     # every wet face of the walls in this air

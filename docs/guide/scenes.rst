@@ -228,15 +228,17 @@ never has to fit in memory).
 
 A scene is driven by a force on the coils (``lp.Force``), by a voltage (``lp.Voltage(U, Re=…, Bl=…, Le=…, n=…)``,
 or ``{driver name: lp.Voltage}`` naming every driver) or by a circuit (``lp.Circuit``: amplifier, filters, passive
-parts, coils — :doc:`circuits`). Each driven coil is solved once for a unit force on it (its unit response: the
+parts, coils — :doc:`circuits`). Each coil is solved once for a unit force on it (its unit response: the
 modes, the air, the walls and the other drivers included); the voltage or circuit is then solved on top with the
 coils' mobility — the coil force ``Bl·I`` on the driver, the back-EMF ``Bl·v_coil`` in its circuit,
 ``(Re + (jω)ⁿ Le) I + Bl v_coil = U`` — which is the coupled solution exactly (nothing is iterated).
 ``res.coil_current(driver)`` and ``res.impedance(driver)`` (U/I, the motional part, the air and the mutual coupling of
 several drivers included) come with the results, and ``res.redrive(other_drive)`` changes the drive afterwards
 without solving again. Several drivers are driven together or separately:
-``drive={"top": lp.Force(1), "bottom": lp.Force(1j)}`` (one force on several drivers at once: one response, not
-redrivable).
+``drive={"top": lp.Force(1), "bottom": lp.Force(1j)}``. A force weights the unit responses too, so any drive can be
+redriven afterwards (a force on several drivers keeps one response per coil: K times the solve of the outside air
+and the file's pressure field, for K drivers). Each driver's wet surface in a mesh is ``interface_driver_<j>``
+(one driver too; a mesh written when one driver's was plain ``interface_driver`` is read the same).
 
 A cabinet in a room
 -------------------

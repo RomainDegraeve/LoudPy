@@ -213,10 +213,9 @@ class ExteriorFE:
         drivers, profiles, single = as_drivers(drv, profile, center)
         if patch is not None:
             names = [patch] if isinstance(patch, str) else list(patch)
-        elif single:
-            names = [self.front if isinstance(self.front, str) else self.front[0]]
-        elif isinstance(self.front, str):
-            names = [f"{self.front}_{j}" for j in range(drivers.n_drivers)]
+        elif isinstance(self.front, str):                             # each driver's own (old meshes read too)
+            from loudpy.geometry.naming import driver_surfaces
+            names = driver_surfaces([k for k, v in self.faces.items() if len(v)], drivers.n_drivers, self.front)
         else:
             names = list(self.front)
         missing = [nm for nm in names if nm not in self.faces or not len(self.faces[nm])]

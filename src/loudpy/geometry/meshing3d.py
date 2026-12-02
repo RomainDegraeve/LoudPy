@@ -17,6 +17,7 @@ from pathlib import Path
 
 import numpy as np
 
+from loudpy.geometry.naming import FRONT, driver_surface
 from loudpy.geometry.frame import as_frame, is_single
 from loudpy.geometry.gmsh_session import gmsh_module as _gmsh
 from loudpy.atomic import write_atomic
@@ -194,11 +195,11 @@ def mesh_cavity(msh_path, cavity_volume, center, r_c, z_b, h_near, h_far, d_near
                 d_far=0.06, refine=None, parts=None):
     """
     Mesh the cavity volume (P2 tetrahedra, straight edges) and write it with the physical groups
-    "cavity" (volume), "interface_driver" (wet surface: boundary faces within r ≤ R_c of the
-    driver axis, off the baffle plane) and "walls" (the rest).
+    "cavity" (volume), "interface_driver_<j>" (driver j's wet surface: boundary faces within r ≤ R_c of its
+    axis, off the baffle plane; one driver too: "interface_driver_0") and "walls" (the rest).
 
     Several drivers: center, r_c and z_b are lists (one center or Frame per driver; r_c
-    and z_b may be scalars); the wet surfaces are "interface_driver_0", "interface_driver_1", …
+    and z_b may be scalars)
     and the first return value is one list of surface tags per driver. refine: {surface name: (h, d_near,
     d_far)} over the drivers' default ramp (size_field: a driver's own size, the walls'); parts: more named
     sets of surfaces a ramp may name (a cabinet's panel), not physical groups.
@@ -216,15 +217,12 @@ def mesh_cavity(msh_path, cavity_volume, center, r_c, z_b, h_near, h_far, d_near
         if not d:
             raise MeshError(f"no wet surface found for driver {j} ({as_frame(frames[j])})")
     gmsh.model.addPhysicalGroup(3, [cavity_volume], 1, name="cavity")
-    if single:
-        gmsh.model.addPhysicalGroup(2, drivers[0], 2, name="interface_driver")
-    else:
-        for j, d in enumerate(drivers):
-            gmsh.model.addPhysicalGroup(2, d, 10 + j, name=f"interface_driver_{j}")
+    for j, d in enumerate(drivers):
+        gmsh.model.addPhysicalGroup(2, d, 10 + j, name=driver_surface(j))
     gmsh.model.addPhysicalGroup(2, walls, 3, name="walls")
     driver = drivers[0] if single else drivers
 
-    names = ["interface_driver"] if single else [f"interface_driver_{j}" for j in range(len(drivers))]
+    names = [driver_surface(j) for j in range(len(drivers))]
     ramps = {nm: (h_near, d_near, d_far) for nm in names}
     ramps.update(refine or {})
     size_field(ramps, {**dict(zip(names, drivers)), "walls": walls, **(parts or {})}, h_far, cap=False)
@@ -354,17 +352,17 @@ def mesh_exterior(msh_path, volume, dtn: HalfSpaceDtN, center, r_f, z_front, h_n
                   d_near=0.004, d_far=0.08, refine=None, parts=None):
     """
     Mesh the exterior (P2, straight edges) with the physical surfaces "dtn" (hemisphere),
-    "ground", "interface_front" (wet front of the driver) and "walls" (box).
+    "ground", "interface_front_<j>" (driver j's wet front; one driver too) and "walls" (box).
 
     Several drivers: center, r_f and z_front are lists (one center or Frame per driver;
-    r_f and z_front may be scalars); the wet fronts are "interface_front_0", "interface_front_1", …
+    r_f and z_front may be scalars).
     refine: {surface name: (h, d_near, d_far)} over the fronts' default ramp (size_field).
     """
     gmsh = _gmsh()
     gmsh.model.occ.synchronize()
     single = is_single(center)
     frames = [center] if single else list(center)
-    fronts = ["interface_front"] if single else [f"interface_front_{j}" for j in range(len(frames))]
+    fronts = [driver_surface(j, FRONT) for j in range(len(frames))]
     groups: dict = {"dtn": [], "ground": [], **{nm: [] for nm in fronts}, "walls": []}
     rest = []
     for _, t in gmsh.model.getBoundary([(3, volume)], oriented=False):
