@@ -162,3 +162,15 @@ def test_partners_are_refused_where_they_cannot_be_given(mesh_dir):
         lp.Modes(model, physics="coupled").solve(f_max=1000.0, partners=True)
     with pytest.raises(ModelError, match="every row"):
         lp.Modes(model).solve(f_max=1000.0, partners=True, output=lp.Output(every=2))
+
+
+def test_a_loss_factor_with_rayleigh_damping_is_not_said_to_grow(mesh_dir):
+    """With a loss factor on some parts and Rayleigh damping on others the partners below the real axis may have
+    Re s > 0: partners, not modes that grow — the plain modes come without a warning to check the signs of M, C and K
+    (18 of these partners were said to be growing eigenvalues here, below 3 kHz)."""
+    import warnings
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        res = lp.Modes(_speaker(mesh_dir, "both")).solve(f_max=3000.0)
+    assert not [str(w.message) for w in caught if "growing" in str(w.message)]
+    assert len(res) > 10 and np.all(res.zeta > 0)

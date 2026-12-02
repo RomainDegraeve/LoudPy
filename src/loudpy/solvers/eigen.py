@@ -221,7 +221,9 @@ def filter_modes(s_vals, phi, f_min, f_max, filter_halfplane,
       - one eigenvalue per conjugate pair, the one with Im(s) > 0
       - real or near-real eigenvalues (overdamped, rigid-body, or spurious
         ζ = 1 modes) are discarded, with a warning if any lie in [f_min, f_max]
-      - growing eigenvalues (Re(s) > 0, unphysical) are discarded with a warning
+      - growing eigenvalues (Re(s) > 0, unphysical) are discarded with a warning — above the real axis or on it;
+        below it Re(s) > 0 is the partner of a mode damped by a loss factor and viscous damping together (a complex
+        K with C), left with the lower half-plane, no warning
 
     In modal superposition, every kept mode must then get its conjugate term:
         phi phi^T / (jw - s)  +  conj(phi) conj(phi)^T / (jw - conj(s))
@@ -247,7 +249,8 @@ def filter_modes(s_vals, phi, f_min, f_max, filter_halfplane,
                                     zeta >= zeta_max)       # no oscillation
         oscillating = np.logical_and(np.imag(s_vals) > noise,
                                      np.logical_not(near_real))  # upper member of a pair
-        growing     = np.real(s_vals) > noise               # unphysical
+        lower_half  = np.imag(s_vals) < -noise
+        growing     = (np.real(s_vals) > noise) & ~lower_half    # unphysical (below: a partner, see above)
         real_kept   = np.zeros(s_vals.size, bool)
         if keep_real:
             real_kept = near_real & np.logical_not(growing) & (np.real(s_vals) < 0)
@@ -277,7 +280,6 @@ def filter_modes(s_vals, phi, f_min, f_max, filter_halfplane,
                 LoudpyWarning, stacklevel=2,
             )
 
-        lower_half = np.imag(s_vals) < -noise
         log.info(f"  Filter | {s_vals.size} eigenvalues: "
               f"{int(np.sum(lower_half))} lower half-plane, "
               f"{int(np.sum(near_real))} near-real "
