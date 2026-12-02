@@ -48,6 +48,7 @@ class ResultCache:
         self._entries: collections.OrderedDict = collections.OrderedDict()
 
     def get(self, res, key=()):
+        """What was kept for these results and key, MISSING when nothing (or a dead result's id reused)."""
         hit = self._entries.get((id(res), key))
         if hit is None or hit[0]() is not res:                         # (none, or a dead result's id reused)
             return MISSING
@@ -55,6 +56,7 @@ class ResultCache:
         return hit[1]
 
     def put(self, res, value, key=()):
+        """Keep `value` for these results and key (the oldest entry dropped past `size`); returns value."""
         import weakref
         try:
             ref = weakref.ref(res)
