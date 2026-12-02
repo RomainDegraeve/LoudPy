@@ -64,8 +64,9 @@ twice the time). Each row keeps ``s``, ``half`` (+1 a mode, −1 its partner, 0 
 On the test speaker this is the forced response to 0.1–1 % below 2 kHz (modes to 20 kHz) for Rayleigh damping, a
 loss factor, both, or none; the modes without their partners are off by 30–400 %, conjugate partners of a model
 with both by 2–58 %. Every export of such a result has the same rows, each with ``s re [1/s]``, ``s im [rad/s]``,
-``half``, ``partner`` (its partner's mode number) and ``coil force re`` / ``im``; ``modes.table()`` too. A scene
-reads the modes alone (half +1).
+``half``, ``partner`` (its partner's mode number) and ``coil force re`` / ``im``; ``modes.table()`` too; the
+file's header says the shapes' normalisation (``# normalisation: phi^T (2 s M + C) phi = 1``) and that every
+eigenpair is in (``# partners: …``). A scene reads the modes alone (half +1).
 
 Frequency response
 ------------------

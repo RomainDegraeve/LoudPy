@@ -222,6 +222,24 @@ def choose(table: Table, entries: dict) -> Table:
     return table.take(idx)
 
 
+PARTNERS = ("every eigenpair of the band (half +1 a mode, -1 its partner, 0 a real s): u(jw) = sum over every row of "
+            "phi_k a_k / (jw - s_k), a_k = phi_k^T F (coil force: F = 1 N on the coil)")
+
+
+def _modes_about(run) -> dict:
+    """What a reader of exported modes needs in the header: the normalisation of their shapes (each set's, when the
+    sets differ; none said when no set keeps it) and, with the partners, how every row enters the modal sum."""
+    said = {b.label: b.meta["normalisation"] for b in run.blocks if "normalisation" in b.meta}
+    out = {}
+    if len(set(said.values())) == 1:
+        out["normalisation"] = next(iter(said.values()))
+    elif said:
+        out["normalisation"] = "; ".join(f"{label}: {norm}" for label, norm in said.items())
+    if any(b.meta.get("partners") for b in run.blocks):
+        out["partners"] = PARTNERS
+    return out
+
+
 def gather(res, spec) -> list:
     """[Table] of an ExportSpec on results (loudpy.exports.spec)."""
     if not spec.items:
@@ -243,6 +261,8 @@ def gather(res, spec) -> list:
         raise ResultsError("nothing to export: " + "; ".join(skipped))
     about = {"result": Path(str(getattr(res, "source", "") or "")).name, "kind": getattr(results[0], "kind", ""),
              "study": str((getattr(results[0], "meta", None) or {}).get("study", ""))}
+    if about["kind"] == "modes":
+        about.update(_modes_about(results[0]))
     out = []
     for t in merge(tables):
         t = choose(t, spec.entries)

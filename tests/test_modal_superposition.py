@@ -110,9 +110,10 @@ def test_each_mode_has_its_partner(solved, case):
     assert np.all(np.diff(b.values[up]) >= 0)                                # the modes by frequency
 
 
-def test_every_export_has_the_same_rows_with_s_and_the_coil_force(solved, tmp_path):
+def test_every_export_has_the_same_rows_with_s_and_the_coil_force(solved, mesh_dir, tmp_path):
     """A mode table, a field and a point export of the same modes: the same rows, each with s, its half, its partner
-    (the mode number) and its coil force; and a saved result keeps them."""
+    (the mode number) and its coil force; the header says the shapes' normalisation and that every eigenpair is in
+    (a plain result: its own normalisation, no partners); and a saved result keeps them."""
     from loudpy.plot.where import default
     modes, _, _ = solved("both")
     field = lp.ExportSpec(items=[{"quantity": "field", "field": "u", "component": "z"}], layout="by point",
@@ -130,6 +131,10 @@ def test_every_export_has_the_same_rows_with_s_and_the_coil_force(solved, tmp_pa
     assert list(again) == list(keys) and all(np.array_equal(again[k], keys[k]) for k in keys)
     text = point.write(modes, tmp_path)[0].read_text()
     assert "partner" in text and "coil force re" in text
+    assert "# normalisation: phi^T (2 s M + C) phi = 1\n" in text and "# partners: every eigenpair" in text
+    plain = field.write(lp.Modes(_speaker(mesh_dir, "none")).solve(f_max=500.0), tmp_path / "plain")[0]
+    head = plain.read_text()
+    assert "# normalisation: phi^T M phi = 1\n" in head and "# partners" not in head
     table = modes.table()
     assert {"s", "half", "partner", "coil force"} <= set(table.columns)
     modes.save(tmp_path / "modes.h5")
