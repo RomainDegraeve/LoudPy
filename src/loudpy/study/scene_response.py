@@ -272,21 +272,8 @@ def check_bases(scene, freqs, log) -> None:
                 f"frequency (keep ≥ {ENOUGH:g} ×: {b['set_by']})")
 
 
-def solve(study, freqs, store=None, chunk_hz=50.0, rtol=1e-7, log=None):
-    """Frequency response of a scene in its configuration (cavity, cavity + exterior, merged); the 3D
-    pressure field is streamed to `store` when given. Returns SceneResults."""
-    if log is None:                                   # progress messages: logger "loudpy"
-        from loudpy._log import info as log
-    from loudpy.results import load
-    from loudpy.results.results import Block
-    from loudpy.results.scene import SceneResults
-    from loudpy.results.schema import StreamWriter
-    from loudpy.study.base import finish
-    from loudpy.physics.exterior import ExteriorFE, coupled_sweep
-    scene = study.model
-    if scene.folder is None:
-        raise StateError("mesh the scene first: scene.mesh(folder)")
-    freqs = np.atleast_1d(np.asarray(freqs, float))
+def _check_frequencies(scene, freqs) -> None:
+    """Every frequency below the room's f_max and on an air mesh made for it."""
     if scene._room is not None and freqs.max() > scene._room.f_max * (1 + 1e-9):
         raise ModelError(f"frequencies up to {freqs.max():g} Hz, above the room's f_max ({scene._room.f_max:g} Hz): "
                          f"give room(f_max=…) and mesh again")
@@ -298,66 +285,63 @@ def solve(study, freqs, store=None, chunk_hz=50.0, rtol=1e-7, log=None):
                              f"({lo:g}–{hi:g} Hz): give the air bands up to {freqs.max():g} Hz "
                              f"(scene.merged / exterior(bands=lp.Scene.bands({freqs.max():g})), or f_max= of "
                              f"lp.Scene.sealed_box / vented_box) and mesh again")
-    check_bases(scene, freqs, log)
-    from loudpy.physics import electric
-    drivers = multidriver(scene)
-    names = [d.name for d in scene.drivers]
-    n_s = sum(len(d.driver.modes.freq) for d in scene.drivers)
-    Fc = np.asarray(drivers.coil_forces([d.driver.coil_nodes for d in scene.drivers]), float).reshape(n_s, -1)
-    circuit = electric.as_circuit(study.drive, names, scene.parameters)   # a Voltage / Circuit: one
-    if circuit is not None:                                           # one unit response per driven coil
-        circuit.check(freqs)
-        cols = electric.columns(circuit, names)
-        coils: list | None = [names[k] for k in sorted(set(cols))]
-        F_drive = np.zeros(n_s, complex)
-    elif len(names) == 1:                                             # one coil: its unit response
-        coils, F_drive = names, coil_force(scene, drivers, study.drive)
-    else:                                                             # one force on several drivers at once
-        coils, F_drive = None, coil_force(scene, drivers, study.drive)
-    F = Fc[:, [names.index(n) for n in coils]] if coils is not None else np.asarray(F_drive)[:, None]
-    K = F.shape[1]
-    config = scene.configuration
 
-    def drive_weights(q):
+
+class _Drive:
+    """What drives the scene, as unit responses: F (n_s, K) the unit coil forces solved for (one per driven coil;
+    one column: a force on several drivers at once), the coils they belong to (None: that one force), the circuit
+    of a voltage / circuit drive, the modal force F_drive kept with the results; weights(q) combines them."""
+
+    def __init__(self, scene, study, freqs, drivers):
+        from loudpy.physics import electric
+        self.drive, self.freqs = study.drive, freqs
+        names = [d.name for d in scene.drivers]
+        self.n_s = sum(len(d.driver.modes.freq) for d in scene.drivers)
+        Fc = np.asarray(drivers.coil_forces([d.driver.coil_nodes for d in scene.drivers]), float).reshape(self.n_s, -1)
+        self.circuit = electric.as_circuit(study.drive, names, scene.parameters)   # a Voltage / Circuit: one
+        if self.circuit is not None:                                  # unit response per driven coil
+            self.circuit.check(freqs)
+            cols = electric.columns(self.circuit, names)
+            self.coils: list | None = [names[k] for k in sorted(set(cols))]
+            self.F_drive = np.zeros(self.n_s, complex)
+        elif len(names) == 1:                                         # one coil: its unit response
+            self.coils, self.F_drive = names, coil_force(scene, drivers, study.drive)
+        else:                                                         # one force on several drivers at once
+            self.coils, self.F_drive = None, coil_force(scene, drivers, study.drive)
+        self.F = Fc[:, [names.index(n) for n in self.coils]] if self.coils is not None else \
+            np.asarray(self.F_drive)[:, None]
+        self.K = self.F.shape[1]
+
+    def on(self, n_y: int) -> np.ndarray:
+        """The unit forces on every modal coordinate (n_y, K): the drivers' modes, zero on the walls' and others."""
+        return np.concatenate([self.F, np.zeros((n_y - len(self.F), self.K), complex)])
+
+    def weights(self, q):
         """The coils' mobility (n_f, K, K) from the unit responses q (n_f, n_y, K), the weights W (n_f, K) of the
         drive and the circuit's unknowns."""
-        if coils is None:
+        from loudpy.physics import electric
+        freqs = self.freqs
+        if self.coils is None:
             return None, np.ones((len(freqs), 1), complex), {}
-        Y = 2j * np.pi * freqs[:, None, None] * np.einsum("sj,fsk->fjk", F.real, q[:, :n_s, :])
-        if circuit is None:
-            return Y, electric.force_weights(study.drive, coils, len(freqs)), {}
-        W, E = electric.solve(circuit, freqs, Y, coils)
+        Y = 2j * np.pi * freqs[:, None, None] * np.einsum("sj,fsk->fjk", self.F.real, q[:, :self.n_s, :])
+        if self.circuit is None:
+            return Y, electric.force_weights(self.drive, self.coils, len(freqs)), {}
+        W, E = electric.solve(self.circuit, freqs, Y, self.coils)
         return Y, W, {"e": E}
 
-    meta = dict(study="FrequencyResponse", scene=True, configuration=config, drive=repr(study.drive),
-                motors=electric.motors_to_meta(electric.motors_of(circuit)))
-    t0 = time.time()
 
-    S = np.zeros((len(drivers), 0))
-    R = np.zeros((len(drivers), len(drivers)))
-    kappa2, eta, att_extra, cav, cpl = np.zeros(0), 0.0, {}, None, None
-    if scene._cavity is not None:
-        cav = cavity_modes(scene)
-        cpl = cavity_coupling(scene, drivers, cav)
-        S, R, kappa2, eta = cpl.S, cpl.R, cav.kappa2, scene._cavity.eta
-        log(f"  cavity: {len(cav.nodes)} nodes, {len(kappa2)} modes, wet areas "
-            f"{np.round(np.array(cpl.wet_areas) * 1e4, 1)} cm² ({time.time() - t0:.0f} s)")
-    walls_m = None
-    if config == "merged" and scene._walls is not None:             # walls in the one air domain (no cavity)
-        walls_m = scene_walls(scene, None)
-        log(f"  walls: {len(walls_m.walls.nodes)} shell nodes, {len(walls_m)} modes up to "
-            f"{walls_m.freq[-1] if len(walls_m) else 0:.0f} Hz")
-    attachments = _attachments(scene, drivers, att_extra)
+def _air_attachments(scene, drivers, drive, cav, cpl, walls_m, log) -> dict:
+    """What the results keep of the scene's airs and walls: drivers, walls, the drive, the circuit, the cavity."""
+    attachments = _attachments(scene, drivers, {})
     if walls_m is not None:
         attachments["walls"] = _wall_attachment(walls_m, len(drivers))
         try:
             attachments["drive_volume_disp"] = dict(V=_driver_volume_disp(scene, drivers, scene.walls_mesh))
         except Exception as e:                                       # noqa: BLE001  (a diagnostic only)
             log(f"  (no driver volume displacement: {e})")
-    attachments["drive"] = dict(F=np.asarray(F_drive, complex))          # modal force, stacked drivers
-    if circuit is not None:                                            # a voltage / circuit: itself, as data
-        attachments["circuit"] = dict(meta=circuit.to_dict())
-    basis_meta = {"coils": coils}
+    attachments["drive"] = dict(F=np.asarray(drive.F_drive, complex))  # modal force, stacked drivers
+    if drive.circuit is not None:                                     # a voltage / circuit: itself, as data
+        attachments["circuit"] = dict(meta=drive.circuit.to_dict())
     if cav is not None:
         attachments["cavity"] = dict(nodes=cav.nodes, tets=cav.tets, psi=cav.psi.astype(np.float32), kappa2=cav.kappa2,
                                      meta=dict(f_max=scene._cavity.f_max, volume=float(cav.volume)))
@@ -366,55 +350,59 @@ def solve(study, freqs, store=None, chunk_hz=50.0, rtol=1e-7, log=None):
             attachments["walls"] = _wall_attachment(cpl.walls, len(drivers))
             log(f"  walls: {len(cpl.walls.walls.nodes)} shell nodes, {len(cpl.walls)} modes up to "
                 f"{cpl.walls.freq[-1] if len(cpl.walls) else 0:.0f} Hz")
+    return attachments
 
-    if config in ("cavity+room", "room"):                             # the room's modes on the drivers' front
-        from loudpy.physics.room import AirModes
-        from loudpy.physics.room import solve_forced as solve_airs
-        w_s = cpl.w_s if cpl is not None else 2 * np.pi * drivers.freq
-        zeta = cpl.zeta if cpl is not None else np.asarray(drivers.zeta, float)
-        room, rmodes, rcpl = room_air(scene, drivers, len(w_s))
-        log(f"  room: {len(rmodes.nodes)} nodes, {len(rmodes.kappa2)} modes up to {rmodes.freqs[-1]:.0f} Hz, wet "
-            f"areas {np.round(np.array(rcpl.wet_areas) * 1e4, 1)} cm² ({time.time() - t0:.0f} s)")
-        airs = [room] + ([AirModes(cpl.S, cpl.R, kappa2, eta)] if cpl is not None else [])
-        Fq = np.concatenate([F, np.zeros((len(w_s) - len(F), K), complex)])
-        q, P = solve_airs(freqs, Fq, w_s, zeta, airs, scene.rho, scene.c)
-        Y, W, more = drive_weights(q)
-        extra = {**({"mobility": Y} if Y is not None else {}), **more}
-        unit = {"q": q, "P_room": P[0], **({"P_cavity": P[1]} if cpl is not None else {})}
-        basis = {"fields": {}, "extra": {n: [v[:, :, k] for k in range(K)] for n, v in unit.items()}}
-        named = sorted(k for k, v in rmodes.surfaces.items() if len(v))     # the room's walls (TRI6, rows of nodes)
-        attachments["room"] = dict(nodes=rmodes.nodes, tets=rmodes.tets, psi=rmodes.psi.astype(np.float32),
-                                   kappa2=rmodes.kappa2, volume_disp=np.asarray(rcpl.volume_disp),   # ∫ φ·n dS
-                                   walls_tri=np.vstack([np.asarray(rmodes.surfaces[k]) for k in named]) if named
-                                   else np.zeros((0, 6), int),
-                                   walls_of=np.concatenate([np.full(len(rmodes.surfaces[k]), i) for i, k in
-                                                            enumerate(named)]) if named else np.zeros(0, int),
-                                   meta=dict(f_max=scene._room.f_max, volume=float(rmodes.volume),
-                                             walls=sorted(room.walls),
-                                             wall_names=[k.removeprefix("room_") for k in named]))
-        block = Block({}, freqs, {}, extra, {"configuration": config, "basis": basis_meta}, "", {}, basis).driven(W)
-        res = finish(study, SceneResults([block], meta, {}))
-        res.attachments = attachments
-        log(f"  sweep: {len(freqs)} frequencies in {time.time() - t0:.0f} s")
-        if store:
-            res.save(store)
-        return res
 
-    if config == "cavity":                                          # A: no FE air
-        q, P = cpl.forced(freqs, F)                                  # (n_f, n_y, K), (n_f, n_a, K)
-        Y, W, more = drive_weights(q)
-        extra = {**({"mobility": Y} if Y is not None else {}), **more}
-        basis = {"fields": {}, "extra": {"q": [q[:, :, k] for k in range(K)], "P_cavity": [P[:, :, k] for k in
-                                                                                         range(K)]}}
-        block = Block({}, freqs, {}, extra, {"configuration": config, "basis": basis_meta}, "", {}, basis).driven(W)
-        res = finish(study, SceneResults([block], meta, {}))
-        res.attachments = attachments
-        if store:
-            res.save(store)
-        return res
+def _one_block(study, freqs, drive, unit: dict, meta, attachments, store, extra_more=None):
+    """Results of one block (no FE air: the modal airs only) from the unit responses {name: (n_f, n, K)}."""
+    from loudpy.results.results import Block
+    from loudpy.results.scene import SceneResults
+    from loudpy.study.base import finish
+    Y, W, more = drive.weights(unit["q"])
+    extra = {**({"mobility": Y} if Y is not None else {}), **more}
+    basis = {"fields": {}, "extra": {n: [v[:, :, k] for k in range(drive.K)] for n, v in unit.items()}}
+    block = Block({}, freqs, {}, extra, {"configuration": meta["configuration"], "basis": {"coils": drive.coils}},
+                  "", {}, basis).driven(W)
+    res = finish(study, SceneResults([block], meta, {}))
+    res.attachments = attachments
+    if store:
+        res.save(store)
+    return res
 
-    # B / C: FE air per band (+ cavity modes for B), streamed
-    if config == "merged":
+
+def _solve_rooms(scene, study, freqs, drivers, drive, cpl, kappa2, eta, meta, attachments, store, t0, log):
+    """A room's modes on the drivers' front (and a cavity's behind them): every air as modes, solved at once."""
+    from loudpy.physics.room import AirModes
+    from loudpy.physics.room import solve_forced as solve_airs
+    w_s = cpl.w_s if cpl is not None else 2 * np.pi * drivers.freq
+    zeta = cpl.zeta if cpl is not None else np.asarray(drivers.zeta, float)
+    room, rmodes, rcpl = room_air(scene, drivers, len(w_s))
+    log(f"  room: {len(rmodes.nodes)} nodes, {len(rmodes.kappa2)} modes up to {rmodes.freqs[-1]:.0f} Hz, wet "
+        f"areas {np.round(np.array(rcpl.wet_areas) * 1e4, 1)} cm² ({time.time() - t0:.0f} s)")
+    airs = [room] + ([AirModes(cpl.S, cpl.R, kappa2, eta)] if cpl is not None else [])
+    q, P = solve_airs(freqs, drive.on(len(w_s)), w_s, zeta, airs, scene.rho, scene.c)
+    named = sorted(k for k, v in rmodes.surfaces.items() if len(v))     # the room's walls (TRI6, rows of nodes)
+    attachments["room"] = dict(nodes=rmodes.nodes, tets=rmodes.tets, psi=rmodes.psi.astype(np.float32),
+                               kappa2=rmodes.kappa2, volume_disp=np.asarray(rcpl.volume_disp),   # ∫ φ·n dS
+                               walls_tri=np.vstack([np.asarray(rmodes.surfaces[k]) for k in named]) if named
+                               else np.zeros((0, 6), int),
+                               walls_of=np.concatenate([np.full(len(rmodes.surfaces[k]), i) for i, k in
+                                                        enumerate(named)]) if named else np.zeros(0, int),
+                               meta=dict(f_max=scene._room.f_max, volume=float(rmodes.volume),
+                                         walls=sorted(room.walls), wall_names=[k.removeprefix("room_") for k in named]))
+    unit = {"q": q, "P_room": P[0], **({"P_cavity": P[1]} if cpl is not None else {})}
+    res = _one_block(study, freqs, drive, unit, meta, attachments, None)
+    log(f"  sweep: {len(freqs)} frequencies in {time.time() - t0:.0f} s")
+    if store:
+        res.save(store)
+    return res
+
+
+def _air_bands(scene, freqs, drivers, cpl, walls_m, log) -> tuple[list, list]:
+    """The FE air of each band that holds frequencies (ExteriorFE coupled to the drivers and walls): bands
+    [(f_lo, f_hi, ext)] and their (band index, frequency indices)."""
+    from loudpy.physics.exterior import ExteriorFE
+    if scene.configuration == "merged":
         profiles = [(d.driver.front, d.driver.rear) for d in scene.drivers]
         front_name = "interface_driver"
     else:
@@ -422,7 +410,7 @@ def solve(study, freqs, store=None, chunk_hz=50.0, rtol=1e-7, log=None):
         front_name = "interface_front"
     dtn = scene.dtn()
     f_top = float(freqs.max())
-    bands, writer, bmap = [], None, []
+    bands, bmap = [], []
     for bi, b in enumerate(scene.band_meshes):
         sel = [i for i, f in enumerate(freqs) if (b["f_lo"] if bi == 0 else b["f_lo"] + 1e-6) <= f <= b["f_hi"]]
         if not sel:
@@ -440,9 +428,24 @@ def solve(study, freqs, store=None, chunk_hz=50.0, rtol=1e-7, log=None):
         bmap.append((bi, sel))
         log(f"  band {b['f_lo']:.0f}–{b['f_hi']:.0f} Hz: {len(ext.nodes)} nodes, wet area per driver "
             f"{np.round(np.array(ext.wet_areas) * 1e4, 1)} cm²")
-    linear_extra = ["q", "dtn"] + (["P_cavity"] if cpl is not None else [])
-    stored = {**basis_meta, "fields": ["p"], "extra": linear_extra, "K": K}
+    return bands, bmap
+
+
+def _solve_fe_air(scene, study, freqs, drivers, drive, cpl, walls_m, S, R, kappa2, eta, meta, attachments, store,
+                  chunk_hz, rtol, t0, log):
+    """B / C: an FE air per band (+ the cavity's modes for B), its pressure streamed to `store` when given."""
+    from loudpy.physics.exterior import coupled_sweep
+    from loudpy.results import load
+    from loudpy.results.results import Block
+    from loudpy.results.scene import SceneResults
+    from loudpy.results.schema import StreamWriter
+    from loudpy.study.base import finish
+    K = drive.K
+    bands, bmap = _air_bands(scene, freqs, drivers, cpl, walls_m, log)
+    basis_meta = {"coils": drive.coils}
+    stored = {**basis_meta, "fields": ["p"], "extra": ["q", "dtn"] + (["P_cavity"] if cpl is not None else []), "K": K}
     pname = ["p"] + [f"p@{k}" for k in range(1, K)]
+    writer, wblocks = None, []
     if store:
         writer = StreamWriter(store, "frequency", meta, results_class="SceneResults")
         wblocks = [writer.block(f"{scene.band_meshes[bi]['f_hi']:.0f}Hz", freqs[sel], {"air": _fe_mesh(ext)},
@@ -463,9 +466,8 @@ def solve(study, freqs, store=None, chunk_hz=50.0, rtol=1e-7, log=None):
         w_s = np.concatenate([w_s, 2 * np.pi * walls_m.freq])
         zeta = np.concatenate([zeta, walls_m.zeta])
         S, R = np.zeros((len(w_s), 0)), np.zeros((len(w_s), len(w_s)))
-    Fq = np.concatenate([F, np.zeros((len(w_s) - len(F), K), complex)])        # (n_y, K): a unit force per coil
-    q, coefs, iters = coupled_sweep(bands, freqs, Fq, w_s, zeta, S, R, kappa2, eta, scene.rho, scene.c, chunk_hz,
-                                    rtol, on_frequency, log=log)[:3]
+    q, coefs, iters = coupled_sweep(bands, freqs, drive.on(len(w_s)), w_s, zeta, S, R, kappa2, eta, scene.rho,
+                                    scene.c, chunk_hz, rtol, on_frequency, log=log)[:3]
     n_h = np.array([np.shape(c)[-1] for c in coefs])
     C = np.zeros((len(freqs), K, n_h.max()), complex)
     for i, c in enumerate(coefs):
@@ -476,7 +478,7 @@ def solve(study, freqs, store=None, chunk_hz=50.0, rtol=1e-7, log=None):
         D = 1.0 / modal_denominator(kappa2, 2 * np.pi * np.asarray(freqs, float) / scene.c, eta)
         P = -scene.rho * (2 * np.pi * freqs[:, None, None]) ** 2 * D[:, :, None] * \
             np.einsum("fsk,sa->fak", q[:, :S.shape[0], :], S)
-    Y, W, more = drive_weights(q)
+    Y, W, more = drive.weights(q)
     blocks = []
     for k_, (bi, sel) in enumerate(bmap):
         basis = {"fields": {}, "extra": {"q": [q[sel][:, :, k] for k in range(K)],
@@ -502,6 +504,47 @@ def solve(study, freqs, store=None, chunk_hz=50.0, rtol=1e-7, log=None):
     res = finish(study, SceneResults(blocks, meta, {}))
     res.attachments = attachments
     return res
+
+
+def solve(study, freqs, store=None, chunk_hz=50.0, rtol=1e-7, log=None):
+    """Frequency response of a scene in its configuration (cavity, cavity + exterior, merged, a room); the 3D
+    pressure field is streamed to `store` when given. Returns SceneResults."""
+    if log is None:                                   # progress messages: logger "loudpy"
+        from loudpy._log import info as log
+    from loudpy.physics import electric
+    scene = study.model
+    if scene.folder is None:
+        raise StateError("mesh the scene first: scene.mesh(folder)")
+    freqs = np.atleast_1d(np.asarray(freqs, float))
+    _check_frequencies(scene, freqs)
+    check_bases(scene, freqs, log)
+    drivers = multidriver(scene)
+    drive = _Drive(scene, study, freqs, drivers)
+    config = scene.configuration
+    meta = dict(study="FrequencyResponse", scene=True, configuration=config, drive=repr(study.drive),
+                motors=electric.motors_to_meta(electric.motors_of(drive.circuit)))
+    t0 = time.time()
+    S, R = np.zeros((len(drivers), 0)), np.zeros((len(drivers), len(drivers)))
+    kappa2, eta, cav, cpl = np.zeros(0), 0.0, None, None
+    if scene._cavity is not None:
+        cav = cavity_modes(scene)
+        cpl = cavity_coupling(scene, drivers, cav)
+        S, R, kappa2, eta = cpl.S, cpl.R, cav.kappa2, scene._cavity.eta
+        log(f"  cavity: {len(cav.nodes)} nodes, {len(kappa2)} modes, wet areas "
+            f"{np.round(np.array(cpl.wet_areas) * 1e4, 1)} cm² ({time.time() - t0:.0f} s)")
+    walls_m = None
+    if config == "merged" and scene._walls is not None:             # walls in the one air domain (no cavity)
+        walls_m = scene_walls(scene, None)
+        log(f"  walls: {len(walls_m.walls.nodes)} shell nodes, {len(walls_m)} modes up to "
+            f"{walls_m.freq[-1] if len(walls_m) else 0:.0f} Hz")
+    attachments = _air_attachments(scene, drivers, drive, cav, cpl, walls_m, log)
+    if config in ("cavity+room", "room"):                             # the room's modes on the drivers' front
+        return _solve_rooms(scene, study, freqs, drivers, drive, cpl, kappa2, eta, meta, attachments, store, t0, log)
+    if config == "cavity":                                          # A: no FE air
+        q, P = cpl.forced(freqs, drive.F)                            # (n_f, n_y, K), (n_f, n_a, K)
+        return _one_block(study, freqs, drive, {"q": q, "P_cavity": P}, meta, attachments, store)
+    return _solve_fe_air(scene, study, freqs, drivers, drive, cpl, walls_m, S, R, kappa2, eta, meta, attachments,
+                         store, chunk_hz, rtol, t0, log)
 
 
 def coupled_modes(study, f_max=None):

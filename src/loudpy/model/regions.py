@@ -109,3 +109,56 @@ class PML(Region):
 
 for _cls in (Solid, Air, PML):
     register(_cls)
+
+
+# ── the parameters of a region's physics (read by loudpy.physics.parts and by Model.check) ────────────────────
+def _material(region, lib):
+    m = lib.resolve(region.material) if isinstance(region.material, Material) or region.material in lib \
+        else Material(str(region.material))
+    return m.with_(**{k: getattr(region, k, None) for k in ("rho", "E", "nu", "c")})
+
+
+def region_parameters(region, lib) -> dict:
+    """Physical parameters of the part of a region (material, overrides, damping, PML settings).
+
+    The damping coefficients not given to lp.Rayleigh / lp.Hysteretic come from the material's default
+    fits (Material.rayleigh, Material.loss_factor).
+    """
+    from loudpy.errors import MaterialError, ModelError
+    from loudpy.model.damping import Hysteretic, Undamped
+    m = _material(region, lib)
+    if isinstance(region, Solid):
+        p = m.require("rho", "E", "nu")
+        d = region.damping
+        if isinstance(d, Hysteretic):
+            p["eta"] = d.eta if d.eta is not None else m.require("loss_factor")["loss_factor"]
+        elif isinstance(d, Undamped):
+            p.update(alpha_ray=0.0, beta_ray=0.0)
+        elif isinstance(d, Rayleigh):
+            alpha, beta = d.alpha, d.beta
+            if alpha is None or beta is None:
+                if m.rayleigh is not None:
+                    fit = m.rayleigh
+                elif m.loss_factor is not None:                       # its loss factor, fitted as the library's are
+                    r = Rayleigh.from_loss_factor(float(m.loss_factor))
+                    fit = (r.alpha, r.beta)
+                else:
+                    raise MaterialError(
+                        f"{region.name}: Rayleigh damping, but material {m.name!r} has neither a Rayleigh fit "
+                        f"(rayleigh=) nor a loss factor (loss_factor=): give it one, or choose the region's damping "
+                        f"(Hysteretic with eta, Undamped)")
+                alpha, beta = (fit[0] if alpha is None else alpha), (fit[1] if beta is None else beta)
+            p.update(alpha_ray=alpha, beta_ray=beta)
+        else:
+            raise ModelError(f"{region.name}: unknown damping {d!r}")
+        return p
+    if isinstance(region, PML):
+        p = m.require("rho", "c")
+        p["alpha"], p["n"] = region.strength, region.order
+        if region.tuned_to is None:
+            raise ModelError(f"PML {region.name!r}: give tuned_to= (frequency the absorption is tuned to)")
+        p["f_pml"] = region.tuned_to
+        return p
+    if isinstance(region, Air):
+        return m.require("rho", "c")
+    raise ModelError(f"unknown region {region!r}")

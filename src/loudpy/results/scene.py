@@ -289,8 +289,8 @@ class SceneResults(FrequencyResults):
         ncols. Returns the matplotlib figure.
             res.plot(470); res.plot(470, cameras=["from above"], cut=None)
         """
-        from loudpy.plot.scene3d import scene_figure
-        return scene_figure(self, f, cameras=cameras, cut=cut, **kwargs)
+        from loudpy import hooks
+        return hooks.call("plot.scene_figure", self, f, cameras=cameras, cut=cut, **kwargs)
 
     def view(self, f: float, camera=None, cut="driver", **kwargs):
         """One view of plot() as an lp.plot.View3D, to save (.png .pdf .html .glb .vtm) or turn (.interactive()):
@@ -299,8 +299,8 @@ class SceneResults(FrequencyResults):
         points, arcs: observation points and arcs (lp.Arc) drawn.
             res.view(470).save("box_470Hz.html")
             res.view(470, cut=("y", 0.2), surfaces=["ground", "walls"], points=[(0.1, 0.2, 1.0)])"""
-        from loudpy.plot.scene3d import scene_view_one
-        return scene_view_one(self, f, camera=camera, cut=cut, **kwargs)
+        from loudpy import hooks
+        return hooks.call("plot.scene_view", self, f, camera=camera, cut=cut, **kwargs)
 
     @property
     def air_surfaces(self) -> list[str]:
@@ -312,7 +312,7 @@ class SceneResults(FrequencyResults):
         """The elastic walls deformed at the frequency nearest f, coloured by their normal displacement (lp.plot
         .scene3d.wall_view): panels = the panels drawn (wall_panels; None: all), show = "abs" (the amplitude) or
         "real" (one instant, signed); an lp.plot.View3D."""
-        from loudpy.plot.scene3d import wall_view
+        from loudpy import hooks
         w = self._walls()
         i = int(np.argmin(np.abs(self.frequencies - f)))
         q = self.wall_q()[i]
@@ -320,12 +320,12 @@ class SceneResults(FrequencyResults):
         u_n = np.asarray(w["U_n"], float).T @ q
         mesh = self.wall_mesh()
         groups = None if panels is None else [f"panel {p}" if f"panel {p}" in mesh.groups else str(p) for p in panels]
-        return wall_view(mesh, u, u_n, groups, show, deformation, **kwargs)
+        return hooks.call("plot.wall_view", mesh, u, u_n, groups, show, deformation, **kwargs)
 
     def balloon_view(self, f: float, radius: float | None = None, range_db: float = 40.0, **kwargs):
         """The directivity balloon at the frequency nearest f (lp.plot.scene3d.balloon_view): an lp.plot.View3D."""
-        from loudpy.plot.scene3d import balloon_view
-        return balloon_view(self, f, radius=radius, range_db=range_db, **kwargs)
+        from loudpy import hooks
+        return hooks.call("plot.balloon_view", self, f, radius=radius, range_db=range_db, **kwargs)
 
     def driver_surfaces(self, f: float, deformation: float = 0.10, n_theta: int = 97) -> dict:
         """

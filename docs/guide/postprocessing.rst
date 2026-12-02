@@ -12,7 +12,7 @@ In Python: NumPy, pandas
 
    d = res.spl(at=lp.Arc(0.3, range(0, 91, 5)))   # Data over (f, angle)
    d.values                       # (n_f, n_angle) ndarray — no copy
-   np.asarray(d)                  # the same; any NumPy function takes a Data
+   np.asarray(d), d.to_numpy()    # the same; any NumPy function takes a Data
    d.coords["f"], d.coords["angle"], d.dims
    d.quantity.unit                # "dB re 20 µPa"
    d.sel(angle=30)                # nearest angle → Data over f

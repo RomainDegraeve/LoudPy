@@ -9,17 +9,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1] / "src" / "loudpy"
 
-# the cycles left, each with what makes it (phase C5 moves these responsibilities to their layer)
-KNOWN = {
-    frozenset({"circuit", "results"}): "a circuit's response is lp.Data (results.data) built in loudpy.circuit",
-    frozenset({"model", "physics"}): "Model.parts builds the physics' parts (loudpy.physics.parts)",
-    frozenset({"model", "scene"}): "lp.Model(cabinet, dim=3) makes an lp.Scene; model.script writes cabinets",
-    frozenset({"model", "schema"}): "model.script writes a model or scene as code (a document's job: one script "
-                                    "generator, in the document layer)",
-    frozenset({"plot", "results"}): "results' convenience views (res.view, wall_view, Field.view) and exporters of "
-                                    "figures and animations call loudpy.plot",
-    frozenset({"results", "scene"}): "Driver.from_modes reads a result file (loudpy.results)",
-}
+# the cycles left, each with what makes it — a lower layer calls the one above by name (loudpy.hooks)
+KNOWN: dict = {}                                     # (none left: 2026-12-02, REVIEW-2026-12-01 M1)
 
 
 CORE = ("ui", "errors", "checks", "progress", "units", "atomic", "hooks", "__version__")   # imported by all, importing none
@@ -83,7 +74,8 @@ def test_no_public_function_nothing_uses():
     import re
     root = Path(__file__).resolve().parents[1]
     texts = [f.read_text() for d in ("src", "tests", "examples") for f in (root / d).rglob("*.py")]
-    texts += [f.read_text() for f in (root / "docs").rglob("*.rst") if "_build" not in f.parts]
+    texts += [f.read_text() for f in (root / "docs").rglob("*.rst")
+              if "_build" not in f.parts and "generated" not in f.parts]     # (the sources: what CI sees)
     words = collections.Counter(re.findall(r"\w+", "\n".join(texts)))
     unused = []
     for f in (root / "src" / "loudpy").rglob("*.py"):

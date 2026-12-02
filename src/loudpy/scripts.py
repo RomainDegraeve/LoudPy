@@ -1,5 +1,7 @@
 """
-A model or a scene written back as Python code (Model.to_script, Scene.to_script): the script builds the same object
+loudpy.scripts — a model or a scene written back as Python code (Model.to_script, Scene.to_script, a result's
+description; the document layer: it reads models, scenes and the schema, none of them imports it — they call it by
+name through loudpy.hooks): the script builds the same object
 when it runs — to keep, share or edit a model made or changed from Python or from the interface.
 
     text = model.to_script(folder="my_study")       paths relative to the script's folder (HERE / …)
@@ -205,3 +207,9 @@ def scene_script(scene, folder=None, title: str | None = None, flat=None) -> str
         lines.append(f"scene.keep({list(s._keep)!r})")
     lines.append("")
     return "\n".join(wrap_lines(lines))
+
+
+from loudpy import hooks as _hooks  # noqa: E402
+
+_hooks.register("model_script", model_script)                        # (Model.to_script)
+_hooks.register("scene_script", scene_script)                        # (Scene.to_script)

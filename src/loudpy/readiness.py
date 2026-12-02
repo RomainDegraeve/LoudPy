@@ -106,7 +106,7 @@ def _media(model, selection: dict) -> dict:
 def of_model(model, studies=None, circuits=None) -> list[Step]:
     """The steps of a 2D model: geometry, domains, materials, held, coil, motor, coupling, radiation, studies."""
     from loudpy.model.facts import facts_of, item_types, names, of_role
-    from loudpy.physics.parts import region_parameters
+    from loudpy.model.regions import region_parameters
     out: list[Step] = []
     path = getattr(model.source, "path", None)
     if path is not None and not Path(path).exists():

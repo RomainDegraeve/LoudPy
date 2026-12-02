@@ -53,9 +53,9 @@ class Model:
         model.mesh("mesh.msh")                 # gmsh, P2 triangles; reused while the inputs are unchanged"""
     def __new__(cls, geometry=None, *args, dim: int = 2, **kwargs):
         """lp.Model(cabinet, dim=3, drivers=[…], air=…, parameters=…) builds a 3D model: an lp.Scene."""
-        if dim == 3:
-            from loudpy.scene.scene import Scene
-            return Scene(geometry, *args, **kwargs)
+        if dim == 3:                                                  # (the scene layer's: called by name)
+            from loudpy import hooks
+            return hooks.call("scene", geometry, *args, **kwargs)
         if dim != 2:
             raise ModelError(f"dim must be 2 (axisymmetric) or 3 (scene), got {dim!r}")
         return super().__new__(cls)
@@ -116,6 +116,12 @@ class Model:
             else:
                 self.boundaries.append(it)
         self.meshed = None
+        return self
+
+    def unmesh(self) -> "Model":
+        """Drop the mesh and what was read from it (its parts, its file, the groups each item selected): the
+        geometry or the items changed, the next study meshes again. Returns the model."""
+        self.meshed, self.parts, self._mesh_path, self._selection = None, [], None, {}
         return self
 
     def copy(self) -> "Model":
@@ -360,10 +366,10 @@ class Model:
         return twin
 
     def to_script(self, folder=None, title: str | None = None) -> str:
-        """The model as Python code that builds it again (loudpy.model.script); folder: where the script will be
+        """The model as Python code that builds it again (loudpy.scripts); folder: where the script will be
         (paths written relative to it), title: its first docstring line."""
-        from loudpy.model.script import model_script
-        return model_script(self, folder, title)
+        from loudpy import hooks                                      # (loudpy.scripts: the document layer)
+        return hooks.call("model_script", self, folder, title)
 
     def uses(self, name: str) -> list[str]:
         """What refers to parameter `name`: the items (lp.P(name) in their fields, found by resolving them without
@@ -513,8 +519,14 @@ class Model:
         part per named curve group when its selector is made of labels only (lp.Group), else one part named
         after the boundary with the selected edges.
         """
+        from loudpy import hooks                                      # (loudpy.physics.parts: called by name)
         from loudpy.geometry.meshing2d import MeshPart
-        from loudpy.physics.parts import boundary_part, orient_couplings, region_part
+
+        def region_part(*a, **k):
+            return hooks.call("region_part", *a, **k)
+
+        def boundary_part(*a):
+            return hooks.call("boundary_part", *a)
         out = []
         for g in domains:
             for r in self.regions:
@@ -543,7 +555,7 @@ class Model:
             p = boundary_part(b, group)
             out.append(p)
             self._item_parts[b.name].append(p)
-        orient_couplings(out)                    # coupling normals from the mesh (outward of the air)
+        hooks.call("orient_couplings", out)      # coupling normals from the mesh (outward of the air)
         return out
 
     def boundary_nodes(self) -> dict:
@@ -578,7 +590,7 @@ class Model:
         damping asks for them) and plausible, a PML has its tuning frequency, the mesh controls select
         meshed groups. Raises ModelError listing every problem; returns the notes (e.g. no coil).
         """
-        from loudpy.physics.parts import region_parameters
+        from loudpy.model.regions import region_parameters
         from loudpy.model.boundaries import Coil, FluidStructure
         problems, notes = [], []
         if not self.regions:

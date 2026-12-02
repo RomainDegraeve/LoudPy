@@ -626,8 +626,8 @@ class CircuitResponse:
         self.circuit, self.frequencies, self.x = circuit, np.asarray(freqs, float), np.asarray(x, complex)
 
     def _data(self, values, quantity, **meta):
-        from loudpy.results.data import Data
-        return Data(np.asarray(values), {"f": self.frequencies}, quantity, meta=meta)
+        from loudpy import hooks                                      # (lp.Data: the results layer's)
+        return hooks.call("data", np.asarray(values), {"f": self.frequencies}, quantity, meta=meta)
 
     def _v(self, node) -> np.ndarray:
         return np.zeros(len(self.frequencies), complex) if node == GROUND else self.x[:, self.circuit.index(node)]

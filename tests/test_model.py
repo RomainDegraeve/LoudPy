@@ -138,10 +138,13 @@ def test_missing_property_is_explicit():
 
 
 def test_mesh_object(mesh_dir):
-    mesh = api.plate_model().mesh(mesh_dir / "plate.msh")
+    model = api.plate_model()
+    mesh = model.mesh(mesh_dir / "plate.msh")
     assert mesh.dim == 2 and mesh.names(2) == ["submeca_plate"]
     assert set(mesh.names(1)) == {"interface_constrained_rz_1", "interface_constrained_r_1"}
     assert mesh.coords_of(mesh.groups["submeca_plate"].cells[:2]).shape == (2, 6, 2)
+    assert model.parts and model.unmesh() is model                    # (the geometry changed: meshed again next)
+    assert model.meshed is None and model.parts == [] and model.selection() is not None
 
 
 # ── deterministic meshing ────────────────────────────────────────────────────

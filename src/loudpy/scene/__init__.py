@@ -16,4 +16,8 @@ from loudpy.scene.mount import Mount
 from loudpy.scene.rooms import Absorption
 from loudpy.scene.scene import Cabinet, Scene
 
+from loudpy import hooks as _hooks
+
+_hooks.register("scene", Scene)                                      # (lp.Model(cabinet, dim=3): the model layer)
+
 __all__ = ["Driver", "PlacedDriver", "Profile", "Mount", "Scene", "Cabinet", "cabinets", "rooms", "Absorption"]

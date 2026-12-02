@@ -67,6 +67,27 @@ def free_dof_reducer(template, free):
     return reduce
 
 
+def _full(x, free, n_dof) -> np.ndarray:
+    """A vector on the free DOFs expanded to every DOF (zero on the fixed ones)."""
+    out = np.zeros(n_dof, dtype=np.float64)
+    out[free] = x
+    return out
+
+
+def _start_acceleration(tangent, M_red, free, n_dof, f0) -> np.ndarray:
+    """A consistent start from rest: M a₀ = F(0) − F_int(0) (the generalised-α order kept); zero without load."""
+    if not np.any(f0):
+        return np.zeros(len(free), dtype=np.float64)
+    from scipy.sparse.linalg import spsolve
+    _, _, F_int0 = tangent(np.zeros(n_dof))
+    return np.asarray(spsolve(M_red.tocsc(), f0 - np.asarray(F_int0)[free]), dtype=np.float64)
+
+
+def _k_eff(K_red, C_red, M_red, ga, c1, c2):
+    """The effective matrix of a generalised-α step: (1 − α_f)(K + c₂ C) + (1 − α_m) c₁ M."""
+    return (1.0 - ga.alpha_f) * K_red + (1.0 - ga.alpha_f) * c2 * C_red + (1.0 - ga.alpha_m) * c1 * M_red
+
+
 def generalized_alpha_newton(tangent, M_red, reduce, free, n_dof, F_base, signal, dt, n_steps,
                              rho_inf=0.8, nr_max_iter=10, nr_tol=1e-5, reuse_tangent=True,
                              reuse_max_iter=3, log=None):
@@ -92,17 +113,11 @@ def generalized_alpha_newton(tangent, M_red, reduce, free, n_dof, F_base, signal
 
     u_n = np.zeros(n_free, dtype=np.float64)
     v_n = np.zeros(n_free, dtype=np.float64)
-    a_n = np.zeros(n_free, dtype=np.float64)
+    a_n = _start_acceleration(tangent, M_red, free, n_dof, F_base * float(np.real(signal[0])))
     results_u = [np.zeros(n_dof, dtype=np.float64)]
     results_v = [np.zeros(n_dof, dtype=np.float64)]
-    results_a = [np.zeros(n_dof, dtype=np.float64)]
+    results_a = [_full(a_n, free, n_dof)]
     time_array = [0.0]
-    f0 = F_base * float(np.real(signal[0]))
-    if np.any(f0):                                                    # a consistent start: M a₀ = F(0) − F_int(0)
-        from scipy.sparse.linalg import spsolve                       # (at rest; the generalised-α order kept)
-        _, _, F_int0 = tangent(np.zeros(n_dof))
-        a_n = np.asarray(spsolve(M_red.tocsc(), f0 - np.asarray(F_int0)[free]), dtype=np.float64)
-        results_a[0][free] = a_n
 
     from loudpy import progress
     f_peak = float(np.linalg.norm(F_base) * np.max(np.abs(np.real(signal))))
@@ -126,9 +141,7 @@ def generalized_alpha_newton(tangent, M_red, reduce, free, n_dof, F_base, signal
             v_mid = (1.0 - alpha_f) * v_iter + alpha_f * v_n
             a_mid = (1.0 - alpha_m) * a_iter + alpha_m * a_n
 
-            u_full_mid = np.zeros(n_dof, dtype=np.float64)
-            u_full_mid[free] = u_mid
-            K_T_full, C_full_it, F_int_full = tangent(u_full_mid)
+            K_T_full, C_full_it, F_int_full = tangent(_full(u_mid, free, n_dof))
 
             C_red = reduce(C_full_it)
             F_int_red = F_int_full[free]
@@ -142,21 +155,14 @@ def generalized_alpha_newton(tangent, M_red, reduce, free, n_dof, F_base, signal
                 f_norm = max(np.linalg.norm(F_int_red), np.linalg.norm(M_red @ a_mid))
 
             if step == 0 and k == 0:
-                K_red = reduce(K_T_full)
-                K_eff_diag0 = ((1.0 - alpha_f) * K_red
-                               + (1.0 - alpha_f) * c2 * C_red
-                               + (1.0 - alpha_m) * c1 * M_red).diagonal()
+                K_eff_diag0 = _k_eff(reduce(K_T_full), C_red, M_red, ga, c1, c2).diagonal()
                 log(f"  K_eff diag mean={K_eff_diag0.mean():.6e}  min={K_eff_diag0.min():.6e}")
 
             if res_norm < nr_tol * (f_norm + 1e-12):
                 break
 
             if lu_eff is None or not reuse_tangent or k >= reuse_max_iter:
-                K_red = reduce(K_T_full)
-                K_eff = ((1.0 - alpha_f) * K_red
-                         + (1.0 - alpha_f) * c2 * C_red
-                         + (1.0 - alpha_m) * c1 * M_red)
-                lu_eff = factorize(K_eff)
+                lu_eff = factorize(_k_eff(reduce(K_T_full), C_red, M_red, ga, c1, c2))
                 n_factor += 1
 
             delta_u = np.real(lu_eff.solve(Residual))
@@ -172,15 +178,9 @@ def generalized_alpha_newton(tangent, M_red, reduce, free, n_dof, F_base, signal
                           f"the step is kept", ConvergenceWarning, stacklevel=2)
 
         u_n, v_n, a_n = u_iter, v_iter, a_iter
-        u_full_step = np.zeros(n_dof, dtype=np.float64)
-        v_full_step = np.zeros(n_dof, dtype=np.float64)
-        a_full_step = np.zeros(n_dof, dtype=np.float64)
-        u_full_step[free] = u_n
-        v_full_step[free] = v_n
-        a_full_step[free] = a_n
-        results_u.append(u_full_step)
-        results_v.append(v_full_step)
-        results_a.append(a_full_step)
+        results_u.append(_full(u_n, free, n_dof))
+        results_v.append(_full(v_n, free, n_dof))
+        results_a.append(_full(a_n, free, n_dof))
         time_array.append(t_n1)
 
         if step % 10 == 0:

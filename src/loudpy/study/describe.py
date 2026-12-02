@@ -137,8 +137,7 @@ def _scene(study, kind: str, f_max, add) -> None:
             "a hemisphere on the rigid ground" + (" (an infinite baffle)" if opn.baffle == "infinite" else "")
         cond = "the exact radiation condition (DtN: spherical harmonics up to ⌈kR⌉ + 10)" \
             if opn.truncation == "dtn" else "the local absorbing condition ∂p/∂r = −(ik + 1/R) p"
-        bands = ", ".join(f"{lo:g}–{hi:g} Hz (h ≤ {min(opn.max_size, s.c / hi / opn.points_per_wavelength) * 1e3:.0f} mm)"
-                          for lo, hi in opn.bands)
+        bands = ", ".join(f"{lo:g}–{hi:g} Hz (h ≤ {opn.element_size(hi, s.c) * 1e3:.0f} mm)" for lo, hi in opn.bands)
         add("outside air" if opn.kind == "exterior" else "one air",
             f"pressure p, P2 tetrahedra, one mesh per band: {bands}; bounded by {bound} with {cond}")
     if s._sizes:

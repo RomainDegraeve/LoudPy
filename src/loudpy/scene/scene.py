@@ -215,6 +215,11 @@ class _OpenAir:
     truncation: str = "dtn"                # "dtn" (exact) or "abc" (local absorbing condition: cheaper, approximate)
     baffle: str = "none"                   # "infinite": the ground is the drivers' front plane (an infinite baffle)
 
+    def element_size(self, f_hi: float, c: float) -> float:
+        """The largest element of the band up to f_hi [m]: points_per_wavelength per wavelength at f_hi, at most
+        max_size (the one place it is written: the meshes, the study's description, the interface's estimates)."""
+        return min(self.max_size, c / f_hi / self.points_per_wavelength)
+
     def __post_init__(self):
         from loudpy.physics.exterior import TRUNCATIONS
         if self.shape not in OPEN_SHAPES:
@@ -819,7 +824,7 @@ class Scene:
             for f_lo, f_hi in o.bands:
                 if not wanted(f"{o.kind}_{f_hi:.0f}"):
                     continue
-                h = min(o.max_size, self.c / f_hi / o.points_per_wavelength)
+                h = o.element_size(f_hi, self.c)
                 path = self.folder / o.file.format(kind=o.kind, f_hi=f_hi)
                 built = self._build(f"{o.kind}_{f_hi:.0f}", path, reuse,
                                     lambda p, h=h: self._mesh_open(p, h), extra={"h": h},
@@ -853,7 +858,7 @@ class Scene:
             items.append(("walls", "inside air of the walls", folder / name, None))
         if opn is not None:
             for f_lo, f_hi in opn.bands:
-                h = min(opn.max_size, self.c / f_hi / opn.points_per_wavelength)
+                h = opn.element_size(f_hi, self.c)
                 items.append((f"{opn.kind}_{f_hi:.0f}", f"{opn.kind} {f_lo:g}–{f_hi:g} Hz",
                               folder / opn.file.format(kind=opn.kind, f_hi=f_hi), {"h": h}))
         if self._room is not None:
@@ -932,6 +937,11 @@ class Scene:
         g.option.setNumber("General.NumThreads", 1)                      # deterministic meshes
         occ = g.model.occ
         return g, occ, self.cabinet(occ, self.parameters) if self._cabinet_takes_parameters else self._cabinet()(occ)
+
+    def resolved_cabinet(self):
+        """The cabinet as the mesh draws it: its lp.P references resolved with the scene's parameters (lp.cabinets
+        dataclasses; a builder as it is), its mounted drivers placed."""
+        return self._cabinet()
 
     def _cabinet(self):
         """The cabinet with its lp.P references resolved (lp.cabinets dataclasses; a builder as it is)."""
@@ -1224,10 +1234,10 @@ class Scene:
 
     # ── the model pattern (as lp.Model) ────────────────────────────────────
     def to_script(self, folder=None, title: str | None = None) -> str:
-        """The scene as Python code that builds it again (loudpy.model.script): an lp.cabinets.Box / Step cabinet and
+        """The scene as Python code that builds it again (loudpy.scripts): an lp.cabinets.Box / Step cabinet and
         drivers made by lp.Driver.from_modes; folder: where the script will be (paths relative to it)."""
-        from loudpy.model.script import scene_script
-        return scene_script(self, folder, title)
+        from loudpy import hooks                                      # (loudpy.scripts: the document layer)
+        return hooks.call("scene_script", self, folder, title)
 
     def copy(self) -> "Scene":
         """A new, unmeshed scene with the same cabinet, drivers, air, parameters and settings."""

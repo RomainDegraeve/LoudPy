@@ -139,8 +139,8 @@ def write_field_vtu(f, path):
 @register((".html", ".htm"), _field, "interactive viewer")
 def write_field_html(f, path, show=None):
     """A self-contained interactive viewer (lp.plot.html)."""
-    from loudpy.plot.html import html
-    return html(f, path) if show is None else html(f, path, show=show)
+    from loudpy import hooks
+    return hooks.call("plot.html", f, path) if show is None else hooks.call("plot.html", f, path, show=show)
 
 
 @register((".csv", ".txt"), _field, "node table")
@@ -175,10 +175,10 @@ def write_field_npz(f, path):
 @register((".gif", ".mp4"), _animated, "animation")
 def write_animation(obj, path, **kwargs):
     """A harmonic field over a period, or the steps of a transient (lp.plot.animate)."""
-    from loudpy.plot.animate import animate
+    from loudpy import hooks
     if _field(obj):
         kwargs.setdefault("name", obj.name)
-    return animate(obj, path, **kwargs)
+    return hooks.call("plot.animate", obj, path, **kwargs)
 
 
 # ── Results ────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -206,8 +206,8 @@ def write_view(view, path, **kwargs):
 @register((".pdf", ".png", ".svg", ".eps"), _figure, "figure")
 def write_figure(fig, path, **kwargs):
     """A matplotlib figure (or the figure of axes), loudpy's way (lp.plot.save: folders made, atomic)."""
-    from loudpy.plot import style
-    return style.save(getattr(fig, "figure", fig), path, **kwargs)
+    from loudpy import hooks
+    return hooks.call("plot.save", getattr(fig, "figure", fig), path, **kwargs)
 
 
 __all__ = ["Exporter", "EXPORTERS", "register", "export", "formats", "exporters_for", "write_curves", "write_table"]

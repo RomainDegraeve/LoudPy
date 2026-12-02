@@ -620,7 +620,7 @@ def geometry_node(g):
 
 
 def _describe_model(m) -> dict:
-    from loudpy.model.script import default_library
+    from loudpy.scripts import default_library
     geometry = geometry_node(m.source.path if m.source.path is not None else m.source.builder)
     if geometry is None:
         raise ModelError("the geometry is a Python builder: a document needs a geometry file (.geo, STEP …) or an "
@@ -691,7 +691,7 @@ def place_params(d) -> dict:
 
 def _describe_scene(s) -> dict:
     import dataclasses
-    from loudpy.model.script import builder_module
+    from loudpy.scripts import builder_module
     from loudpy.scene.cabinets import Box, Step
     if isinstance(s.cabinet, (Box, Step)):
         cabinet: Any = schema.describe(s.cabinet)

@@ -323,11 +323,11 @@ def test_mount_with_parameters():
     d = profile_driver()
     scene = lp.Scene(lp.cabinets.Box(W, H, D, wall=0.018, front_wall=lp.P("t")),
                      [d.place("a", mount=lp.Mount("top", at=(lp.P("u"), 0.0)))], parameters=lp.Parameters(u=0.03, t=0.02))
-    cab = scene._cabinet()
+    cab = scene.resolved_cabinet()                                     # (as the mesh draws it)
     assert cab.front_face - cab.front == pytest.approx(0.02) and len(cab.holes) == 1
     assert scene.drivers[0].frame.origin[0] == pytest.approx(W / 2 + 0.03)
     scene.parameters = lp.Parameters(u=-0.03, t=0.02)
-    scene._cabinet()
+    scene.resolved_cabinet()
     assert scene.drivers[0].frame.origin[0] == pytest.approx(W / 2 - 0.03)
 
 

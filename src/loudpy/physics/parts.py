@@ -16,7 +16,7 @@ from __future__ import annotations
 import numpy as np
 
 from loudpy.geometry.naming import pml_layer
-from loudpy.errors import MaterialError, ModelError
+from loudpy.errors import ModelError
 
 
 class Part:
@@ -139,57 +139,7 @@ class SelectionEdge(EdgePart):
 
 
 # ── from the model description ───────────────────────────────────────────────
-def _material(region, lib):
-    from loudpy.model.materials import Material
-    m = lib.resolve(region.material) if isinstance(region.material, Material) or region.material in lib \
-        else Material(str(region.material))
-    return m.with_(**{k: getattr(region, k, None) for k in ("rho", "E", "nu", "c")})
-
-
-def region_parameters(region, lib) -> dict:
-    """Physical parameters of the part of a region (material, overrides, damping, PML settings).
-
-    The damping coefficients not given to lp.Rayleigh / lp.Hysteretic come from the material's default
-    fits (Material.rayleigh, Material.loss_factor).
-    """
-    from loudpy.model.damping import Hysteretic, Rayleigh, Undamped
-    from loudpy.model.regions import PML, Air, Solid
-    m = _material(region, lib)
-    if isinstance(region, Solid):
-        p = m.require("rho", "E", "nu")
-        d = region.damping
-        if isinstance(d, Hysteretic):
-            p["eta"] = d.eta if d.eta is not None else m.require("loss_factor")["loss_factor"]
-        elif isinstance(d, Undamped):
-            p.update(alpha_ray=0.0, beta_ray=0.0)
-        elif isinstance(d, Rayleigh):
-            alpha, beta = d.alpha, d.beta
-            if alpha is None or beta is None:
-                if m.rayleigh is not None:
-                    fit = m.rayleigh
-                elif m.loss_factor is not None:                       # its loss factor, fitted as the library's are
-                    r = Rayleigh.from_loss_factor(float(m.loss_factor))
-                    fit = (r.alpha, r.beta)
-                else:
-                    raise MaterialError(
-                        f"{region.name}: Rayleigh damping, but material {m.name!r} has neither a Rayleigh fit "
-                        f"(rayleigh=) nor a loss factor (loss_factor=): give it one, or choose the region's damping "
-                        f"(Hysteretic with eta, Undamped)")
-                alpha, beta = (fit[0] if alpha is None else alpha), (fit[1] if beta is None else beta)
-            p.update(alpha_ray=alpha, beta_ray=beta)
-        else:
-            raise ModelError(f"{region.name}: unknown damping {d!r}")
-        return p
-    if isinstance(region, PML):
-        p = m.require("rho", "c")
-        p["alpha"], p["n"] = region.strength, region.order
-        if region.tuned_to is None:
-            raise ModelError(f"PML {region.name!r}: give tuned_to= (frequency the absorption is tuned to)")
-        p["f_pml"] = region.tuned_to
-        return p
-    if isinstance(region, Air):
-        return m.require("rho", "c")
-    raise ModelError(f"unknown region {region!r}")
+from loudpy.model.regions import region_parameters  # noqa: E402,F401  (the model layer's: re-exported)
 
 
 def region_part(region, group, lib, layer=None) -> RegionPart:
@@ -235,3 +185,9 @@ def orient_couplings(parts) -> None:
         except Exception as e:  # noqa: BLE001  (said as a ModelError)
             raise ModelError(f"fluid–structure boundary {p.name!r}: every edge must lie on exactly one air "
                              f"region ({e})") from None
+
+
+from loudpy import hooks as _hooks  # noqa: E402
+
+for _fn in (region_part, boundary_part, orient_couplings):               # (Model._parts: the model layer)
+    _hooks.register(_fn.__name__, _fn)

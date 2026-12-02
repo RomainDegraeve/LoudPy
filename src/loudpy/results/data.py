@@ -423,8 +423,8 @@ class Data:
         kind: "line" (default for 1D, and 2D with ≤ 12 columns: one line per column), "map"
         (2D: colour map over both coordinates), "polar" (over "angle"). See loudpy.plot.
         """
-        from loudpy import plot
-        return plot.data(self, ax=ax, kind=kind, **kwargs)
+        from loudpy import hooks
+        return hooks.call("plot.data", self, ax=ax, kind=kind, **kwargs)
 
 
 # ════════════════════════════════════════════════════════════════════════════
@@ -570,8 +570,8 @@ class Field:
         a 2D axisymmetric displacement: the structure revolved (sweep= [rad], deformation=) and deformed, |u|.
         camera: (position, focus, up[, view angle]). Field.plot() draws the same into matplotlib axes.
         """
-        from loudpy.plot.view3d import field_view
-        return field_view(self, show=show, cut=cut, camera=camera, **kwargs)
+        from loudpy import hooks
+        return hooks.call("plot.field_view", self, show=show, cut=cut, camera=camera, **kwargs)
 
     # ── export ─────────────────────────────────────────────────────────────
     def table(self) -> dict:
@@ -620,8 +620,8 @@ class Field:
         show: what to colour — "spl" (default for a pressure), "abs" (default otherwise), "real",
         "imag", "phase", or a component "r", "z", "theta". Keywords: see loudpy.plot.field.
         """
-        from loudpy import plot
-        return plot.field(self, show=show, ax=ax, **kwargs)
+        from loudpy import hooks
+        return hooks.call("plot.field", self, show=show, ax=ax, **kwargs)
 
 
 def load_data(path) -> Data:

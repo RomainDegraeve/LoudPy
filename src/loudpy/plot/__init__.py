@@ -51,6 +51,8 @@ import importlib
 import sys
 import types
 
+from loudpy import hooks
+
 # the data layer — PlotSpec, its catalog of quantities and places, presets, style options: no matplotlib (a
 # document's plots are checked, exports written, the interface's forms filled without it)
 from loudpy.plot.spec import PlotSpec, export_figure, export_spec, save_plots
@@ -73,6 +75,32 @@ _DRAWING = {"style": ("loudpy.plot.style", None), "animate": ("loudpy.plot.anima
             "table": ("loudpy.plot.draw", "table"), "figure": ("loudpy.plot.style", "figure"),
             "save": ("loudpy.plot.style", "save"), "pdf_pages": ("loudpy.plot.style", "pdf_pages"),
             "label_panels": ("loudpy.plot.style", "label_panels")}
+
+
+# what results draw (res.plot(), field.view(), a scene's views, figure and animation files): called by name through
+# loudpy.hooks — results never import loudpy.plot (tests/test_layers) — the drawing imported on first use
+FOR_RESULTS = {"plot.data": ("loudpy.plot.curves", "data"), "plot.field": ("loudpy.plot.fields", "field"),
+               "plot.field_view": ("loudpy.plot.view3d", "field_view"),
+               "plot.scene_figure": ("loudpy.plot.scene3d", "scene_figure"),
+               "plot.scene_view": ("loudpy.plot.scene3d", "scene_view_one"),
+               "plot.wall_view": ("loudpy.plot.scene3d", "wall_view"),
+               "plot.balloon_view": ("loudpy.plot.scene3d", "balloon_view"), "plot.html": ("loudpy.plot.html", "html"),
+               "plot.animate": ("loudpy.plot.animate", "animate"), "plot.save": ("loudpy.plot.style", "save")}
+
+
+def _drawing(module: str, attr: str):
+    def draw(*args, **kwargs):
+        try:
+            import matplotlib  # noqa: F401
+        except ImportError as e:                              # an optional dependency
+            raise ImportError("lp.plot's drawing needs matplotlib: pip install 'loudpy[plot]'") from e
+        return getattr(importlib.import_module(module), attr)(*args, **kwargs)
+    draw.__name__ = attr
+    return draw
+
+
+for _name, (_module, _attr) in FOR_RESULTS.items():
+    hooks.register(_name, _drawing(_module, _attr))
 
 
 def __getattr__(name: str):

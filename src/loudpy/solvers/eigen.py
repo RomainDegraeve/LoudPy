@@ -378,16 +378,7 @@ def covering(K, M, C, f_min, f_max, n_modes_per_shift,
     Returns the raw, deduplicated (s_vals, phi) — no band/half-plane
     filtering — plus the shift list [(σ, r)] (σ, r in rad/s).
     """
-    w_lo, w_hi = 2 * np.pi * f_min, 2 * np.pi * f_max
-    theta_max = np.arcsin(min(zeta_cover, 0.999))
-    n_w, n_th = 300, 80
-    # polar grid rows: ζ ≤ zeta_cover, plus the thin wedge up to the real
-    # axis (ζ = 1), where the overdamped real modes are (the modal sum needs them)
-    thetas = np.r_[np.linspace(0.0, theta_max, n_th),
-                   np.linspace(theta_max, np.pi / 2, 4)[1:]]
-    W, TH = np.meshgrid(np.linspace(w_lo, w_hi, n_w), thetas, indexing="ij")
-    grid = (W * (-np.sin(TH) + 1j * np.cos(TH))).ravel()     # s = ω(−ζ + j√(1−ζ²))
-    order = np.lexsort((TH.ravel(), np.abs(grid)))           # small |s| first
+    grid, order = _covering_grid(f_min, f_max, zeta_cover)
     covered = np.zeros(grid.size, bool)
     # fixed MAC weights: |M| (u), |Q|/ρ (ψ), 0 (DtN auxiliary unknowns, no mass)
     w_mac = np.abs(M.diagonal())
@@ -406,27 +397,12 @@ def covering(K, M, C, f_min, f_max, n_modes_per_shift,
     shifts: list = []
     skipped: list = []
     while not covered.all() and len(shifts) + len(skipped) < max_shifts:
-        sigma0 = sigma = grid[order[~covered[order]][0]]
-        s_v = None
-        k_full = 2 * n_modes_per_shift
+        sigma0 = grid[order[~covered[order]][0]]
         # piles close to σ: filter them out of ARPACK's wanted set
         near_piles = [c_av for c_av, _ in (avoid or [])
-                      if abs(sigma - c_av) < 0.6 * abs(c_av)]
-        for attempt in range(3):                     # σ on an eigenvalue, or slow ARPACK
-            try:
-                # each attempt already retries the same σ with k, k/2, k/4
-                s_v, phi_v, k_used, tau = solve_qep_at(
-                    K, M, C, n_modes_per_shift, sigma, seed=attempt, piles=near_piles)
-                if k_used < k_full:
-                    log.info(f"    σ/2π = {sigma/(2*np.pi):.1f} Hz: slow convergence, "
-                          f"solved with {k_used // 2} modes instead of "
-                          f"{n_modes_per_shift} (smaller disc, still complete)")
-                break
-            except Exception as e:  # noqa: BLE001  (a shift that fails is said and moved)
-                log.info(f"    σ/2π = {sigma/(2*np.pi):.1f} Hz failed "
-                      f"({type(e).__name__}), moving the shift")
-                sigma = sigma * (1.03 * np.exp(-0.03j))  # slightly higher |σ|, less damped
-        if s_v is None:
+                      if abs(sigma0 - c_av) < 0.6 * abs(c_av)]
+        sigma, found = _solve_near(K, M, C, n_modes_per_shift, sigma0, near_piles)
+        if found is None:
             # give up on this spot: mark a small neighbourhood as done so the
             # covering moves on; the modes there may be missing (reported)
             r_skip = 0.5 * (min(r for _, r in shifts) if shifts else 0.05 * abs(sigma0))
@@ -436,29 +412,13 @@ def covering(K, M, C, f_min, f_max, n_modes_per_shift,
                           f"(ζ = {-sigma0.real/abs(sigma0):.2f}); skipped, modes within "
                           f"{r_skip/(2*np.pi):.0f} Hz of it may be missing.", ConvergenceWarning, stacklevel=2)
             continue
+        s_v, phi_v, tau = found
         r = np.max(np.abs(s_v - sigma))
         shifts.append((sigma, r))
         from loudpy import progress
         progress.step("modes: shift", len(shifts), 0)
-        if near_piles:
-            # covered: g(z) = Π|z − p_i| / |z − σ|^m above tau (margin: overlap)
-            m = len(near_piles)
-            gz = np.prod([np.abs(grid - p) for p in near_piles], axis=0) \
-                / np.maximum(np.abs(grid - sigma), 1e-30) ** m
-            covered |= gz >= tau / overlap ** m
-        else:
-            covered |= np.abs(grid - sigma) <= overlap * r
-
-        n_new = 0
-        for i, si in enumerate(s_v):
-            window = max(freq_tol_rad, rel_tol * abs(si))
-            near: np.ndarray | list = (np.flatnonzero(np.abs(np.asarray(s_keep) - si) < window)
-                    if s_keep else [])
-            dup = any(weighted_mac(phi_v[:, i], phi_keep[j], w_mac) > mac_tol
-                      for j in near)
-            if not dup:
-                s_keep.append(si); phi_keep.append(phi_v[:, i])
-                n_new += 1
+        covered |= _covered_by(grid, sigma, r, near_piles, tau, overlap)
+        n_new = _keep_new(s_v, phi_v, s_keep, phi_keep, w_mac, freq_tol_rad, rel_tol, mac_tol)
         log.info(f"    shift {len(shifts):3d}: σ/2π = {sigma.imag/(2*np.pi):7.1f} Hz, "
               f"ζ(σ) = {-sigma.real/abs(sigma):.2f}, radius {r/(2*np.pi):6.1f} Hz → "
               f"{n_new:3d} new ({len(s_keep)} total), "
@@ -487,6 +447,63 @@ def covering(K, M, C, f_min, f_max, n_modes_per_shift,
         log.info(f"  Covering | complete with {len(shifts)} shifts, "
               f"{len(s_keep)} distinct eigenvalues")
     return np.array(s_keep), np.column_stack(phi_keep), shifts
+
+def _covering_grid(f_min, f_max, zeta_cover):
+    """The s-plane region covering samples (a polar grid: ζ ≤ zeta_cover, plus the thin wedge up to the real axis,
+    ζ = 1, where the overdamped real modes are — the modal sum needs them) and their order, small |s| first."""
+    w_lo, w_hi = 2 * np.pi * f_min, 2 * np.pi * f_max
+    theta_max = np.arcsin(min(zeta_cover, 0.999))
+    n_w, n_th = 300, 80
+    thetas = np.r_[np.linspace(0.0, theta_max, n_th),
+                   np.linspace(theta_max, np.pi / 2, 4)[1:]]
+    W, TH = np.meshgrid(np.linspace(w_lo, w_hi, n_w), thetas, indexing="ij")
+    grid = (W * (-np.sin(TH) + 1j * np.cos(TH))).ravel()     # s = ω(−ζ + j√(1−ζ²))
+    return grid, np.lexsort((TH.ravel(), np.abs(grid)))      # small |s| first
+
+
+def _solve_near(K, M, C, n_modes_per_shift, sigma, near_piles):
+    """The eigenvalues nearest σ (solve_qep_at), σ moved slightly when it fails (on an eigenvalue, or slow ARPACK):
+    (the σ used, (s, φ, τ)) — (σ, None) after three tries."""
+    k_full = 2 * n_modes_per_shift
+    for attempt in range(3):
+        try:                                         # (each attempt already retries σ with k, k/2, k/4)
+            s_v, phi_v, k_used, tau = solve_qep_at(K, M, C, n_modes_per_shift, sigma, seed=attempt, piles=near_piles)
+            if k_used < k_full:
+                log.info(f"    σ/2π = {sigma/(2*np.pi):.1f} Hz: slow convergence, "
+                         f"solved with {k_used // 2} modes instead of "
+                         f"{n_modes_per_shift} (smaller disc, still complete)")
+            return sigma, (s_v, phi_v, tau)
+        except Exception as e:  # noqa: BLE001  (a shift that fails is said and moved)
+            log.info(f"    σ/2π = {sigma/(2*np.pi):.1f} Hz failed "
+                     f"({type(e).__name__}), moving the shift")
+            sigma = sigma * (1.03 * np.exp(-0.03j))  # slightly higher |σ|, less damped
+    return sigma, None
+
+
+def _covered_by(grid, sigma, r, near_piles, tau, overlap) -> np.ndarray:
+    """The grid points a shift σ of radius r covers (margin: overlap); near piles, g(z) = Π|z − p_i| / |z − σ|^m
+    above tau."""
+    if near_piles:
+        m = len(near_piles)
+        gz = np.prod([np.abs(grid - p) for p in near_piles], axis=0) \
+            / np.maximum(np.abs(grid - sigma), 1e-30) ** m
+        return gz >= tau / overlap ** m
+    return np.abs(grid - sigma) <= overlap * r
+
+
+def _keep_new(s_v, phi_v, s_keep: list, phi_keep: list, w_mac, freq_tol_rad, rel_tol, mac_tol) -> int:
+    """Append the eigenpairs not found before (a kept one closer than max(freq_tol_rad, rel_tol·|s|) with a
+    weighted MAC above mac_tol is the same mode); the number added."""
+    n_new = 0
+    for i, si in enumerate(s_v):
+        window = max(freq_tol_rad, rel_tol * abs(si))
+        near: np.ndarray | list = (np.flatnonzero(np.abs(np.asarray(s_keep) - si) < window) if s_keep else [])
+        if not any(weighted_mac(phi_v[:, i], phi_keep[j], w_mac) > mac_tol for j in near):
+            s_keep.append(si)
+            phi_keep.append(phi_v[:, i])
+            n_new += 1
+    return n_new
+
 
 def solve_qep_at(K, M, C, n_modes, sigma, maxiter=60, seed=0, piles=()):
     """

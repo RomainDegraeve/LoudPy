@@ -21,5 +21,12 @@ from loudpy.results.results import Block, FrequencyResults, ModeResults, Results
 from loudpy.results.selection import Arc, Line, On, Plane, Point, Points, Polar
 from loudpy.results.sweep import SweepResults
 
+from loudpy import hooks as _hooks
+from loudpy.results.places import parts_nodes as _parts_nodes
+
+_hooks.register("load_results", load)                                # (lp.Driver.from_modes: the scene layer)
+_hooks.register("parts_nodes", _parts_nodes)
+_hooks.register("data", Data)                                        # (a circuit's response: loudpy.circuit)
+
 __all__ = ["load_data", "Output", "read_reference", "compare", "ReferenceTable", "Comparison", "load", "SweepResults", "Results", "FrequencyResults", "ModeResults", "TimeResults", "Block", "Data", "Field",
            "Quantity", "quantity", "Point", "Points", "Polar", "Arc", "Line", "On", "Plane", "spl"]

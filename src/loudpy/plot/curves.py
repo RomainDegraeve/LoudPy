@@ -32,6 +32,12 @@ def _shown(d):
     return d.abs() if np.iscomplexobj(d.values) else d
 
 
+def auto_logx(dim: str, x) -> bool:
+    """Log axis for a frequency axis spanning more than a factor 8 (the curves of loudpy and of the interface)."""
+    x = np.asarray(x, float)
+    return bool(dim == "f" and len(x) > 1 and np.all(x > 0) and x.max() / max(x.min(), 1e-30) > 8)
+
+
 def auto_logy(d) -> bool:
     """Log axis for frequency-domain moduli spanning > 1.5 decades; linear for signals, levels, phases."""
     q = d.quantity
@@ -63,7 +69,7 @@ def x_axis(ax, dim, x, logx):
     """Set the x axis of a curve plot over coordinate `dim` (log frequency axis when it spans more than a
     factor 8, unless logx says otherwise)."""
     if logx is None:
-        logx = dim == "f" and np.all(x > 0) and x.max() / max(x.min(), 1e-30) > 8
+        logx = auto_logx(dim, x)
     if logx and dim == "f":
         style.frequency_axis(ax, label=False)
     elif logx:

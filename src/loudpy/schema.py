@@ -67,7 +67,8 @@ class Param:
     min_inclusive) and < max (≤ with max_inclusive) — the block refuses the others too (a test checks it);
     of: for kind "block" / "blocks", the section of the nested nodes; stage: "solve" for an argument of a study's
     .solve(); key: the block's key parameter (an item type's, shown next to its type in a table: a solid's
-    material); default: from the code (REQUIRED: none)."""
+    material); default: from the code (REQUIRED: none); example: the value a form starts a new block from where
+    the code gives none (a motor's Re, Bl, Le; a sine's frequency — schema.examples: one set for every program)."""
     name: str
     kind: str
     unit: str = ""
@@ -84,6 +85,7 @@ class Param:
     key: bool = False
     default: Any = REQUIRED
     when: tuple = ()                    # when it applies: alternatives, each ((other param, allowed values), …)
+    example: Any = None
 
     def applies(self, values: dict) -> bool:
         """Whether the parameter applies given the block's other values (`when`: any alternative whose every
@@ -197,47 +199,48 @@ def _circuit_ref(circuits, name):
     return circuits[name]
 
 
-def _catalog() -> dict[str, Block]:
+# the parameters many blocks share
+MOTOR = {"Re": 6.0, "Bl": 5.0, "Le": 3e-4}                            # the motor a new coil starts from (a small woofer's)
+NAME = _p("name", "text", help="a label: nothing physical is read from it", group="Identity")
+ON = _p("on", "selection", help="the groups (or a selector) it applies to; default: the groups named like it",
+        group="Selection", optional=True)
+ON_CURVES = replace(ON, help="the curves (groups or a selector) it applies to; default: the groups named like it")
+MATERIAL = _p("material", "material", help="a name of the material library, or a Material", group="Material")
+MESH = _p("mesh_size", "number", "m", "largest element size in these domains", "Mesh", min=0)
+RHO = _p("rho", "number", "kg/m³", "density; empty: the material's", "Overrides", optional=True, min=0)
+C = _p("c", "number", "m/s", "speed of sound; empty: the material's", "Overrides", optional=True, min=0)
+OUTPUT = _p("output", "block", help="what the study keeps: fields, every n-th entry, probes", group="Output",
+            optional=True, of="study_options", stage="solve")
+GROUND = ("x", "y", "z")
+
+def _open_air(type_, method, what):
+    """An open air of a scene (Scene.exterior, Scene.merged): its ground, hemisphere, bands and mesh."""
+    return _make(type_, "scene.air", method, [
+        _p("ground", "choice", help="the axis normal to the rigid ground", group="Ground", choices=GROUND),
+        _p("level", "number", "m", "the ground's coordinate along that axis", "Ground"),
+        _p("margin", "number", "m", "hemisphere radius beyond the structure", "DtN hemisphere", min=0),
+        _p("bands", "pairs", "Hz", f"frequency bands (f_lo, f_hi): one {what} mesh each, sized for f_hi",
+           "Bands"),
+        _p("points_per_wavelength", "number", help="elements per wavelength at the band's f_hi", group="Mesh",
+           min=0),
+        _p("max_size", "number", "m", "largest element", "Mesh", min=0),
+        _p("driver_size", "number", "m", "element size on the drivers", "Mesh", min=0),
+        _p("near", "pair", "m", "size ramp distances from the drivers (start, end)", "Mesh"),
+        _p("plug_from", "number", "m", "local z where the driver plug starts", "Mesh"),
+        _p("file", "text", help="mesh file name pattern ({kind}, {f_hi})", group="Files"),
+        _p("shape", "choice", help="hemisphere: on the rigid ground · sphere: free space (no ground)",
+           group="Bound", choices=("hemisphere", "sphere")),
+        _p("truncation", "choice", help="dtn: the exact radiation condition · abc: the local absorbing "
+           "condition (cheaper, approximate: give it more margin)", group="Bound", choices=("dtn", "abc")),
+        _p("baffle", "choice", help="infinite: the ground is the drivers' front plane (an infinite baffle)",
+           group="Bound", choices=("none", "infinite"))],
+        context=("scene",))
+
+
+def _model_blocks() -> list[Block]:
+    """The blocks of a 2D model: the model, its regions, boundaries and mesh controls."""
     import loudpy as lp
-    from loudpy.geometry import selectors as sel
-    from loudpy.scene import cabinets as cab
-    from loudpy import circuit as circ
-
-    NAME = _p("name", "text", help="a label: nothing physical is read from it", group="Identity")
-    ON = _p("on", "selection", help="the groups (or a selector) it applies to; default: the groups named like it",
-            group="Selection", optional=True)
-    ON_CURVES = replace(ON, help="the curves (groups or a selector) it applies to; default: the groups named like it")
-    MATERIAL = _p("material", "material", help="a name of the material library, or a Material", group="Material")
-    MESH = _p("mesh_size", "number", "m", "largest element size in these domains", "Mesh", min=0)
-    RHO = _p("rho", "number", "kg/m³", "density; empty: the material's", "Overrides", optional=True, min=0)
-    C = _p("c", "number", "m/s", "speed of sound; empty: the material's", "Overrides", optional=True, min=0)
-    OUTPUT = _p("output", "block", help="what the study keeps: fields, every n-th entry, probes", group="Output",
-                optional=True, of="study_options", stage="solve")
-    GROUND = ("x", "y", "z")
-
-    def open_air(type_, method, what):
-        return _make(type_, "scene.air", method, [
-            _p("ground", "choice", help="the axis normal to the rigid ground", group="Ground", choices=GROUND),
-            _p("level", "number", "m", "the ground's coordinate along that axis", "Ground"),
-            _p("margin", "number", "m", "hemisphere radius beyond the structure", "DtN hemisphere", min=0),
-            _p("bands", "pairs", "Hz", f"frequency bands (f_lo, f_hi): one {what} mesh each, sized for f_hi",
-               "Bands"),
-            _p("points_per_wavelength", "number", help="elements per wavelength at the band's f_hi", group="Mesh",
-               min=0),
-            _p("max_size", "number", "m", "largest element", "Mesh", min=0),
-            _p("driver_size", "number", "m", "element size on the drivers", "Mesh", min=0),
-            _p("near", "pair", "m", "size ramp distances from the drivers (start, end)", "Mesh"),
-            _p("plug_from", "number", "m", "local z where the driver plug starts", "Mesh"),
-            _p("file", "text", help="mesh file name pattern ({kind}, {f_hi})", group="Files"),
-            _p("shape", "choice", help="hemisphere: on the rigid ground · sphere: free space (no ground)",
-               group="Bound", choices=("hemisphere", "sphere")),
-            _p("truncation", "choice", help="dtn: the exact radiation condition · abc: the local absorbing "
-               "condition (cheaper, approximate: give it more margin)", group="Bound", choices=("dtn", "abc")),
-            _p("baffle", "choice", help="infinite: the ground is the drivers' front plane (an infinite baffle)",
-               group="Bound", choices=("none", "infinite"))],
-            context=("scene",))
-
-    blocks = [
+    return [
         # model
         _make("Model", "model", lp.Model, [
             _p("geometry", "file", help="the geometry file (.geo, .step, .stp, .iges, .brep), or an InBaffle / FreeAir "
@@ -308,6 +311,13 @@ def _catalog() -> dict[str, Block]:
             replace(ON, optional=False, help="the domain groups (or a selector)"),
             _p("size", "number", "m", "element size there (overrides the regions' mesh_size)", "Mesh", min=0),
             replace(NAME, optional=True)]),
+    ]
+
+
+def _material_blocks() -> list[Block]:
+    """The blocks of materials, damping and drives."""
+    import loudpy as lp
+    return [
         # materials
         _make("Material", "materials", lp.Material, [
             replace(NAME, help="its name in the library"),
@@ -341,13 +351,14 @@ def _catalog() -> dict[str, Block]:
                "Drive"),
             _p("fs", "number", "Hz", "sampling rate of a force signal (transient)", "Drive", optional=True, min=0)]),
         _make("Voltage", "drives", lp.Voltage, [
-            _p("amplitude", "complex", "V", "voltage amplitude on the coil", "Drive"),
+            _p("amplitude", "complex", "V", "voltage amplitude on the coil", "Drive", example=2.83),
             _p("motor", "block", help="the coil's motor: its blocked impedance and force factor Bl (Semi, LR2, "
                "Leach, Wright) — or its Semi values below", group="Motor", of="circuit.coils", optional=True),
             _p("Re", "number", "Ω", "coil resistance (a Semi coil; empty: the motor above)", "Motor", min=0,
-               optional=True),
-            _p("Bl", "number", "T·m", "force factor (a Semi coil; empty: the motor above)", "Motor", optional=True),
-            _p("Le", "number", "H", "coil (semi-)inductance", "Motor", min=0, min_inclusive=True),
+               optional=True, example=MOTOR["Re"]),
+            _p("Bl", "number", "T·m", "force factor (a Semi coil; empty: the motor above)", "Motor", optional=True,
+               example=MOTOR["Bl"]),
+            _p("Le", "number", "H", "coil (semi-)inductance", "Motor", min=0, min_inclusive=True, example=MOTOR["Le"]),
             _p("n", "number", help="semi-inductance exponent: Z_L = Le (jω)^n (1: a plain inductance)",
                group="Motor", min=0, max=1, max_inclusive=True)]),
         _make("CircuitRef", "drives", _circuit_ref, [
@@ -356,6 +367,13 @@ def _catalog() -> dict[str, Block]:
         _make("Circuit", "drives", lp.Circuit, [
             _p("parts", "blocks", help="the amplifier, filter blocks, passive parts and the drivers' coils, on named "
                "nodes ('0': the ground)", group="Circuit", of="circuit.parts")], varargs="parts"),
+    ]
+
+
+def _circuit_blocks() -> list[Block]:
+    """The blocks of a circuit's parts, filter blocks and coil models."""
+    from loudpy import circuit as circ
+    return [
         # a circuit's parts (loudpy.circuit)
         _make("circuit.Source", "circuit.parts", circ.Source, [
             _p("name", "text", help="its name", group="Part"),
@@ -413,24 +431,36 @@ def _catalog() -> dict[str, Block]:
             _p("den", "numbers", help="denominator coefficients (highest power of s first)")]),
         # coil models (the motor)
         _make("circuit.Semi", "circuit.coils", circ.Semi, [
-            _p("Re", "number", "Ω", "resistance", min=0), _p("Bl", "number", "T·m", "force factor"),
-            _p("Le", "number", "H", "(semi-)inductance", min=0, min_inclusive=True),
+            _p("Re", "number", "Ω", "resistance", min=0, example=MOTOR["Re"]),
+            _p("Bl", "number", "T·m", "force factor", example=MOTOR["Bl"]),
+            _p("Le", "number", "H", "(semi-)inductance", min=0, min_inclusive=True, example=MOTOR["Le"]),
             _p("n", "number", help="exponent: Le (jω)^n (1: an inductance)", min=0, max=1, max_inclusive=True)]),
         _make("circuit.Leach", "circuit.coils", circ.Leach, [
-            _p("Re", "number", "Ω", "resistance", min=0), _p("Bl", "number", "T·m", "force factor"),
-            _p("K", "number", help="Leach's K", min=0, min_inclusive=True),
+            _p("Re", "number", "Ω", "resistance", min=0, example=MOTOR["Re"]),
+            _p("Bl", "number", "T·m", "force factor", example=MOTOR["Bl"]),
+            _p("K", "number", help="Leach's K", min=0, min_inclusive=True, example=0.01),
             _p("n", "number", help="Leach's exponent", min=0, max=1, max_inclusive=True)]),
         _make("circuit.LR2", "circuit.coils", circ.LR2, [
-            _p("Re", "number", "Ω", "resistance", min=0), _p("Bl", "number", "T·m", "force factor"),
-            _p("Le", "number", "H", "inductance", min=0, min_inclusive=True),
+            _p("Re", "number", "Ω", "resistance", min=0, example=MOTOR["Re"]),
+            _p("Bl", "number", "T·m", "force factor", example=MOTOR["Bl"]),
+            _p("Le", "number", "H", "inductance", min=0, min_inclusive=True, example=MOTOR["Le"]),
             _p("R2", "number", "Ω", "eddy-current resistance", min=0, min_inclusive=True),
             _p("L2", "number", "H", "eddy-current inductance", min=0, min_inclusive=True)]),
         _make("circuit.Wright", "circuit.coils", circ.Wright, [
-            _p("Re", "number", "Ω", "resistance", min=0), _p("Bl", "number", "T·m", "force factor"),
+            _p("Re", "number", "Ω", "resistance", min=0, example=MOTOR["Re"]),
+            _p("Bl", "number", "T·m", "force factor", example=MOTOR["Bl"]),
             _p("Krm", "number", help="resistive coefficient", min=0, min_inclusive=True),
             _p("Erm", "number", help="resistive exponent"),
             _p("Kxm", "number", help="reactive coefficient", min=0, min_inclusive=True),
             _p("Exm", "number", help="reactive exponent")]),
+    ]
+
+
+def _selector_blocks() -> list[Block]:
+    """The blocks of selectors and wet profiles."""
+    import loudpy as lp
+    from loudpy.geometry import selectors as sel
+    return [
         # selectors
         _make("Group", "selectors", sel.Group, [
             _p("labels", "texts", help="names of physical groups of the geometry")], varargs="labels"),
@@ -461,11 +491,18 @@ def _catalog() -> dict[str, Block]:
             _p("start", "point", "m", "(r, z) on the baffle where the profile starts (empty: the chain's end "
                "farthest from the axis)", optional=True),
             _p("end", "point", "m", "(r, z) where it ends (empty: the chain's other end)", optional=True)]),
+    ]
+
+
+def _study_blocks() -> list[Block]:
+    """The blocks of studies, their options and signals."""
+    import loudpy as lp
+    return [
         # studies
         _make("Modes", "studies", lp.Modes, [
             _p("physics", "choice", help="structure · acoustic · coupled (2D) · walls (a scene's elastic walls)",
                group="Study", choices=("structure", "acoustic", "coupled", "walls")),
-            _p("f_max", "number", "Hz", "highest mode frequency", "Frequencies", min=0, stage="solve"),
+            _p("f_max", "number", "Hz", "highest mode frequency", "Frequencies", min=0, stage="solve", example=5000.0),
             _p("f_min", "number", "Hz", "lowest mode frequency", "Frequencies", min=0, min_inclusive=True,
                stage="solve"),
             _p("orders", "integers", help="azimuthal orders m of the structure in vacuo (empty: the axisymmetric "
@@ -491,12 +528,13 @@ def _catalog() -> dict[str, Block]:
         _make("FrequencyResponse", "studies", lp.FrequencyResponse, [
             _p("drive", "block", help="Force or Voltage on the coil (a scene: on every driver's coil, or one per "
                "driver)",
-               group="Drive", of="drives", optional=True),
+               group="Drive", of="drives", optional=True, example={"type": "Force", "params": {"amplitude": 1.0}}),
             _p("coupled", "bool", help="structure + air (empty: coupled when the model has air)", group="Study",
                optional=True),
             _p("reuse_factorization", "bool", help="reuse the factorization between close frequencies",
                group="Solver"),
-            _p("freqs", "frequencies", "Hz", "the frequencies", "Frequencies", stage="solve"),
+            _p("freqs", "frequencies", "Hz", "the frequencies", "Frequencies", stage="solve",
+               example={"from": 20.0, "to": 20000.0, "points": 100, "spacing": "log"}),
             _p("remesh", "block", help="air and PML meshes per frequency band (PerWavelength)", group="Mesh",
                of="study_options", optional=True, stage="solve"),
             _p("store", "file", help="a scene's result file the 3D field is streamed to", group="Output",
@@ -506,7 +544,9 @@ def _catalog() -> dict[str, Block]:
             code_only={"options": "solver options: see FrequencyResponse.solve",
                        "drive (per driver)": "a scene's {driver name: Force}"}),
         _make("Transient", "studies", lp.Transient, [
-            _p("drive", "block", help="a Force signal on the coil", group="Drive", of="drives"),
+            _p("drive", "block", help="a Force signal on the coil", group="Drive", of="drives",
+               example={"type": "Force", "params": {"amplitude": {"type": "signals.sine", "params": {
+                   "f": 200.0, "periods": 5.0, "fs": 48000.0}}}}),
             _p("nonlinear", "bool", help="the coil's geometric nonlinearity (Newton–Raphson)", group="Solver"),
             _p("rho_inf", "number", help="generalised-α high-frequency dissipation (0–1)", group="Solver", min=0,
                min_inclusive=True, max=1, max_inclusive=True),
@@ -551,17 +591,17 @@ def _catalog() -> dict[str, Block]:
                "first frequency (meshes made before 0.2.2)", group="Air", choices=("top", "start"))]),
         _make("Output", "study_options", lp.Output, [
             _p("fields", "texts", help="fields kept (empty: all)", optional=True),
-            _p("every", "integer", help="keep every n-th entry", min=0),
+            _p("every", "integer", help="keep every n-th entry", min=0, example=1),
             _p("probes", "mapping", "m", "{name: point}: recorded at every entry", optional=True)]),
         # transient signals
         _make("signals.sine", "signals", lp.signals.sine, [
-            _p("f", "number", "Hz", "frequency", min=0),
+            _p("f", "number", "Hz", "frequency", min=0, example=200.0),
             _p("periods", "number", help="periods (with a raised-cosine start)", min=0),
             _p("fs", "number", "Hz", "sampling rate", min=0),
             _p("amplitude", "number", help="peak value (N for a Force)"),
             _p("duration", "number", "s", "length (empty: periods / f)", optional=True, min=0)]),
         _make("signals.multitone", "signals", lp.signals.multitone, [
-            _p("freqs", "numbers", "Hz", "the tones (Schroeder phases)"),
+            _p("freqs", "numbers", "Hz", "the tones (Schroeder phases)", example=[50.0, 120.0, 330.0]),
             _p("duration", "number", "s", "length (empty: periods of the lowest tone)", optional=True, min=0),
             _p("fs", "number", "Hz", "sampling rate", min=0),
             _p("amplitude", "number", help="peak value (N for a Force)"),
@@ -570,6 +610,14 @@ def _catalog() -> dict[str, Block]:
             _p("path", "file", help="a WAV file"),
             _p("duration", "number", "s", "length kept (empty: all)", optional=True, min=0),
             _p("amplitude", "number", help="peak value after scaling (N for a Force)")]),
+    ]
+
+
+def _scene_blocks() -> list[Block]:
+    """The blocks of a 3D scene: the scene, its cabinet, drivers and mounts."""
+    import loudpy as lp
+    from loudpy.scene import cabinets as cab
+    return [
         # a 3D scene
         _make("Scene", "scene", lp.Scene, [
             _p("cabinet", "block", help="a parametric Box or a CAD (STEP) cabinet", group="Cabinet",
@@ -680,6 +728,14 @@ def _catalog() -> dict[str, Block]:
                "Opening", optional=True, min=0),
             _p("chamfer", "number", "m", "45° chamfer on the outer edge of the bore", "Opening", min=0,
                min_inclusive=True)]),
+    ]
+
+
+def _scene_air_blocks() -> list[Block]:
+    """The blocks of a 3D scene's airs, walls and room."""
+    import loudpy as lp
+    from loudpy.scene import cabinets as cab
+    return [
         _make("Scene.cavity", "scene.air", lp.Scene.cavity, [
             _p("mesh_size", "pair", "m", "element size (near the drivers, far)", "Mesh"),
             _p("f_max", "number", "Hz", "cavity modes kept up to", "Modes", min=0),
@@ -757,9 +813,15 @@ def _catalog() -> dict[str, Block]:
                "band (interpolated in log f)", optional=True),
             _p("impedance", "complex", help="normalised impedance Z / ρc instead of α", optional=True)],
             code_only={"impedance (table)": "{frequency: z} per band"}),
-        open_air("Scene.exterior", lp.Scene.exterior, "exterior"),
-        open_air("Scene.merged", lp.Scene.merged, "air"),
+        _open_air("Scene.exterior", lp.Scene.exterior, "exterior"),
+        _open_air("Scene.merged", lp.Scene.merged, "air"),
     ]
+
+
+def _catalog() -> dict[str, Block]:
+    """Every block of the library, by type (one function per section above)."""
+    blocks = [*_model_blocks(), *_material_blocks(), *_circuit_blocks(), *_selector_blocks(), *_study_blocks(),
+              *_scene_blocks(), *_scene_air_blocks()]
     return {b.type: b for b in blocks}
 
 
@@ -943,6 +1005,13 @@ def defaults(type_: str) -> dict:
         else:
             params[p.name] = to_value(p.default)
     return {"type": b.type, "params": params}
+
+
+def examples(type_: str) -> dict:
+    """The values a new block of this type starts from where its code gives none ({parameter: Param.example}): a
+    motor's Re, Bl, Le, a voltage's 2.83 V, a sine's frequency — the same for the interface and a script."""
+    import copy
+    return {p.name: copy.deepcopy(to_value(p.example)) for p in block(type_).params if p.example is not None}
 
 
 _SELECTOR_TYPES = {"_Union": "Union", "_Intersection": "Intersection", "_Difference": "Difference", "_Item": "Item"}
@@ -1262,5 +1331,5 @@ def reference_rst() -> str:
 
 
 __all__ = ["Block", "Param", "SchemaError", "KINDS", "SECTIONS", "NOT_BLOCKS", "catalog", "block", "blocks",
-           "defaults", "describe", "build", "check", "code", "frequencies", "to_value", "from_value",
+           "defaults", "examples", "describe", "build", "check", "code", "frequencies", "to_value", "from_value",
            "reference_rst", "register", "unregister", "item_params"]

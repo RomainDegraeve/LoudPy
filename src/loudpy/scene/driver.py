@@ -219,11 +219,11 @@ class Driver:
         from loudpy.physics.modal import DriverModes
         if motor is not None:
             raise ModelError(MOTOR_MOVED.format(where="lp.Driver.from_modes"))
-        from loudpy.results import load
-        from loudpy.results.places import parts_nodes
-        res = load(path)                                              # (read once: its modes, its coil, its source)
+        from loudpy import hooks                                      # (the results layer's: called by name)
+        res = hooks.call("load_results", path)                        # (read once: its modes, its coil, its source)
         modes = DriverModes.from_results(res, list(orders), f_max=f_max)
-        modes.parts = parts_nodes(res.order(list(orders)[-1]), "u")    # (its parts: read in 3D, lp.On("<name> cone"))
+        modes.parts = hooks.call("parts_nodes", res.order(list(orders)[-1]), "u")   # (its parts, read in 3D:
+        #                                                                              lp.On("<name> cone"))
         rear_pts = rear.sample(geometry)
         front_pts = front.sample(geometry) if front else None
         for label, pieces in (("wet rear", rear_pts), ("wet front", front_pts)):    # the faces it couples to the air

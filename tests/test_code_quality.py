@@ -1,9 +1,11 @@
-"""Code quality (phase L): no private name imported across modules, docstrings on the public objects."""
+"""Code quality (phase L): no private name imported across modules, docstrings on the public objects, no function
+of the kernel longer than LONGEST lines."""
 import ast
 from pathlib import Path
 
 SRC = Path(__file__).resolve().parents[1] / "src" / "loudpy"
 DOCSTRING_COVERAGE = 1.0             # every public module, class, function, method and property (inherited ok)
+LONGEST = 120                        # lines of one function (REVIEW-2026-12-01 M5: split along its stages)
 
 
 def _modules():
@@ -63,3 +65,17 @@ def test_public_docstrings():
     missing = [f"{m}: {n}" for m, n, d in objs if not d]
     assert coverage >= DOCSTRING_COVERAGE, (f"{coverage:.1%} of {len(objs)} public objects documented; "
                                             "missing:\n" + "\n".join(missing))
+
+
+def test_no_long_function():
+    """No function of the kernel (the interface left out) longer than LONGEST lines: a long one is split along its
+    stages (the schema's catalog by section, a scene's solve by configuration …)."""
+    long = []
+    for f, tree in _modules():
+        if "ui" in f.relative_to(SRC).parts:
+            continue
+        for node in ast.walk(tree):
+            n = node.end_lineno - node.lineno + 1 if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) else 0
+            if n > LONGEST:
+                long.append(f"{f.relative_to(SRC)}:{node.lineno} {node.name} ({n} lines)")
+    assert not long, "functions to split: " + ", ".join(long)
