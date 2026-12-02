@@ -119,6 +119,55 @@ def _volume(res, name):
     return res.wall_volume_velocity(None if name == "walls" else name.removeprefix("panel "))
 
 
+def _circuit(res) -> bool:
+    """A frequency response driven by a circuit (lp.Circuit)."""
+    from loudpy.plot.where import circuit_of
+    return circuit_of(res) is not None
+
+
+def _loads(res) -> bool:
+    """A circuit whose amplifier drives a load (not only an ideal filter block's input: no current drawn)."""
+    from loudpy.plot.where import circuit_of
+    c = circuit_of(res)
+    return c is not None and bool(c.loads())
+
+
+def over_names(each: list, names: list, dim: str):
+    """The same quantity read several times (on several parts, at each node of a circuit …) as one lp.Data over a
+    last dimension `dim` named by `names`."""
+    import numpy as np
+    from loudpy.results.data import Data
+    first = each[0]
+    for d, n in zip(each, names):
+        if d.dims != first.dims or any(not np.array_equal(d.coords[k], first.coords[k]) for k in first.dims):
+            raise ResultsError(f"{dim} {n!r}: not over the same {list(first.dims)} as {names[0]!r}")
+    return Data(np.stack([np.asarray(d.values) for d in each], axis=-1), {**first.coords, dim: np.array(names)},
+                first.quantity, label=first.label, meta=dict(first.meta, at=", ".join(map(str, names))))
+
+
+def _nodes(res) -> list[str]:
+    from loudpy.plot.where import circuit_of
+    return [n for n in circuit_of(res).nodes if n != "0"]
+
+
+def _circuit_parts(res) -> list[str]:
+    """The parts of the circuit, its coils first."""
+    from loudpy.plot.where import circuit_of
+    c = circuit_of(res)
+    coils = [x.name for x in c.coils]
+    return coils + [x.name for x in c.parts if x.name not in coils]
+
+
+def _input_impedance(res):
+    import numpy as np
+    with np.errstate(divide="ignore", invalid="ignore"):
+        z = res.input_impedance()
+    if not np.isfinite(np.asarray(z.values)).all():
+        raise ResultsError("the amplifier drives an ideal filter block (it draws no current): its load is the "
+                           "coil's impedance (quantity impedance), or a part's current (part current)")
+    return z
+
+
 TS_UNITS = dict(Re="Ω", Le="H·s^(1−n)", n="", Bl="T·m", fs="Hz", Mms="kg", Cms="m/N", Rms="kg/s", Qms="", Qes="",
                 Qts="", Sd="m²", Vas="m³")
 
@@ -217,6 +266,14 @@ QUANTITIES: dict[str, Quantity] = {
                                   lambda r, at, s: r.wall_displacement(
                                       None if _part(at) in (None, "walls") else _part(at).removeprefix("panel ")),
                                   where=("on",), reads="panel"),
+    "input impedance": Quantity("Input impedance (the amplifier's load)", _loads,
+                                lambda r, at, s: _input_impedance(r), where=()),
+    "node voltage": Quantity("Node voltage", _circuit, lambda r, at, s: over_names(
+                             [r.voltage(n) for n in _nodes(r)], _nodes(r), "circuit node"), where=()),
+    "part current": Quantity("Part current", _circuit, lambda r, at, s: over_names(
+                             [r.current(n) for n in _circuit_parts(r)], _circuit_parts(r), "circuit part"), where=()),
+    "transfer": Quantity("Transfer (a node's voltage over the source's)", _circuit, lambda r, at, s: over_names(
+                         [r.transfer(n) for n in _nodes(r)], _nodes(r), "circuit node"), where=()),
     "mode table": Quantity("Mode table", lambda r: kind(r) == "modes", lambda r, at, s: _mode_table(r), where=(),
                            view="table"),
     "thiele-small": Quantity("Thiele–Small parameters", _voltage_driven, lambda r, at, s: _thiele_small(r), where=(),
@@ -290,4 +347,4 @@ def transform(d, name: str):
     raise ResultsError(f"transform: one of {list(TRANSFORMS)}, got {name!r}")
 
 
-__all__ = ["COUPLED", "QUANTITIES", "Quantity", "TRANSFORMS", "quantities", "fields", "field_at", "transforms", "transform"]
+__all__ = ["over_names", "COUPLED", "QUANTITIES", "Quantity", "TRANSFORMS", "quantities", "fields", "field_at", "transforms", "transform"]

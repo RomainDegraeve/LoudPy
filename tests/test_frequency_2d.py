@@ -90,6 +90,20 @@ def test_redrive_2d(mesh_dir, tmp_path):
     res_a = lp.FrequencyResponse(model, drive=a).solve(freqs)
     direct = lp.FrequencyResponse(model, drive=b).solve(freqs)
     assert res_a.redrivable
+    from loudpy.plot.catalog import quantities                        # plotted: each node (a control), or all
+    from loudpy.plot.spec import PlotSpec
+    q = quantities(res_a)
+    assert {"node voltage", "part current", "transfer"} <= set(q) and "input impedance" not in q   # (a filter first)
+    one = PlotSpec(quantity="node voltage", at={"circuit node": "c"}).resolve(res_a)
+    assert [c.dim for c in one.controls] == ["circuit node"]
+    from loudpy.plot.spec import options
+    assert "map" not in options(res_a, {"quantity": "node voltage"})["view"]     # (a map's axes are numbers)
+    np.testing.assert_array_equal(one.data.values, res_a.voltage("c").values)
+    every = PlotSpec(quantity="node voltage", axes=["f", "circuit node"]).resolve(res_a)
+    assert every.data.dims == ("f", "circuit node") and every.controls == []
+    current = PlotSpec(quantity="part current").resolve(res_a)                  # (the coil first)
+    assert current.controls[0].values[0] == "vc"
+    np.testing.assert_array_equal(current.data.values, res_a.current("vc").values)
     res_a.save(tmp_path / "a.h5")
     for src in (res_a, lp.load(tmp_path / "a.h5")):
         again = src.redrive(b)

@@ -182,6 +182,17 @@ def test_cavity_elastic_walls(driver, mesh_dir, tmp_path):
     rms = PlotSpec.from_dict({"quantity": "wall displacement"}).evaluate(res)   # the walls' RMS u_n against f
     np.testing.assert_array_equal(rms.values, res.wall_displacement().values)
     assert places(res, "panel") == ["walls"]
+    from loudpy.plot.presets import presets                            # what moves the air, together: a curve each
+    ready = presets(res)
+    motion = PlotSpec.from_dict(ready["Wall motion: volume velocity"]).resolve(res)
+    assert motion.data.dims == ("f", "part") and list(motion.data.coords["part"]) == ["drivers", "walls"]
+    assert motion.controls == [] and motion.view == "curve"
+    np.testing.assert_array_equal(motion.data.values[:, 1], Q.values)
+    shaken = PlotSpec.from_dict(ready["Wall motion: RMS displacement"]).resolve(res)
+    np.testing.assert_array_equal(shaken.data.values[:, 0], rms.values)
+    import matplotlib.pyplot as plt
+    motion.plot()
+    plt.close("all")
     from loudpy.plot.scene3d import layered_view                     # the cavity in layers, its walls deformed
     from loudpy.plot.spec import options
     assert options(res, {"quantity": "field", "field": "p"})["view"] == ["field", "view3d"]
@@ -839,6 +850,22 @@ def test_circuit_drive(driver, mesh_dir, kind, tmp_path):
     np.testing.assert_allclose(Zc, volt.impedance().values, rtol=1e-8)
     np.testing.assert_allclose(res.voltage("c").values, lp_.response(freqs) * U * Zc / (Zc + 1.5), rtol=1e-8)
     np.testing.assert_allclose(res.transfer("f").values, lp_.response(freqs), rtol=1e-10)
+    from loudpy.plot.catalog import quantities                        # over its nodes, its parts (coils first)
+    from loudpy.plot.presets import presets
+    from loudpy.plot.spec import PlotSpec
+    assert {"node voltage", "part current", "transfer"} <= set(quantities(res)) and \
+        "input impedance" not in quantities(res)                     # (a filter block first: it draws no current)
+    for name, read, dim, at in (("node voltage", res.voltage, "circuit node", "c"),
+                                ("transfer", res.transfer, "circuit node", "f"),
+                                ("part current", res.current, "circuit part", "Rs")):
+        got = PlotSpec(quantity=name, at={dim: at}).resolve(res)
+        assert got.control(dim).values[got.control(dim).index] == at
+        np.testing.assert_array_equal(got.data.values, read(at).values)
+    assert set(PlotSpec(quantity="node voltage").evaluate(res).coords["circuit node"]) == {"a", "f", "c"}
+    assert PlotSpec(quantity="part current").evaluate(res).coords["circuit part"][0] == "vc"
+    assert {"Node voltage", "Part current", "Transfer"} <= set(presets(res))
+    z_in = PlotSpec(quantity="input impedance").evaluate(circ)       # (an amplifier into the coil: its load)
+    np.testing.assert_array_equal(z_in.values, circ.input_impedance().values)
     res.save(tmp_path / "circuit.h5")
     back = lp.load(tmp_path / "circuit.h5")
     np.testing.assert_allclose(back.input_impedance().values, res.input_impedance().values, rtol=1e-12)

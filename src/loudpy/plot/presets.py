@@ -12,7 +12,7 @@ change (every setting of a preset is a PlotSpec setting).
 from __future__ import annotations
 
 from loudpy.plot.catalog import fields, quantities
-from loudpy.plot.where import default, dim_of, is_scene, kinds
+from loudpy.plot.where import default, dim_of, is_scene, kinds, places
 
 
 def _candidates(res) -> list[tuple[str, dict]]:
@@ -91,6 +91,20 @@ def _candidates(res) -> list[tuple[str, dict]]:
         out.append(("Coil current", {"quantity": "coil current", "view": "curve", "style": dict(log)}))
     if "volume velocity" in q:                                        # (the drivers, the walls, a panel)
         out.append(("Volume velocity", {"quantity": "volume velocity", "view": "curve", "style": dict(log)}))
+        sources = places(res, "source")
+        if "walls" in sources:                                        # (all together: a curve each)
+            out.append(("Wall motion: volume velocity", {"quantity": "volume velocity", "view": "curve",
+                                                         "where": {"kind": "on", "name": sources},
+                                                         "axes": ["f", "part"], "style": dict(log)}))
+    if "wall displacement" in q:
+        out.append(("Wall motion: RMS displacement", {"quantity": "wall displacement", "view": "curve",
+                                                      "where": {"kind": "on", "name": places(res, "panel")},
+                                                      "axes": ["f", "part"], "style": dict(log)}))
+    if "input impedance" in q:                                        # (a circuit: its amplifier's load …)
+        out.append(("Input impedance", {"quantity": "input impedance", "view": "curve", "style": dict(log)}))
+    for name, title in (("node voltage", "Node voltage"), ("part current", "Part current"), ("transfer", "Transfer")):
+        if name in q:                                                 # (… a node, a part: the control)
+            out.append((title, {"quantity": name, "view": "curve", "style": {"xscale": "log", "show": "abs"}}))
     if "pressure" in q and pt_p and kind == "frequency":
         out.append(("Impulse response on the axis", {"quantity": "pressure", "where": pt_p, "transform": "impulse"}))
     if kind == "time" and "displacement" in q and pt_u:

@@ -36,7 +36,10 @@ def kinds(mesh_dir, tmp_path_factory):
     plate = plate_model()
     plate.mesh(folder / "plate.msh")
     sweep = lp.Sweep(lp.Modes(plate), "E", [1.9e11, 2.1e11]).solve(f_max=2000.0, f_min=10.0, n_per_shift=6)
-    return {"voltage": voltage, "modes": modes, "time": time, "sweep": sweep}
+    from loudpy.circuit import Coil, Inductor, Semi, Source
+    circuit = voltage.redrive(lp.Circuit(Source("amp", "a", U=2.83), Inductor("L", "a", "c", 5e-4),
+                                         Coil("vc", "c", "0", Semi(Re=8.0, Bl=7.0, Le=4e-4))))
+    return {"voltage": voltage, "circuit": circuit, "modes": modes, "time": time, "sweep": sweep}
 
 
 def _check(res, spec, seen, tmp_path):
@@ -84,13 +87,16 @@ def _silent(res, spec):
 OFFERED = {                                                  # the quantities each kind of result must offer
     "voltage": {"spl", "pressure", "displacement", "velocity", "acceleration", "impedance", "field"},   # (4 f:
     # no Thiele–Small fit — tests/test_derived_values plots its table)
+    "circuit": {"spl", "displacement", "impedance", "input impedance", "node voltage", "part current", "transfer",
+                "field"},
     "modes": {"displacement", "mode table", "field"},
     "time": {"displacement", "velocity", "acceleration", "field"},
     "sweep": {"displacement", "mode table", "field"},
 }
 
 
-@pytest.mark.parametrize("name", [pytest.param("voltage", marks=pytest.mark.slow), "modes", "time", "sweep"])
+@pytest.mark.parametrize("name", [pytest.param("voltage", marks=pytest.mark.slow),
+                                  pytest.param("circuit", marks=pytest.mark.slow), "modes", "time", "sweep"])
 def test_every_offered_spec_works(kinds, name, tmp_path):
     """Every spec offered resolves, draws and exports — strict: an error while offering or evaluating a choice is
     raised (it left the choice out without a word: a broken quantity looked "not offered"), and the quantities each
@@ -240,6 +246,8 @@ def test_presets_resolve_and_draw(kinds, tmp_path):
     import matplotlib.pyplot as plt
     expect = {"voltage": {"SPL on the axis", "Directivity (polar)", "Pressure and structure", "Impedance (Bode)",
                           "Impulse response on the axis", "Pressure field (rolling phase)"},
+              "circuit": {"SPL on the axis", "Impedance (Bode)", "Input impedance", "Node voltage", "Part current",
+                          "Transfer"},
               "modes": {"Mode shapes", "Mode shapes in 3D", "Displacement along the radiating surface"},
               "time": {"Spectrum at a point", "Velocity at a point", "Acceleration field with arrows"},
               "sweep": {"Mode shapes"}}

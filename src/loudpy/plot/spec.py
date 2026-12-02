@@ -41,7 +41,7 @@ import numpy as np
 from loudpy.errors import ResultsError
 from loudpy.plot import display
 from loudpy.plot.catalog import (COUPLED, QUANTITIES, STRICT, TRANSFORMS, Quantity, field_at, fields,  # noqa: F401
-                                 quantities, transform, transforms)
+                                 over_names, quantities, transform, transforms)
 from loudpy.plot.where import default as default_where
 from loudpy.results.quantities import pretty
 from loudpy.plot.where import PARTS, dim_of, is_scene, kinds, places, where  # noqa: F401  (re-exported)
@@ -51,7 +51,8 @@ VIEWS = ("curve", "map", "polar", "table", "field", "view3d", "bode", "nyquist",
 PHASES = tuple(float(x) for x in range(0, 360, 15))                  # the phase control's values [°]
 PLACE_DIMS = ("s", "angle", "node", "point", "r", "z", "x", "y", "u", "v")
 LABELS = {"f": "frequency", "t": "time", "mode": "mode", "s": "distance", "angle": "angle", "node": "node",
-          "run": "run", "phase": "phase", "point": "point"}
+          "run": "run", "phase": "phase", "point": "point", "part": "part", "circuit node": "node",
+          "circuit part": "part"}
 UNITS = {"f": "Hz", "t": "s", "s": "m", "angle": "°", "r": "m", "z": "m", "x": "m", "y": "m", "u": "m", "v": "m",
          "phase": "°"}
 
@@ -288,7 +289,7 @@ class PlotSpec:
         show_ = style.get("show")
         self._check_show(d, comp, show_)
         dims = [n for n in d.dims if n != "component" or comp == "vector"]
-        offered = ["table"] if q.view == "table" else views_for(dims, cplx, comp, _dim(res))   # (a table of numbers)
+        offered = _views(q, d, dims, cplx, comp, _dim(res))
         view = self.view or q.view or _default_view(dims, self.where)
         if not self.view and view not in offered:                     # (a plane's vector: no map, its curves)
             view = offered[0]
@@ -349,6 +350,9 @@ class PlotSpec:
         if self.where.get("kind") == "on" and any(n not in own and n not in places(res, q.reads) for n in names):
             raise ResultsError(f"{self.quantity}: {self.where.get('name')!r} is not a named part of the "
                                f"{q.reads or ''} mesh (parts: {places(res, q.reads)})")
+        if q.reads in PARTS and isinstance(self.where.get("name"), (list, tuple)):   # several parts: a curve each
+            each = [q.evaluate(res, where({**self.where, "name": n}, _dim(res)), self) for n in names]
+            return self._finish(res, over_names(each, names, "part"))
         return self._finish(res, q.evaluate(res, sel, self))
 
     def _finish(self, res, d):
@@ -506,6 +510,17 @@ class PlotSpec:
 
 
 # ── what applies: views, shows, every setting ────────────────────────────────
+def _views(q, d, dims, complex_: bool, component, dim: int) -> list[str]:
+    """The views of this quantity's data: a table of numbers its table; else views_for, without a map over named
+    values (circuit nodes, parts: a map's axes are numbers)."""
+    if q.view == "table":
+        return ["table"]
+    out = views_for(dims, complex_, component, dim)
+    if any(np.asarray(d.coords[n]).dtype.kind in "USO" for n in dims if n != "component"):
+        out = [v for v in out if v != "map"]
+    return out
+
+
 def views_for(dims, complex_: bool, component: str | None = None, dim: int = 2) -> list[str]:
     """The views data of these dimensions allow: curve and table (one or more dimensions), map (two), polar and
     balloon (over an angle; a balloon revolves an axisymmetric directivity), bode and nyquist (complex values over
@@ -632,7 +647,7 @@ def options(res, spec: dict | PlotSpec) -> dict:
         comp = PlotSpec._component(d, comp if comp in out["component"] else None)
     out["show"] = shows_for(d, comp)
     dims = [n for n in d.dims if n != "component" or comp == "vector"]
-    out["view"] = ["table"] if q.view == "table" else views_for(dims, display.is_complex(d), comp, _dim(run))
+    out["view"] = _views(q, d, dims, display.is_complex(d), comp, _dim(run))
     out["axes"] = [n for n in dims if n != "component"]
     return out
 

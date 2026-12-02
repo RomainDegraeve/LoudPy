@@ -106,6 +106,15 @@ PARTS = {"driver": "a driver (its coil, its impedance)", "source": "what moves t
          "panel": "the elastic walls, or one of their panels"}
 
 
+def circuit_of(res):
+    """The circuit a frequency response was driven by (loudpy.circuit.Circuit), None if none."""
+    meta = getattr(res, "meta", None) or {}
+    att = getattr(res, "attachments", None) or {}
+    if getattr(res, "kind", "") != "frequency" or not (meta.get("circuit") or "circuit" in att):
+        return None
+    return res.circuit.circuit
+
+
 def _parts(res, field: str) -> list[str]:
     """The parts a quantity read from a part takes (PARTS): a scene's drivers; what moves its air (the drivers, the
     walls, each panel); the walls and each panel — [] for results that have none to choose from."""
@@ -391,4 +400,4 @@ def _nearest(X, p) -> list:
     return [round(float(x), 6) for x in X[k]]
 
 
-__all__ = ["KINDS", "LABELS", "where", "kinds", "places", "default", "dim_of", "is_scene"]
+__all__ = ["circuit_of", "KINDS", "LABELS", "where", "kinds", "places", "default", "dim_of", "is_scene"]
