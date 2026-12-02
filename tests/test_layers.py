@@ -75,6 +75,25 @@ def test_no_new_cycles_between_packages():
     assert not gone, f"cycles gone (good): take them out of KNOWN: {[sorted(c) for c in gone]}"
 
 
+def test_plot_functions_not_hidden_by_their_modules():
+    """lp.plot.selection, .html and .animate stay functions when their modules (loudpy.plot.selection …) were
+    imported first — by another module, before lp.plot.selection was ever read."""
+    import subprocess
+    import sys
+    code = """
+import importlib
+for m in ("selection", "html", "animate"):
+    importlib.import_module("loudpy.plot." + m)
+import loudpy as lp
+import loudpy.plot.selection
+from loudpy.plot.selection import selection
+assert lp.plot.selection is selection and callable(lp.plot.html) and callable(lp.plot.animate)
+assert type(lp.plot.style).__name__ == "module"
+"""
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120)
+    assert out.returncode == 0, out.stderr[-2000:]
+
+
 def test_the_plot_data_layer_needs_no_matplotlib():
     """PlotSpec, its catalog, places, presets and ExportSpec load without matplotlib (an optional dependency): a
     document's plots are checked and exports written without it; drawing says what to install."""

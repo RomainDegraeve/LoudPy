@@ -288,7 +288,8 @@ def table_rows(d, digits: int = 5) -> tuple[list[str], list[list[str]]]:
         return [_coord_column(dims[0]), d.quantity.column()], [[fmt(a), fmt(b)] for a, b in zip(first, v)]
     if v.ndim == 2:
         second = d.coords[dims[1]]
-        head = [_coord_column(dims[0])] + [f"{d.quantity.name} @ {fmt(c)}" for c in second]
+        named = dims[1] in ("column", "parameter")                     # (a table of numbers: its columns' names)
+        head = [_coord_column(dims[0])] + [str(c) if named else f"{d.quantity.name} @ {fmt(c)}" for c in second]
         return head, [[fmt(a)] + [fmt(x) for x in row] for a, row in zip(first, v)]
     raise ValueError("a table of 1D or 2D data: fix the other dimensions first (at=…)")
 

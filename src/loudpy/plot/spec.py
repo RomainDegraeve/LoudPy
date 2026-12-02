@@ -295,7 +295,8 @@ class PlotSpec:
         if view not in offered:
             raise ResultsError(f"view {view!r} does not apply to {q.title.lower()} here (dimensions {dims}): "
                                f"views {offered}")
-        axes = list(self.axes) or _default_axes(dims, view, getattr(res, "kind", ""))
+        axes = list(self.axes) or ([d for d in dims if d != "component"] if q.view == "table" else   # (a table
+                                   _default_axes(dims, view, getattr(res, "kind", "")))        #  of numbers: whole)
         bad = [a for a in axes if a not in dims]
         if bad:
             raise ResultsError(f"axes {bad} are not dimensions of {self.quantity} here ({dims})")

@@ -224,6 +224,12 @@ def test_presets_of_each_kind_of_result(kinds, tmp_path):
                 assert t.allclose(lp.read_table(p), rtol=1e-7, atol=1e-12), (kind, name)
     table = presets(kinds["modes"])["Mode table"].gather(kinds["modes"])[0]
     assert list(table.entries.keys) == ["mode", "f [Hz]", "zeta", "Q", "m"] and not table.sheets
+    from loudpy.plot.draw import table_rows
+    from loudpy.plot.spec import PlotSpec
+    out = PlotSpec(quantity="mode table").resolve(kinds["modes"])      # (on screen: whole, a row per mode)
+    assert out.view == "table" and out.controls == []
+    head, rows = table_rows(out.data)
+    assert head[1:] == ["f [Hz]", "zeta", "Q", "m"] and len(rows) == len(table.entries.keys["mode"])
     frd = presets(kinds["voltage"])["Frequency response (FRD)"].write(kinds["voltage"], tmp_path / "frd")[0]
     rows = [ln.split() for ln in frd.read_text().splitlines() if not ln.startswith("*")]
     assert [float(r[0]) for r in rows] == FREQS and len(rows[0]) == 3

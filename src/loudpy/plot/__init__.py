@@ -48,6 +48,8 @@ lp.plot.style.reset() restores matplotlib's defaults.
 from __future__ import annotations
 
 import importlib
+import sys
+import types
 
 # the data layer — PlotSpec, its catalog of quantities and places, presets, style options: no matplotlib (a
 # document's plots are checked, exports written, the interface's forms filled without it)
@@ -86,6 +88,21 @@ def __getattr__(name: str):
     value = m if attr is None else getattr(m, attr)
     globals()[name] = value
     return value
+
+
+class _Package(types.ModuleType):
+    """loudpy.plot itself: lp.plot.selection, .html, .animate are functions, though modules of the same names exist
+    (loudpy.plot.selection …) — the import system sets a submodule on its package when it is first imported, which
+    would hide the function: the function is kept."""
+
+    def __setattr__(self, name, value):
+        attr = _DRAWING.get(name, (None, None))[1]
+        if attr is not None and isinstance(value, types.ModuleType) and value.__name__ == f"{__name__}.{name}":
+            value = getattr(value, attr)
+        super().__setattr__(name, value)
+
+
+sys.modules[__name__].__class__ = _Package
 
 
 def __dir__():
