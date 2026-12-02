@@ -68,20 +68,21 @@ class Document:
 
     # ── from objects ───────────────────────────────────────────────────────────────────────────────────────────────
     @classmethod
-    def of(cls, target, studies=None, name: str | None = None, folder=None, circuits=None) -> "Document":
-        """The document of an lp.Model or lp.Scene (and study nodes, and named circuits: {name: lp.Circuit or its
-        node}); paths kept absolute until save()."""
+    def of(cls, target, studies=None, name: str | None = None, folder=None, circuits=None, plots=None) -> "Document":
+        """The document of an lp.Model or lp.Scene (and study nodes, named circuits: {name: lp.Circuit or its node},
+        and the plots and exports kept with it: PlotSpec / ExportSpec dicts); paths kept absolute until save()."""
         import loudpy as lp
         studies = [copy.deepcopy(s) for s in (studies or [])]
         for s in studies:
             _check_study(s)
         circ = {str(k): (copy.deepcopy(c) if isinstance(c, dict) else schema.describe(c))
                 for k, c in (circuits or {}).items()}
+        kept = [copy.deepcopy(p) for p in (plots or [])]
         if isinstance(target, lp.Scene):
             return cls(name or "scene", scene=_describe_scene(target), studies=studies,
-                       folder=Path(folder) if folder else None, circuits=circ)
+                       folder=Path(folder) if folder else None, circuits=circ, plots=kept)
         return cls(name or Path(str(target.source.name).removesuffix("()")).stem, model=_describe_model(target),
-                   studies=studies, folder=Path(folder) if folder else None, circuits=circ)
+                   studies=studies, folder=Path(folder) if folder else None, circuits=circ, plots=kept)
 
     # ── files ──────────────────────────────────────────────────────────────────────────────────────────────────────
     def to_dict(self, folder=None) -> dict:

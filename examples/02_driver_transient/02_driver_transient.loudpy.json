@@ -1,0 +1,253 @@
+{
+ "format": "loudpy.document/1",
+ "name": "02_driver_transient",
+ "model": {
+  "type": "Model",
+  "params": {
+   "geometry": "../geometries/hpnew/HPNEW-driver.geo"
+  },
+  "items": [
+   {
+    "type": "Solid",
+    "params": {
+     "name": "cone",
+     "material": "Paper",
+     "mesh_size": null
+    }
+   },
+   {
+    "type": "Solid",
+    "params": {
+     "name": "coil",
+     "material": "Copper",
+     "mesh_size": null
+    }
+   },
+   {
+    "type": "Solid",
+    "params": {
+     "name": "surround",
+     "material": "Rubber",
+     "mesh_size": null
+    }
+   },
+   {
+    "type": "Solid",
+    "params": {
+     "name": "spider",
+     "material": "PhenolicCloth",
+     "mesh_size": null
+    }
+   },
+   {
+    "type": "Solid",
+    "params": {
+     "name": "former",
+     "material": "Kapton",
+     "mesh_size": null
+    }
+   },
+   {
+    "type": "Solid",
+    "params": {
+     "name": "glue",
+     "material": "SolidGlue",
+     "mesh_size": null
+    }
+   },
+   {
+    "type": "Solid",
+    "params": {
+     "name": "dustcap",
+     "material": "Polypropylene",
+     "mesh_size": null
+    }
+   },
+   {
+    "type": "Clamped",
+    "params": {
+     "name": "rims",
+     "on": {
+      "type": "Group",
+      "params": {
+       "labels": [
+        "surround_rim",
+        "spider_rim"
+       ]
+      }
+     }
+    }
+   },
+   {
+    "type": "Clamped",
+    "params": {
+     "name": "axis",
+     "dofs": "r"
+    }
+   },
+   {
+    "type": "Coil",
+    "params": {
+     "name": "coil_drive"
+    }
+   },
+   {
+    "type": "Selection",
+    "params": {
+     "name": "wet_front"
+    }
+   }
+  ]
+ },
+ "plots": [
+  {
+   "name": "dustcap_displacement",
+   "quantity": "displacement",
+   "where": {
+    "kind": "point",
+    "point": [
+     0.0,
+     0.013
+    ]
+   },
+   "component": "z",
+   "result": "burst",
+   "study": "burst"
+  },
+  {
+   "name": "dustcap_velocity",
+   "quantity": "velocity",
+   "where": {
+    "kind": "point",
+    "point": [
+     0.0,
+     0.013
+    ]
+   },
+   "component": "z",
+   "result": "burst",
+   "study": "burst"
+  },
+  {
+   "name": "dustcap_spectrum",
+   "quantity": "displacement",
+   "where": {
+    "kind": "point",
+    "point": [
+     0.0,
+     0.013
+    ]
+   },
+   "component": "z",
+   "transform": "spectrum",
+   "style": {
+    "show": "db",
+    "xscale": "log"
+   },
+   "result": "burst",
+   "study": "burst"
+  },
+  {
+   "name": "structure_deformed",
+   "quantity": "field",
+   "field": "u",
+   "style": {
+    "deform": true
+   },
+   "at": {
+    "t": 0.006
+   },
+   "result": "burst",
+   "study": "burst"
+  },
+  {
+   "name": "acceleration_with_arrows",
+   "quantity": "field",
+   "field": "a",
+   "component": "vector",
+   "style": {
+    "deform": true
+   },
+   "at": {
+    "t": 0.006
+   },
+   "result": "burst",
+   "study": "burst"
+  },
+  {
+   "name": "dustcap_displacement_table",
+   "quantity": "displacement",
+   "where": {
+    "kind": "point",
+    "point": [
+     0.0,
+     0.013
+    ]
+   },
+   "component": "z",
+   "view": "table",
+   "result": "burst",
+   "study": "burst",
+   "export": {
+    "format": "CSV",
+    "file": "dustcap_displacement"
+   }
+  },
+  {
+   "name": "structure_animation",
+   "quantity": "field",
+   "field": "u",
+   "view": "field",
+   "result": "burst",
+   "study": "burst",
+   "export": {
+    "format": "PVD series (ParaView)",
+    "file": "structure",
+    "entries": "every entry"
+   }
+  }
+ ],
+ "studies": [
+  {
+   "name": "burst",
+   "type": "Transient",
+   "params": {
+    "drive": {
+     "type": "Force",
+     "params": {
+      "amplitude": {
+       "type": "signals.burst",
+       "params": {
+        "f": 600.0,
+        "cycles": 5,
+        "fs": 48000,
+        "amplitude": 2.0,
+        "duration": 0.03
+       }
+      }
+     }
+    },
+    "rho_inf": 0.9,
+    "nr_tol": 1e-06,
+    "nr_max_iter": 10,
+    "output": {
+     "type": "Output",
+     "params": {
+      "fields": [
+       "u",
+       "v",
+       "a"
+      ],
+      "every": 4,
+      "probes": {
+       "dustcap": [
+        0.0,
+        0.013
+       ]
+      }
+     }
+    }
+   }
+  }
+ ]
+}

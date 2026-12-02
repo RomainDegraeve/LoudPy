@@ -16,7 +16,9 @@ woofer's modes).
     python3 examples/07_vented_box_shells/run.py            the two sweeps
     python3 examples/07_vented_box_shells/run.py --smoke    five frequencies
 
-What this produces: results/07_vented_box_shells/{wall_modes, elastic, rigid}_<stamp>.h5, meshes/, the figures of
+What this produces: two simulations the interface opens (written when this runs: the woofer is example 01's
+result), 07_vented_box_shells_elastic.loudpy.json and …_rigid.loudpy.json, their results
+results/07_vented_box_shells_elastic/{wall_modes, elastic}_<stamp>.h5 and …_rigid/rigid_<stamp>.h5, meshes/, the figures of
 PLOTS and the comparisons below in plots/, their data in exports/.
 """
 import sys
@@ -120,6 +122,21 @@ def compare(elastic, rigid, modes):
     return worst
 
 
+def documents(rigid_scene=None) -> list:
+    """The two simulations as documents — the box with elastic walls (their modes, its response), the same box rigid
+    (its response) — each scene, its studies' settings as data, its plots; written when this script runs (the woofer
+    is example 01's newest result); the studies run from them."""
+    from loudpy import schema
+    drive = schema.describe(DRIVE)
+    freqs = [float(f) for f in FREQS]
+    elastic = [{"name": "wall_modes", "type": "Modes", "params": {"physics": "walls", "f_max": WALLS["f_max"]}},
+               {"name": "elastic", "type": "FrequencyResponse", "params": {"drive": drive, "freqs": freqs}}]
+    rigid = [{"name": "rigid", "type": "FrequencyResponse", "params": {"drive": drive, "freqs": freqs}}]
+    return [lp.Document.of(scene, studies=elastic, plots=PLOTS, name="07_vented_box_shells_elastic"),
+            lp.Document.of(rigid_scene if rigid_scene is not None else make_scene(elastic=False), studies=rigid,
+                           name="07_vented_box_shells_rigid")]
+
+
 if __name__ == "__main__":
     if "--smoke" in sys.argv:
         FREQS = np.array([40.0, 62.0, 150.0, 400.0, 900.0])
@@ -128,16 +145,19 @@ if __name__ == "__main__":
     print(f"port tuning (Helmholtz estimate): {PORT.tuning(W * H * D):.1f} Hz")
     scene.mesh(HERE / "meshes")
     print(scene)
-    walls = lp.Modes(scene, physics="walls")
-    modes = walls.solve(f_max=WALLS["f_max"])
+    rigid_scene = make_scene(elastic=False)
+    elastic_doc, rigid_doc = documents(rigid_scene)
+    for doc in (elastic_doc, rigid_doc):
+        doc.save(HERE / f"{doc.name}.loudpy.json")
+    walls, settings = elastic_doc.study("wall_modes", scene)
+    modes = walls.solve(**settings)
     modes.save(lp.result_path(HERE, "wall_modes", walls))
     print("wall modes [Hz]:", np.round(modes.frequencies[:12], 0))
-    study = lp.FrequencyResponse(scene, drive=DRIVE)
-    elastic = study.solve(FREQS, store=lp.result_path(HERE, "elastic", study))
-    rigid_scene = make_scene(elastic=False)
+    study, settings = elastic_doc.study("elastic", scene)
+    elastic = study.solve(**settings, store=lp.result_path(HERE, "elastic", study))
     rigid_scene.mesh(HERE / "meshes")
-    study_r = lp.FrequencyResponse(rigid_scene, drive=DRIVE)
-    rigid = study_r.solve(FREQS, store=lp.result_path(HERE, "rigid", study_r))
+    study_r, settings = rigid_doc.study("rigid", rigid_scene)
+    rigid = study_r.solve(**settings, store=lp.result_path(HERE, "rigid", study_r))
     lp.plot.save_plots(elastic, PLOTS, HERE / "plots",
                        exports=HERE / "exports")
     worst = compare(elastic, rigid, modes)

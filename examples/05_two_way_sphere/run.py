@@ -19,7 +19,8 @@ condition (DtN). Needs examples 01, 03 and 04 (the drivers' modes, their baffled
     python3 examples/05_two_way_sphere/run.py            the 3D sweep (about 7 min) and the full-band estimate
     python3 examples/05_two_way_sphere/run.py --smoke    five frequencies
 
-What this produces: results/05_two_way_sphere/sphere_<stamp>.h5, meshes/ (each band, the inside airs), the plots
+What this produces: 05_two_way_sphere.loudpy.json (the simulation the interface opens; written when this runs: its drivers
+are example 01's result), results/05_two_way_sphere/sphere_<stamp>.h5, meshes/ (each band, the inside airs), the plots
 and exports of PLOTS (plots/, exports/), two_way_full_band.pdf / .csv.
 """
 import sys
@@ -100,6 +101,15 @@ def full_band():
                header="f [Hz], woofer [dB], tweeter [dB], sum [dB] (1 m, 2.83 V)", comments="")
 
 
+def documents() -> list:
+    """The simulation as a document (the scene, the crossover named in it, the study's settings as data, the plots);
+    written when this script runs (its drivers' modes are example 01's newest result); the study runs from it."""
+    study = {"name": "sphere", "type": "FrequencyResponse",
+             "params": {"drive": {"type": "CircuitRef", "params": {"name": "crossover"}},
+                        "freqs": [float(f) for f in FREQS]}}
+    return [lp.Document.of(scene, studies=[study], circuits={"crossover": DRIVE}, plots=PLOTS, name="05_two_way_sphere")]
+
+
 if __name__ == "__main__":
     if "--smoke" in sys.argv:
         FREQS = np.array([50.0, 150.0, 400.0, 900.0, 1800.0])
@@ -107,8 +117,10 @@ if __name__ == "__main__":
     full_band()
     scene.mesh(HERE / "meshes")
     print(scene)
-    study = lp.FrequencyResponse(scene, drive=DRIVE)
-    res = study.solve(FREQS, store=lp.result_path(HERE, "sphere", study))
+    (doc,) = documents()
+    doc.save(HERE / f"{doc.name}.loudpy.json")
+    study, settings = doc.study("sphere", scene)
+    res = study.solve(**settings, store=lp.result_path(HERE, "sphere", study))
     print(res)
     lp.plot.save_plots(res, PLOTS, HERE / "plots",
                        exports=HERE / "exports")

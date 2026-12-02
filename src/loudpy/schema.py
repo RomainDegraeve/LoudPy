@@ -277,7 +277,8 @@ def _model_blocks() -> list[Block]:
             NAME, ON, MATERIAL,
             _p("damping", "block", help="Rayleigh: fitted to the material's loss factor · Hysteretic · Undamped",
                group="Material", of="damping"),
-            MESH,
+            replace(MESH, help="largest element size in these domains; empty: three elements across the thickness "
+                    "of each part", optional=True),
             RHO, _p("E", "number", "Pa", "Young's modulus; empty: the material's", "Overrides", optional=True, min=0),
             _p("nu", "number", help="Poisson's ratio; empty: the material's", group="Overrides", optional=True,
                min=-1, max=0.5)]),

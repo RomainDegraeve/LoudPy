@@ -15,8 +15,9 @@ there is a modal driver).
 
     python3 examples/01_driver_modes/run.py          about 2 min
 
-What this produces: results/01_driver_modes/modes_<stamp>.h5 (the modes of each order), meshes/woofer.msh, and the
-plots and exports of PLOTS (plots/, exports/).
+What this produces: 01_driver_modes.loudpy.json (the simulation: its model, study and plots — what the interface
+opens), results/01_driver_modes/modes_<stamp>.h5 (the modes of each order), meshes/woofer.msh, and the plots and
+exports of PLOTS (plots/, exports/).
 """
 import sys
 from pathlib import Path
@@ -46,11 +47,23 @@ PLOTS = [{"name": "mode_shapes", "quantity": "field", "field": "u", "style": {"d
          {"name": "mode_shapes_vtu", "quantity": "field", "field": "u", "view": "field", "result": "modes",
           "export": {"format": "VTU (ParaView)", "file": "mode_shapes", "entries": "this one"}}]
 
+
+
+def documents() -> list:
+    """The simulation as a document: the model, its study (its settings as data) and its plots — written next to this
+    script when it runs; the study runs from it, so the document always says what was computed."""
+    study = {"name": "modes", "type": "Modes",
+             "params": {"f_min": F_MIN, "f_max": F_MAX, "orders": ORDERS, "n_per_shift": 30}}
+    return [lp.Document.of(model, studies=[study], plots=PLOTS, name="01_driver_modes")]
+
+
 if __name__ == "__main__":
+    (doc,) = documents()
+    doc.save(HERE / f"{doc.name}.loudpy.json")
     model.mesh(str(HERE / "meshes" / "woofer.msh"))
     print(model)
-    study = lp.Modes(model)
-    modes = study.solve(f_min=F_MIN, f_max=F_MAX, orders=ORDERS, n_per_shift=30)
+    study, settings = doc.study("modes", model)
+    modes = study.solve(**settings)
     print(modes, {m: len(modes.order(m)) for m in modes.orders})
     path = study.save(HERE, name="modes")
     print(f"saved → {path}")

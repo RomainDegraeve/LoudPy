@@ -15,7 +15,8 @@ comparison is written as a figure and a table.
 
     python3 examples/03_driver_in_baffle/run.py          about 6 min (both)
 
-What this produces: results/03_driver_in_baffle/dtn_<stamp>.h5 and pml_<stamp>.h5, meshes/<dtn|pml>/ (each band),
+What this produces: two simulations the interface opens, 03_driver_in_baffle_dtn.loudpy.json and …_pml.loudpy.json,
+their results results/03_driver_in_baffle_dtn/dtn_<stamp>.h5 and …_pml/pml_<stamp>.h5, meshes/<dtn|pml>/ (each band),
 the plots and exports of PLOTS, and dtn_vs_pml.pdf / .csv (SPL on the axis at 20 cm and the difference) and
 spl_at_1m.csv (the far field 1 m in front, for example 05).
 """
@@ -100,11 +101,24 @@ def compare(results):
     return np.abs(spl["pml"] - spl["dtn"])
 
 
+def documents() -> list:
+    """The two simulations as documents (each model, its study's settings as data, its plots), written next to this
+    script when it runs; the studies run from them."""
+    from loudpy import schema
+    drive = schema.describe(lp.Voltage(VOLTS, motor=WOOFER_MOTOR))
+    return [lp.Document.of(m, studies=[{"name": t, "type": "FrequencyResponse",
+                                        "params": {"drive": drive, "freqs": [float(f) for f in FREQS],
+                                                   "remesh": schema.describe(remesh(t))}}],
+                           plots=[p for p in PLOTS if p["study"] == t], name=f"03_driver_in_baffle_{t}")
+            for t, m in MODELS.items()]
+
+
 if __name__ == "__main__":
     stored = {}
-    for t, m in MODELS.items():
-        study = lp.FrequencyResponse(m, drive=lp.Voltage(VOLTS, motor=WOOFER_MOTOR))
-        study.solve(FREQS, remesh=remesh(t))
+    for doc, (t, m) in zip(documents(), MODELS.items()):
+        doc.save(HERE / f"{doc.name}.loudpy.json")
+        study, settings = doc.study(t, m)
+        study.solve(**settings)
         stored[t] = lp.load(study.save(HERE, name=t))
         lp.plot.save_plots(stored[t], [p for p in PLOTS if p["result"] == t], HERE / "plots",
                            exports=HERE / "exports")

@@ -258,7 +258,7 @@ Selects domain groups; fills them with solid; physics: structure; key parameter:
      - number
      - m
      - ``0.002``
-     - largest element size in these domains Range: > 0.
+     - largest element size in these domains; empty: three elements across the thickness of each part Range: > 0.
    * - ``rho``
      - number
      - kg/m³

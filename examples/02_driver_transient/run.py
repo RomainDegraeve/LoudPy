@@ -8,13 +8,12 @@ structure every 4 steps (12 kHz, enough for the snapshots and an animation).
 
     python3 examples/02_driver_transient/run.py          about 5 min
 
-What this produces: results/02_driver_transient/burst_<stamp>.h5, meshes/woofer.msh, the plots and exports of PLOTS
-(plots/, exports/).
+What this produces: 02_driver_transient.loudpy.json (the simulation the interface opens), results/02_driver_transient/
+burst_<stamp>.h5, meshes/woofer.msh, the plots and exports of PLOTS (plots/, exports/).
 """
 import sys
 from pathlib import Path
 
-import numpy as np
 
 import loudpy as lp
 
@@ -27,11 +26,8 @@ FS = 48_000                           # sampling rate [Hz]
 F0, CYCLES, PEAK = 600.0, 5, 2.0      # the burst: frequency [Hz], cycles, peak force [N]
 T_END = 0.030                         # [s]
 
-t = np.arange(int(T_END * FS)) / FS
-n_burst = int(CYCLES / F0 * FS)
-window = np.zeros_like(t)
-window[:n_burst] = np.sin(np.pi * np.arange(n_burst) / n_burst) ** 2          # Hann
-SIGNAL = PEAK * window * np.sin(2 * np.pi * F0 * t)
+BURST = {"type": "signals.burst", "params": {"f": F0, "cycles": CYCLES, "fs": FS, "amplitude": PEAK,
+                                              "duration": T_END}}     # lp.signals.burst(F0, cycles=…): Hann window
 
 model = woofer_model().add(lp.Selection("wet_front"))
 DUSTCAP = {"kind": "point", "point": [0.0, 0.013]}
@@ -52,11 +48,24 @@ PLOTS = [{"name": "dustcap_displacement", "quantity": "displacement", "where": D
           "study": "burst",
           "export": {"format": "PVD series (ParaView)", "file": "structure", "entries": "every entry"}}]
 
+
+
+def documents() -> list:
+    """The simulation as a document (the model, the study's settings as data, the plots), written next to this script
+    when it runs; the study runs from it."""
+    output = {"type": "Output", "params": {"fields": ["u", "v", "a"], "every": 4, "probes": {"dustcap": [0.0, 0.013]}}}
+    study = {"name": "burst", "type": "Transient",
+             "params": {"drive": {"type": "Force", "params": {"amplitude": BURST}}, "rho_inf": 0.9, "nr_tol": 1e-6,
+                        "nr_max_iter": 10, "output": output}}
+    return [lp.Document.of(model, studies=[study], plots=PLOTS, name="02_driver_transient")]
+
+
 if __name__ == "__main__":
+    (doc,) = documents()
+    doc.save(HERE / f"{doc.name}.loudpy.json")
     model.mesh(str(HERE / "meshes" / "woofer.msh"))
-    study = lp.Transient(model, drive=lp.Force(SIGNAL, fs=FS), rho_inf=0.9, nr_tol=1e-6, nr_max_iter=10)
-    output = lp.Output(fields=["u", "v", "a"], every=4, probes={"dustcap": (0.0, 0.013)})
-    res = study.solve(output=output)
+    study, settings = doc.study("burst", model)
+    res = study.solve(**settings)
     print(res)
     path = study.save(HERE, name="burst", f0=F0, cycles=CYCLES, peak=PEAK)
     lp.plot.save_plots(lp.load(path), PLOTS, HERE / "plots",

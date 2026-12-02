@@ -1,0 +1,401 @@
+{
+ "format": "loudpy.document/1",
+ "name": "04_tweeter_baffle",
+ "model": {
+  "type": "Model",
+  "params": {
+   "geometry": {
+    "type": "InBaffle",
+    "params": {
+     "driver": "../geometries/tweeter/dome25.geo",
+     "at": 0.0,
+     "inner_radius": 0.016625,
+     "thickness": 0.001,
+     "truncation": "dtn",
+     "radius": 0.1
+    }
+   }
+  },
+  "items": [
+   {
+    "type": "Solid",
+    "params": {
+     "name": "dome",
+     "material": {
+      "type": "Material",
+      "params": {
+       "name": "CoatedFabric",
+       "rho": 1100.0,
+       "E": 1200000000.0,
+       "nu": 0.35,
+       "rayleigh": [
+        226.0,
+        9.5e-07
+       ]
+      }
+     },
+     "mesh_size": null
+    }
+   },
+   {
+    "type": "Solid",
+    "params": {
+     "name": "surround",
+     "material": {
+      "type": "Material",
+      "params": {
+       "name": "CoatedFabric",
+       "rho": 1100.0,
+       "E": 1200000000.0,
+       "nu": 0.35,
+       "rayleigh": [
+        226.0,
+        9.5e-07
+       ]
+      }
+     },
+     "mesh_size": null
+    }
+   },
+   {
+    "type": "Solid",
+    "params": {
+     "name": "former",
+     "material": "Kapton",
+     "mesh_size": null
+    }
+   },
+   {
+    "type": "Solid",
+    "params": {
+     "name": "coil",
+     "material": "Copper",
+     "mesh_size": null
+    }
+   },
+   {
+    "type": "Solid",
+    "params": {
+     "name": "glue",
+     "material": "SolidGlue",
+     "mesh_size": null
+    }
+   },
+   {
+    "type": "Air",
+    "params": {
+     "name": "air",
+     "mesh_size": 0.005
+    }
+   },
+   {
+    "type": "Clamped",
+    "params": {
+     "name": "rim",
+     "on": "surround_rim"
+    }
+   },
+   {
+    "type": "Clamped",
+    "params": {
+     "name": "axis",
+     "dofs": "r"
+    }
+   },
+   {
+    "type": "Coil",
+    "params": {
+     "name": "coil_drive"
+    }
+   },
+   {
+    "type": "FluidStructure",
+    "params": {
+     "name": "wet",
+     "on": {
+      "type": "Interface",
+      "params": {
+       "a": {
+        "type": "Group",
+        "params": {
+         "labels": [
+          "dome",
+          "surround",
+          "former",
+          "coil",
+          "glue"
+         ]
+        }
+       },
+       "b": {
+        "type": "Group",
+        "params": {
+         "labels": [
+          "air"
+         ]
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "type": "Radiation",
+    "params": {
+     "name": "dtn"
+    }
+   }
+  ]
+ },
+ "plots": [
+  {
+   "name": "spl_on_the_axis",
+   "quantity": "spl",
+   "where": {
+    "kind": "point",
+    "point": [
+     0.0,
+     0.08
+    ]
+   },
+   "style": {
+    "xscale": "log"
+   },
+   "result": "baffle",
+   "study": "baffle"
+  },
+  {
+   "name": "impedance",
+   "quantity": "impedance",
+   "style": {
+    "xscale": "log"
+   },
+   "result": "baffle",
+   "study": "baffle"
+  },
+  {
+   "name": "directivity_map",
+   "quantity": "spl",
+   "where": {
+    "kind": "arc",
+    "radius": 0.08,
+    "from": 0.0,
+    "to": 90.0,
+    "step": 2.0,
+    "center": [
+     0.0,
+     0.0
+    ]
+   },
+   "view": "map",
+   "style": {
+    "mirror": true
+   },
+   "result": "baffle",
+   "study": "baffle"
+  },
+  {
+   "name": "pressure_field_10kHz",
+   "quantity": "field",
+   "field": "p",
+   "style": {
+    "show": "instant"
+   },
+   "at": {
+    "f": 10000.0
+   },
+   "result": "baffle",
+   "study": "baffle"
+  },
+  {
+   "name": "dome_deformed_15kHz",
+   "quantity": "field",
+   "field": "p+u",
+   "style": {
+    "deform": true
+   },
+   "at": {
+    "f": 15000.0
+   },
+   "result": "baffle",
+   "study": "baffle"
+  },
+  {
+   "name": "spl_on_the_axis_table",
+   "quantity": "spl",
+   "where": {
+    "kind": "point",
+    "point": [
+     0.0,
+     0.08
+    ]
+   },
+   "view": "table",
+   "result": "baffle",
+   "study": "baffle",
+   "export": {
+    "format": "CSV",
+    "file": "spl_on_the_axis"
+   }
+  }
+ ],
+ "studies": [
+  {
+   "name": "baffle",
+   "type": "FrequencyResponse",
+   "params": {
+    "drive": {
+     "type": "Voltage",
+     "params": {
+      "amplitude": 2.83,
+      "motor": {
+       "type": "circuit.Semi",
+       "params": {
+        "Re": 6.0,
+        "Bl": 3.0,
+        "Le": 5e-05,
+        "n": 0.9
+       }
+      }
+     }
+    },
+    "freqs": [
+     200.0,
+     208.0,
+     216.0,
+     224.0,
+     233.0,
+     242.0,
+     252.0,
+     262.0,
+     272.0,
+     283.0,
+     294.0,
+     305.0,
+     317.0,
+     329.0,
+     342.0,
+     356.0,
+     370.0,
+     384.0,
+     399.0,
+     415.0,
+     431.0,
+     448.0,
+     465.0,
+     483.0,
+     502.0,
+     522.0,
+     542.0,
+     564.0,
+     586.0,
+     609.0,
+     632.0,
+     657.0,
+     683.0,
+     710.0,
+     737.0,
+     766.0,
+     796.0,
+     827.0,
+     860.0,
+     893.0,
+     928.0,
+     965.0,
+     1002.0,
+     1042.0,
+     1082.0,
+     1125.0,
+     1169.0,
+     1214.0,
+     1262.0,
+     1311.0,
+     1363.0,
+     1416.0,
+     1471.0,
+     1529.0,
+     1589.0,
+     1651.0,
+     1715.0,
+     1783.0,
+     1852.0,
+     1925.0,
+     2000.0,
+     2078.0,
+     2160.0,
+     2244.0,
+     2332.0,
+     2423.0,
+     2518.0,
+     2616.0,
+     2719.0,
+     2825.0,
+     2936.0,
+     3050.0,
+     3170.0,
+     3294.0,
+     3423.0,
+     3557.0,
+     3696.0,
+     3840.0,
+     3991.0,
+     4147.0,
+     4309.0,
+     4477.0,
+     4653.0,
+     4835.0,
+     5024.0,
+     5220.0,
+     5425.0,
+     5637.0,
+     5857.0,
+     6086.0,
+     6325.0,
+     6572.0,
+     6829.0,
+     7096.0,
+     7374.0,
+     7662.0,
+     7962.0,
+     8274.0,
+     8597.0,
+     8934.0,
+     9283.0,
+     9646.0,
+     10024.0,
+     10416.0,
+     10823.0,
+     11247.0,
+     11687.0,
+     12144.0,
+     12619.0,
+     13113.0,
+     13626.0,
+     14159.0,
+     14713.0,
+     15288.0,
+     15887.0,
+     16508.0,
+     17154.0,
+     17825.0,
+     18522.0,
+     19247.0,
+     20000.0
+    ],
+    "remesh": {
+     "type": "PerWavelength",
+     "params": {
+      "bands": [
+       200.0,
+       2000.0,
+       6000.0,
+       12000.0
+      ],
+      "air_max_size": 0.005,
+      "folder": "meshes"
+     }
+    }
+   }
+  }
+ ]
+}

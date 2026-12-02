@@ -12,7 +12,8 @@ surround in one piece, its flange on the baffle; the coil former glued under the
 
     python3 examples/04_tweeter/run.py            about 3 min
 
-What this produces: results/04_tweeter/modes_<stamp>.h5 and baffle_<stamp>.h5, meshes/ (the parts, each band's
+What this produces: two simulations the interface opens, 04_tweeter_modes.loudpy.json and 04_tweeter_baffle.loudpy.json,
+their results results/04_tweeter_modes/modes_<stamp>.h5 and results/04_tweeter_baffle/baffle_<stamp>.h5, meshes/ (the parts, each band's
 air), the plots and exports of PLOTS (plots/, exports/), and spl_at_1m.csv (on the axis,
 1 m from the baffle: the far field by the Kirchhoff–Helmholtz integral, res.far_field).
 """
@@ -64,17 +65,33 @@ def spl_at_1m(res):
     return 20 * np.log10(np.abs(np.asarray(p.values)).ravel() / np.sqrt(2) / 2e-5)
 
 
+def documents() -> list:
+    """The two simulations as documents — the tweeter's modes, the tweeter in its baffle — (each model, its study's
+    settings as data, its plots), written next to this script when it runs; the studies run from them."""
+    from loudpy import schema
+    modes = {"name": "modes", "type": "Modes",
+             "params": {"f_min": 200.0, "f_max": 25000.0, "orders": ORDERS, "n_per_shift": 10}}
+    baffle = {"name": "baffle", "type": "FrequencyResponse",
+              "params": {"drive": schema.describe(lp.Voltage(VOLTS, motor=TWEETER_MOTOR)),
+                         "freqs": [float(f) for f in FREQS], "remesh": schema.describe(remesh)}}
+    return [lp.Document.of(modes_model, studies=[modes], plots=PLOTS[:2], name="04_tweeter_modes"),
+            lp.Document.of(baffle_model, studies=[baffle], plots=PLOTS[2:], name="04_tweeter_baffle")]
+
+
 if __name__ == "__main__":
+    modes_doc, baffle_doc = documents()
+    for doc in (modes_doc, baffle_doc):
+        doc.save(HERE / f"{doc.name}.loudpy.json")
     modes_model.mesh(str(HERE / "meshes" / "tweeter.msh"))
-    study = lp.Modes(modes_model)
-    modes = study.solve(f_min=200.0, f_max=25000.0, orders=ORDERS, n_per_shift=10)
+    study, settings = modes_doc.study("modes", modes_model)
+    modes = study.solve(**settings)
     print(modes, {m: len(modes.order(m)) for m in modes.orders})
     path = study.save(HERE, name="modes")
     lp.plot.save_plots(lp.load(path), PLOTS[:2], HERE / "plots",
                        exports=HERE / "exports")
 
-    study = lp.FrequencyResponse(baffle_model, drive=lp.Voltage(VOLTS, motor=TWEETER_MOTOR))
-    res = study.solve(FREQS, remesh=remesh)
+    study, settings = baffle_doc.study("baffle", baffle_model)
+    res = study.solve(**settings)
     path = study.save(HERE, name="baffle")
     stored = lp.load(path)
     lp.plot.save_plots(stored, PLOTS[2:], HERE / "plots",

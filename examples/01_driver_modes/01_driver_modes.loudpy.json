@@ -1,0 +1,187 @@
+{
+ "format": "loudpy.document/1",
+ "name": "01_driver_modes",
+ "model": {
+  "type": "Model",
+  "params": {
+   "geometry": "../geometries/hpnew/HPNEW-driver.geo"
+  },
+  "items": [
+   {
+    "type": "Solid",
+    "params": {
+     "name": "cone",
+     "material": "Paper",
+     "mesh_size": null
+    }
+   },
+   {
+    "type": "Solid",
+    "params": {
+     "name": "coil",
+     "material": "Copper",
+     "mesh_size": null
+    }
+   },
+   {
+    "type": "Solid",
+    "params": {
+     "name": "surround",
+     "material": "Rubber",
+     "mesh_size": null
+    }
+   },
+   {
+    "type": "Solid",
+    "params": {
+     "name": "spider",
+     "material": "PhenolicCloth",
+     "mesh_size": null
+    }
+   },
+   {
+    "type": "Solid",
+    "params": {
+     "name": "former",
+     "material": "Kapton",
+     "mesh_size": null
+    }
+   },
+   {
+    "type": "Solid",
+    "params": {
+     "name": "glue",
+     "material": "SolidGlue",
+     "mesh_size": null
+    }
+   },
+   {
+    "type": "Solid",
+    "params": {
+     "name": "dustcap",
+     "material": "Polypropylene",
+     "mesh_size": null
+    }
+   },
+   {
+    "type": "Clamped",
+    "params": {
+     "name": "rims",
+     "on": {
+      "type": "Group",
+      "params": {
+       "labels": [
+        "surround_rim",
+        "spider_rim"
+       ]
+      }
+     }
+    }
+   },
+   {
+    "type": "Clamped",
+    "params": {
+     "name": "axis",
+     "dofs": "r"
+    }
+   },
+   {
+    "type": "Coil",
+    "params": {
+     "name": "coil_drive"
+    }
+   },
+   {
+    "type": "Selection",
+    "params": {
+     "name": "wet_front"
+    }
+   }
+  ]
+ },
+ "plots": [
+  {
+   "name": "mode_shapes",
+   "quantity": "field",
+   "field": "u",
+   "style": {
+    "deform": true
+   },
+   "result": "modes",
+   "study": "modes"
+  },
+  {
+   "name": "mode_shapes_with_arrows",
+   "quantity": "field",
+   "field": "u",
+   "component": "vector",
+   "style": {
+    "deform": true
+   },
+   "result": "modes",
+   "study": "modes"
+  },
+  {
+   "name": "displacement_along_the_cone",
+   "quantity": "displacement",
+   "where": {
+    "kind": "on",
+    "name": "wet_front"
+   },
+   "component": "z",
+   "axes": [
+    "s"
+   ],
+   "style": {
+    "show": "real"
+   },
+   "result": "modes",
+   "study": "modes"
+  },
+  {
+   "name": "displacement_along_the_cone_table",
+   "quantity": "displacement",
+   "where": {
+    "kind": "on",
+    "name": "wet_front"
+   },
+   "component": "z",
+   "view": "table",
+   "result": "modes",
+   "study": "modes",
+   "export": {
+    "format": "CSV",
+    "file": "displacement_along_the_cone"
+   }
+  },
+  {
+   "name": "mode_shapes_vtu",
+   "quantity": "field",
+   "field": "u",
+   "view": "field",
+   "result": "modes",
+   "export": {
+    "format": "VTU (ParaView)",
+    "file": "mode_shapes",
+    "entries": "this one"
+   }
+  }
+ ],
+ "studies": [
+  {
+   "name": "modes",
+   "type": "Modes",
+   "params": {
+    "f_min": 20.0,
+    "f_max": 12000.0,
+    "orders": [
+     0,
+     1,
+     2,
+     3
+    ],
+    "n_per_shift": 30
+   }
+  }
+ ]
+}
