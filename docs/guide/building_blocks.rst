@@ -696,8 +696,10 @@ Voltage drive of an electro-mechanical coil — an amplifier straight on the coi
      - ``1.0``
      - semi-inductance exponent: Z_L = Le (jω)^n (1: a plain inductance) Range: > 0, ≤ 1.
 
-``lp.CircuitRef``
-^^^^^^^^^^^^^^^^^
+CircuitRef
+^^^^^^^^^^
+
+a circuit of the simulation, named in a document (lp.Document.circuits).
 
 A study's drive naming one of the simulation's circuits (built from the document's "circuits").
 
@@ -866,8 +868,10 @@ The edges on the boundary of the domains of `a` (a label, a selector or a region
      - required
      - the domains
 
-``lp.Union``
-^^^^^^^^^^^^
+Union (``a | b``)
+^^^^^^^^^^^^^^^^^
+
+a \| b: what either selection covers.
 
 Base class: a selection of domain groups (`domains`) or of boundary edges (`edges`), combined with `\|` (union), `&` (intersection) and `-` (difference).
 
@@ -893,8 +897,10 @@ Base class: a selection of domain groups (`domains`) or of boundary edges (`edge
 
 Only in a script: syntax: a \| b.
 
-``lp.Intersection``
-^^^^^^^^^^^^^^^^^^^
+Intersection (``a & b``)
+^^^^^^^^^^^^^^^^^^^^^^^^
+
+a & b: what both cover.
 
 Base class: a selection of domain groups (`domains`) or of boundary edges (`edges`), combined with `\|` (union), `&` (intersection) and `-` (difference).
 
@@ -920,8 +926,10 @@ Base class: a selection of domain groups (`domains`) or of boundary edges (`edge
 
 Only in a script: syntax: a & b.
 
-``lp.Difference``
-^^^^^^^^^^^^^^^^^
+Difference (``a - b``)
+^^^^^^^^^^^^^^^^^^^^^^
+
+a - b: what the first covers without the second.
 
 Base class: a selection of domain groups (`domains`) or of boundary edges (`edges`), combined with `\|` (union), `&` (intersection) and `-` (difference).
 
@@ -947,8 +955,10 @@ Base class: a selection of domain groups (`domains`) or of boundary edges (`edge
 
 Only in a script: syntax: a - b.
 
-``lp.Item``
-^^^^^^^^^^^
+Item
+^^^^
+
+an item of the model used as a selection (lp.Interface(cone \| dustcap, …)).
 
 A region or boundary of the model, standing for what it covers.
 

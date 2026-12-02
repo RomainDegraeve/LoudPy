@@ -242,3 +242,12 @@ def test_bindings_are_not_settings():
     step = dataclasses.replace(lp.cabinets.Step(STEP), drivers=(object(),))
     node = schema.describe(step)
     assert "drivers" not in node["params"] and schema.build(node) == lp.cabinets.Step(STEP)
+
+
+def test_every_block_is_named_as_a_script_writes_it():
+    """Each block of the library is lp.<its type> — or one of the few with no name of their own (selections combined
+    by operators, references inside a document: schema.WRITTEN); a new block without either fails here."""
+    for t in schema.catalog():
+        assert schema.written(t), t
+    assert set(schema.WRITTEN) <= set(schema.catalog())
+    assert schema.written("Solid") == "lp.Solid" and schema.written("Union").startswith("a | b")

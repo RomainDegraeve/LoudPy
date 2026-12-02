@@ -1285,6 +1285,26 @@ def _facts_rst(b: Block) -> str:
     return text
 
 
+WRITTEN = {"Union": "a | b: what either selection covers", "Intersection": "a & b: what both cover",
+           "Difference": "a - b: what the first covers without the second",
+           "Item": "an item of the model used as a selection (lp.Interface(cone | dustcap, …))",
+           "CircuitRef": "a circuit of the simulation, named in a document (lp.Document.circuits)"}   # (no lp. name)
+
+
+def written(type_: str) -> str:
+    """How a block is written in a script: ``lp.<type>``, or — for the few with no name of their own in lp (selections
+    combined by operators, references inside a document) — what WRITTEN says."""
+    import loudpy as lp
+    obj = lp
+    for part in type_.split("."):
+        obj = getattr(obj, part, None)
+        if obj is None:
+            if type_ not in WRITTEN:
+                raise SchemaError(f"block {type_!r} has no name in lp and no WRITTEN form")
+            return WRITTEN[type_]
+    return f"lp.{type_}"
+
+
 def reference_rst() -> str:
     """The building blocks as a reStructuredText page (docs/guide/building_blocks.rst is this text; a test checks it
     is up to date)."""
@@ -1303,7 +1323,10 @@ def reference_rst() -> str:
         title = SECTION_TITLES.get(sec, sec)
         out += [title, "-" * len(title), ""]
         for b in bs:
-            out += [f"``{'lp.' + b.type}``", "^" * (len(b.type) + 7), "", cell(b.summary) or "(no summary)", ""]
+            head = f"``lp.{b.type}``" if b.type not in WRITTEN else f"{b.type} (``{WRITTEN[b.type].split(':')[0]}``)" \
+                if ":" in WRITTEN[b.type] else b.type
+            out += [head, "^" * len(head), ""] + ([cell(WRITTEN[b.type]) + ".", ""] if b.type in WRITTEN else []) + \
+                [cell(b.summary) or "(no summary)", ""]
             if b.context:
                 out += [f"Given by the context: {', '.join(b.context)}.", ""]
             if b.facts is not None and b.facts.table:
@@ -1331,5 +1354,5 @@ def reference_rst() -> str:
 
 
 __all__ = ["Block", "Param", "SchemaError", "KINDS", "SECTIONS", "NOT_BLOCKS", "catalog", "block", "blocks",
-           "defaults", "examples", "describe", "build", "check", "code", "frequencies", "to_value", "from_value",
+           "defaults", "examples", "written", "WRITTEN", "describe", "build", "check", "code", "frequencies", "to_value", "from_value",
            "reference_rst", "register", "unregister", "item_params"]

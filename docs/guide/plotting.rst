@@ -101,9 +101,9 @@ one by hand.
    v.plotter()             # the pyvista Plotter itself, to go further
 
 The HTML file shows every surface of the view with its own colours (SPL and the drivers' ``|u|`` side by side) and the
-first colour bar; lines (iso-lines, edges) are left out. Examples: ``06_response_voltage/plot.py`` (revolved
-structure, HTML), ``02_azimuthal_modes/plot_3d.py`` and ``11_box_radiation/plot_3d_views.py`` (HTML, glTF and
-``--interactive``).
+first colour bar; lines (iso-lines, edges) are left out. Any 3D view saves this way — a scene's
+(``res.view(f)``, a ready-made "3D view" plot), a field's (``field.view()``) or the structure revolved
+(``style={"revolve": 270}``).
 
 A plot as plain data
 --------------------

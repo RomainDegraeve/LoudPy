@@ -1,10 +1,130 @@
-# loudpy — architecture refresh (branch `api-refresh`)
+# loudpy — architecture
 
-This is the design reference for the refactor: what is wrong with the current structure, the target architecture, the public API it gives the user, and the order of the work.
+How the package is layered, where each kind of feature plugs in, and the tests that keep it so. The history of the
+2025–26 refresh that produced it (the state before, the rename map, the phases) is kept at the end.
 
 ---
 
-## 1. Current state
+## 1. Layers
+
+Dependencies point down. No package imports a higher one — at module level or inside a function — and no chain of
+imports comes back to where it started (`tests/test_layers.py`: pairs and longer chains alike).
+
+```
+  workspace      a project folder: its document, its results, what is out of date
+  document       lp.Document (the JSON simulation), schema blocks, loudpy.scripts (a model or scene as code)
+  exports        lp.ExportSpec → lp.Table → a file format (CSV, MAT, FRD / ZMA, ParaView …)
+  study · plot   Modes, FrequencyResponse, Transient, Sweep, Adaptive · PlotSpec, its catalog of quantities, views
+  results        Results, Data, Field, places, quantities, tables, formats, the HDF5 format (3.1), lp.load
+  scene          lp.Scene (3D): cabinets, rooms, drivers, mounts, walls, airs
+  physics        parts and their contributions, the SystemBuilder, modal bases, the exterior (DtN), rooms, shells
+  circuit        lp.Circuit: amplifier, filters, R L C, coils with their motors (MNA), SPICE in and out
+  model          lp.Model (2D axisymmetric), its items, materials, damping, drives, motors, parameters, facts
+  geometry       geometry sources, selectors, 2D / 3D meshing (gmsh), Mesh, Frame
+  fem            elements (TRI6 axisymmetric, TET10, shells), quadrature, assembly, adaptivity
+  solvers        linear, eigen (multishift, covering), time (generalised α) — matrices in, vectors out
+  core           errors, checks, units, progress, atomic (writes), hooks, logging, code formatting
+```
+
+Rules:
+- `model` is a description: no numerics, no file read but its geometry source.
+- `solvers` know nothing about physics; `physics` never reads a result file.
+- `study` is the only layer that combines physics, solvers and results.
+- `plot` and `exports` only read results; `document` and `workspace` only read the rest.
+- **A lower layer that needs a higher one calls it by name** (`loudpy.hooks`): the higher layer registers the
+  function, `hooks.call(name, …)` imports it on first use. That is how conveniences on lower objects stay where
+  users look for them without a cycle:
+
+  | called by name | from (lower) | registered by (higher) |
+  |---|---|---|
+  | `plot.data`, `plot.field`, `plot.field_view`, `plot.scene_figure`, `plot.scene_view`, `plot.wall_view`, `plot.balloon_view`, `plot.html`, `plot.animate`, `plot.save`, `plot.default_cameras` | `res.plot()`, `field.view()`, a scene's views and cameras, figure / animation files | `loudpy.plot` (the drawing imported on first use: matplotlib, pyvista optional) |
+  | `whole_export`, `export_spec` | `res.export(path)`, `lp.plot.export_spec`, `save_plots` | `loudpy.exports` |
+  | `load_results`, `parts_nodes` | `lp.Driver.from_modes` | `loudpy.results` |
+  | `data` | a circuit's response (`Circuit.solve`) | `loudpy.results` (lp.Data) |
+  | `scene` | `lp.Model(cabinet, dim=3)` | `loudpy.scene` |
+  | `model_script`, `scene_script` | `Model.to_script`, `Scene.to_script`, a result's description | `loudpy.scripts` |
+  | `region_part`, `boundary_part`, `orient_couplings` | `Model.mesh` (its physics parts) | `loudpy.physics.parts` |
+  | `folder_document` | `lp.load(folder)` (the folder's simulation) | `loudpy.document` |
+
+## 2. Packages
+
+```
+src/loudpy/
+  __init__.py      the public API (lp.…, explicit __all__)
+  model/           model (Model), regions, boundaries, mesh_controls, materials, damping, drives, motors,
+                   parameters (lp.P), facts (what each item is: physics, domain or boundary, role)
+  geometry/        sources (geometry files and builders), selectors, meshing2d, meshing3d, air2d (the air drawn
+                   around a driver), mesh (Mesh), mesh_files, frame, naming, topology, gmsh_session
+  fem/             kernels, solid, tet10, shell, quadrature, assembly, sparse, dofs, space, adapt, estimate
+  circuit.py       Circuit, its parts, filter blocks, coil models, SPICE
+  physics/         parts + registry (roles), builder (SystemBuilder, contributions, coil_terms / circuit_terms),
+                   structural, acoustic, coupling, radiation, exterior (3D DtN, coupled sweep), modal (driver and
+                   cavity modes), room (airs as modes, absorbing walls), shell (elastic walls), electric (drives)
+  scene/           scene (Scene), cabinets, rooms, driver (Driver, Profile), mount (Mount)
+  solvers/         linear, eigen, time
+  study/           base, modes, frequency, transient, sweep, adaptive, scene_response, describe, records
+  results/         results, data (Data, Field), quantities (units, dB / SPL), places, selection, table (lp.Table),
+                   formats/ (text, arrays, loudspeaker, mesh), schema + io (HDF5 format 3.1, lp.load), files,
+                   description (the model kept with a result), scene (SceneResults), derived, farfield, …
+  plot/            the data layer (no matplotlib): spec (PlotSpec), catalog, where, display, options, presets;
+                   the drawing: curves, fields, draw, view3d, scene3d, html, animate, style
+  exports/         spec (ExportSpec), gather, options, presets
+  schema.py        every block of the library (its parameters, defaults, examples, checks) by section
+  scripts.py       a model or a scene written back as Python code
+  document.py      lp.Document: the simulation as JSON (models, studies, plots, exports), its script
+  workspace.py     a project folder
+  readiness.py     what a model still needs (lp.readiness)
+```
+
+## 3. Where a feature plugs in
+
+| to add … | you write | it registers into | everything else follows |
+|---|---|---|---|
+| a model item (a boundary condition, a domain kind) | one class in `model/` with its facts and its schema block | `model.facts`, `schema` | forms, `lp.suggest`, readiness, the feature matrix |
+| what an item contributes | one part and one contribution in `physics/` | `physics.registry`, `physics.builder.CONTRIBUTIONS` | every study assembles it; a study it does not support refuses it by name |
+| a quantity or a place to plot | one quantity in `plot/catalog.py`, one place in `results/places.py` | `plot.catalog.QUANTITIES` | every result that offers it plots and exports it (the plot contract runs it) |
+| a ready-made plot | one entry in `plot/presets.py` | `plot.presets` | offered where it resolves |
+| an export format | one format in `results/formats/` | `results.formats.FORMATS` | every table exports to it, read back by `lp.read_table` |
+| a circuit block | one class in `circuit.py` with its schema block | `circuit`, `schema` | documents, SPICE, scripts |
+
+## 4. Tests that keep it so
+
+- `tests/test_layers.py` — no cycle between packages (any length); the plot data layer without matplotlib; every
+  public function named somewhere (no dead code); lp.plot's functions not hidden by their modules.
+- `tests/test_code_quality.py` — no private name imported across modules; docstrings on every public object; no
+  function over 120 lines.
+- `tests/test_plot_contract.py` — every spec offered resolves, draws and exports, strictly, on every kind of result.
+- `tests/test_feature_matrix.py` — each study × item × configuration runs or refuses with its reason.
+- `tests/test_no_silent_answers.py` — each wrong number found once has a test that fails if it comes back.
+
+## 5. Public API
+
+```python
+import loudpy as lp
+
+model = lp.Model("speaker.geo")                                   # 2D axisymmetric
+model.add(lp.Solid("cone", "Paper"), lp.Air("air"), lp.PML("pml", tuned_to=500.0),
+          lp.Clamped("rims", on=lp.Group("surround_rim", "spider_rim")), lp.Coil("coil"),
+          lp.FluidStructure("wet"), lp.Radiation("arc"))
+model.mesh("meshes/speaker.msh")
+modes = lp.Modes(model).solve(f_max=6000.0, orders=[0, 1, 2, 3])
+res = lp.FrequencyResponse(model, drive=lp.Voltage(2.83, Re=6.0, Bl=5.0, Le=3e-4)).solve(freqs)
+res.spl(at=(0.0, 0.3)).plot()
+res.field("p", f=1000.0).plot()
+
+scene = lp.Scene(lp.cabinets.Box(0.3, 0.4, 0.25), [driver.place("woofer", mount=lp.Mount("front"))])
+scene.merged(bands=lp.Scene.bands(2000.0))                        # 3D: one air inside and around
+scene.mesh("meshes")
+res = lp.FrequencyResponse(scene, drive=lp.Voltage(2.83, motor=motor)).solve(freqs)
+```
+
+The examples (`examples/01`–`07`) run every study kind end to end; `docs/guide/` documents each part.
+
+---
+
+## 6. History: the 2025–26 refresh
+
+### The state before (2025)
 
 About 9.8k lines in 12 top-level packages. The package-level import graph:
 
@@ -17,7 +137,7 @@ Files_Saver ──► Files_Loader
 Plotter ──► Files_Loader
 ```
 
-### 1.1 Architectural issues
+#### Architectural issues
 
 | # | Issue | Where | Consequence |
 |---|---|---|---|
@@ -34,7 +154,7 @@ Plotter ──► Files_Loader
 | A11 | **Side effects.** `print` everywhere instead of `logging`. Global gmsh state. Scripts need environment hacks (`KMP_DUPLICATE_LIB_OK`, `NUMBA_CACHE_DIR`). | everywhere | Hard to embed in other code or run quietly. |
 | A12 | **No tests.** pytest is a declared dependency, but there is no test suite. | — | Any refactor is unverified. |
 
-### 1.2 User-facing issues (from the 47 example scripts)
+#### User-facing issues (from the 47 example scripts)
 
 - Five import roots, plus private helpers.
 - Solver names describe the algorithm, not the question: `solve_meca_eigen_ARPAC`, `solve_meca_eigen_multishift`, `solve_meca_eigen_fourier`, `solve_fsi_eigen`, `solve_time_domain_rayleigh_nl`. The setup step has three names: `assemble_domains`, `assemble_meca`, `assemble_init`.
@@ -43,152 +163,8 @@ Plotter ──► Files_Loader
 
 ---
 
-## 2. Target architecture
 
-### 2.1 Layers (dependencies only point down)
-
-```
-                ┌──────────────────────────────────────────────┐
-  public API    │  loudpy  (import loudpy as lp)               │  re-exports only
-                ├──────────────────────────────────────────────┤
-  studies       │  Modes · FrequencyResponse · Transient       │  orchestration
-                ├───────────────┬──────────────────────────────┤
-  results/plot  │  results      │  plot                        │  Results, HDF5 schema, load(); plots read Results
-                ├───────────────┴──────────────────────────────┤
-  physics       │  structural · acoustic · fsi · radiation     │  turns a Model into
-                │  electrical · modal (driver modes, cavity)   │  operator blocks (K, C, M, coupling, F)
-                ├──────────────────────────────────────────────┤
-  fem           │  elements (tri6_axi, tet10) · quadrature     │  discretisation, no physics names
-                │  assembly (sparse patterns) · dofs · constraints │
-                ├──────────────────────────────────────────────┤
-  geometry      │  Mesh (dim-agnostic) · gmsh I/O · meshing2d  │
-                │  meshing3d (cut-outs, classify) · Frame      │
-                ├──────────────────────────────────────────────┤
-  model         │  Model · Scene · regions · boundaries        │  declarative, no numerics
-                │  materials · damping · drives                │
-                └──────────────────────────────────────────────┘
-  solvers  (side layer, numpy/scipy only)
-           linear (SweepSolver) · eigen (arpack, qep, multishift, covering) · time (generalised-α, Newton)
-```
-
-Rules:
-- `model` imports nothing numerical.
-- `solvers` know nothing about physics (matrices in, vectors out).
-- `physics` never touches files.
-- `studies` is the only layer that combines them.
-- `plot` only reads `Results`.
-
-Each layer can be tested on its own.
-
-### 2.2 Package layout
-
-```
-src/loudpy/
-  __init__.py            public API (explicit __all__)
-  model/
-    model.py             Model  (2D axisymmetric: .geo + regions + boundaries)
-    scene.py             Scene  (3D: enclosure + placed drivers + ground/radiation)
-    regions.py           Solid, Air, PML
-    boundaries.py        Clamped, Coil, FluidStructure, Radiation, Ground
-    materials.py         Material, MaterialLibrary (materials.json), Air default
-    damping.py           Rayleigh, Hysteretic, Undamped
-    drives.py            Force, Voltage(circuit), Signal, Drive set for several drivers
-  geometry/
-    mesh.py              Mesh: nodes (n, dim), cell blocks by type, named groups
-    gmsh_session.py      context manager around gmsh (no global state leaks)
-    meshing2d.py         today's MeshManager (PML, grading, reuse signature)
-    meshing3d.py         cut-outs (add_driver_cutout/front, carve_drivers), classify
-    frame.py             Frame (origin + rotation): today's DriverFrame
-  fem/
-    elements/tri6_axi.py K, M, H, Q, FSI, PML, Fourier-m, NL kernels (today's FE_functions)
-    elements/tet10.py    P2 tetrahedron (today's assemble_p2)
-    quadrature.py
-    assembly.py          sparse pattern + accumulation (today's assembly/core, kernels)
-    dofs.py              DofMap (node tags ↔ dofs, free/blocked), constraints
-  physics/
-    base.py              Contribution protocol + registry
-    structural.py        solid regions → K, M, C (damping model plugged in)
-    acoustic.py          air/PML → H, Q
-    fsi.py               fluid-structure coupling blocks
-    radiation.py         DtN on an arc (2D) and on a half-sphere (3D)
-    electrical.py        voice-coil circuit block (Re, Le, n, Bl)
-    modal.py             DriverModes, CavityModes, modal coupling (today's Cavity_coupling core)
-  solvers/
-    linear.py  eigen.py  time.py
-  studies/
-    base.py              Study (has a Model, a Drive, a Solver), common solve/save
-    modes.py             Modes
-    frequency.py         FrequencyResponse (with built-in remesh bands)
-    transient.py         Transient
-  results/
-    results.py           Results, Snapshot (.frequency / .time / .mode), probes
-    schema.py            HDF5 layout, version attribute, readers for old files
-    io.py                save(), load() (single file, block files or a directory)
-  plot/
-    field2d.py  field3d.py  curves.py  directivity.py
-  _internal/             logging setup, utilities
-tests/                   pytest: fast regression cases per layer
-docs/ARCHITECTURE.md
-```
-
-### 2.3 Key design choices
-
-1. **Composition instead of inheritance.** A study holds a `Model`, a `Drive` and a solver configuration. Regions and boundaries hold a reference to a mesh group; they don't inherit from mesh objects.
-2. **Explicit selectors instead of substring matching.** Regions and boundaries name their mesh group exactly, or with an explicit glob (`group="glue_*"`). Orientation and clamped directions are parameters (`Clamped(..., dofs="rz")`, `FluidStructure(..., side="rear")`), not encoded in names. Unknown or unmatched names are an error at `mesh()` time, with the list of available groups.
-3. **A registry of contributions (open/closed).** Every region or boundary type declares what it contributes to the system (`contribute(system, dofs)`). Assemblers stop filtering by `isinstance`. A new physics is one new class, with no edits elsewhere.
-4. **Materials and damping are values.** `Material(rho, E, nu)` is a frozen dataclass, loaded once from `materials.json` with validation and SI units. Damping is a separate object (`Rayleigh(alpha, beta)`, `Hysteretic(eta)`), so `Solid` is one class instead of three. 2D and 3D share the same `Air`.
-5. **Drives are objects.** `Force(1.0)`, `Voltage(2.83, Re=8, Le=4e-3, Bl=7)`, `Force(signal, fs=48_000)`. A dict `{driver_name: drive}` drives several drivers. Each drive knows how to build its right-hand side (and an extra electrical block for `Voltage`) for a given study.
-6. **One result model.** Every study returns a `Results` with `.frequencies` / `.times` / `.modes`, `.field(name, at=…)`, `.probe(points)`, `.spl(at=…)`, `.mesh`. One versioned HDF5 schema is written by `save()` and read by `lp.load()`, which also stitches multi-block sweeps and reads the old files.
-7. **One mesh model for 2D and 3D.** `Mesh` holds `nodes (n, dim)`, cell blocks per element type, and named groups. Both the 2D meshing and the 3D builders produce it, and both element families assemble from it.
-8. **Quiet by default.** `logging` replaces `print` (`lp.set_verbosity("info")`). gmsh runs inside a context manager. Required environment settings (numba cache, OpenMP) are set by the package, not by the scripts.
-9. **Tests first.** Regression tests freeze today's numbers before code moves: plate modes, Fourier clamped plate, rectangular cavity, single-driver coupling baseline, multi-driver symmetry and reciprocity, one FSI frequency point, one short transient. Each migration step must keep them green.
-
----
-
-## 3. Public API (user point of view)
-
-One import. Nouns for the things you model, the same verbs everywhere (`add`, `mesh`, `solve`, `save`, `load`), and studies named after the question they answer.
-
-```python
-import loudpy as lp
-
-model = lp.Model("HPNEW-Sketch.geo", materials="materials.json")
-model.add(
-    lp.Solid("membranne", "Paper",  damping=lp.Rayleigh(), mesh_size=0.5e-3),
-    lp.Solid("surround",  "Rubber", damping=lp.Hysteretic(eta=0.1)),
-    lp.Air("subacou", mesh_size=5e-3),
-    lp.PML("PML"),
-    lp.Clamped("interface_constrained", dofs="rz"),
-    lp.Coil("interface_forced"),
-    lp.FluidStructure("interface_acou_meca_front"),
-)
-model.mesh(reuse=True)
-
-modes = lp.Modes(model).solve(f_max=6000, orders=[0, 1, 2, 3])
-resp  = lp.FrequencyResponse(model, drive=lp.Voltage(2.83, Re=8, Le=4e-3, Bl=7))
-resp.solve(freqs, remesh=lp.PerWavelength(6)).save("sweep.h5")
-trans = lp.Transient(model, drive=lp.Force(signal, fs=48_000), nonlinear=True).solve(duration=1.5)
-
-res = lp.load("sweep.h5")
-res.spl(at=(0.0, 0.3))
-res.field("p", f=1000)
-lp.plot.field(res, "p", f=1000)
-```
-
-3D, same pattern:
-
-```python
-hp = lp.Driver.from_modes("modes.h5", orders=[0, 1, 2, 3], f_max=6000)   # coil + wet faces from stored interfaces
-scene = lp.Scene(materials="materials.json")
-scene.add(lp.Cabinet(build_cabinet),          # OCC builder function or "cabinet.step"
-          hp.place("top", at=(0.07, 0.58, 0)), hp.place("middle", at=(0.07, 0.45, 0)),
-          lp.Ground(), lp.Radiation(margin=0.05))
-scene.mesh(remesh=lp.PerWavelength(4), reuse=True)
-res = lp.FrequencyResponse(scene, drive={"top": lp.Force(1), "middle": lp.Force(1)}).solve(freqs)
-res.driver("top").excursion()
-```
-
-### 3.1 Rename map
+### The rename map
 
 | today | new |
 |---|---|
@@ -209,7 +185,8 @@ res.driver("top").excursion()
 
 ---
 
-## 4. Migration plan
+
+### The phases
 
 The refactor proceeds by strangling the old code: build the new layers next to the old ones, move the code into them (moved, not rewritten), and delete each old module once nothing uses it. The numbers stay identical at each step.
 
@@ -225,7 +202,7 @@ The refactor proceeds by strangling the old code: build the new layers next to t
 | 7 ✅ | Delete the old packages, docs, ruff + CI | only the new API remains |
 | 8 ✅ | Evaluated data (Data, Field, selections, quantities), plot package, exports | every figure and export goes through the result objects |
 
-### Phase 0 — done
+#### Phase 0 — done
 
 `tests/` freezes today's numbers in 24 cases. `pytest` runs the 19 fast ones (~10 s); `pytest --slow` runs all 24, with the 3D ones (~30 s).
 
@@ -242,7 +219,7 @@ Reproducibility issues found (to fix in the phase named):
 | gmsh meshes with `General.NumThreads = cpu_count()` | `Meshing/MeshManager.py` | The same `.geo` gives different triangulations from run to run (~1e-6 on frequencies). The 3D HXT meshing (`Mesh.Algorithm3D = 10`) is multithreaded too. | 1 (a `deterministic=True` meshing option, used by the tests) |
 | `eigsh` without a start vector | `CavityModes.solve` (and ARPACK calls generally) | Cavity-mode results vary ~1e-6 between runs, so the 3D tests use rtol 1e-5 | 3 ✅ fixed: every ARPACK call starts from `solvers.eigen.start_vector`; `RTOL_3D` is 1e-9 |
 
-### Phase 1 — done
+#### Phase 1 — done
 
 New packages: `loudpy.geometry` and `loudpy.model`. The new names are exported from `import loudpy as lp`: `Model`, `Solid`, `Air`, `PML`, `Clamped`, `Coil`, `FluidStructure`, `Radiation`, `Rayleigh`, `Hysteretic`, `Undamped`, `Force`, `Voltage`, `Material`, `materials`, `load_materials`, `Frame`, `Mesh`.
 
@@ -257,7 +234,7 @@ New packages: `loudpy.geometry` and `loudpy.model`. The new names are exported f
 
 Tests: 51 (24 regression through `lp.Model`, 27 for the model layer), all passing. The committed meshes and references are unchanged.
 
-### Phase 2 — done
+#### Phase 2 — done
 
 Two new layers. `fem` holds no physics names. `physics` holds the physics objects and their operators. All the code was moved with `git mv`, and the numerics weren't rewritten.
 
@@ -280,7 +257,7 @@ Gate: `tests/test_operators.py`, 18 operators on the committed meshes. It covers
 
 Tests: 69 passing.
 
-### Phase 3 — done
+#### Phase 3 — done
 
 New layer `loudpy.solvers`: algebra on assembled matrices, with no physics and no files.
 
@@ -293,7 +270,7 @@ New layer `loudpy.solvers`: algebra on assembled matrices, with no physics and n
 
 Tests: 77 passing. That includes `tests/test_solvers.py`, which checks the solvers layer alone on problems with known answers: undamped frequencies, Rayleigh-damped ζ and the normalisation, gap-free covering, MAC deduplication with degenerate pairs, the half-plane filter, reproducible ARPACK, the sweep solver, and second-order accuracy of generalised-α against an exact solution.
 
-### Phase 4 — done
+#### Phase 4 — done
 
 New layer `loudpy.results`, plus `loudpy.plot`. Both are exported as `lp.load`, `lp.Results` and `lp.plot`; `lp.plot` is imported on first use, so `import loudpy` doesn't load matplotlib.
 
@@ -313,7 +290,7 @@ New layer `loudpy.results`, plus `loudpy.plot`. Both are exported as `lp.load`, 
 
 Tests: 87 passing. `tests/test_results.py` covers `lp.load` vs the former readers on the legacy files (exact), format-2 round trips, no class names in format 2, multi-file sweeps (folder, glob, list), the `Results` interface, and the plots.
 
-### Phase 5a — the new studies
+#### Phase 5a — the new studies
 
 New package `loudpy.study`, exported as `lp.Modes`, `lp.FrequencyResponse`, `lp.PerWavelength` and `lp.Transient`. It's named `study`, not `studies`: on macOS's case-insensitive file system, `studies` is the same folder as the former `Studies`. It can be renamed when the former package goes in phase 7.
 
@@ -327,7 +304,7 @@ New package `loudpy.study`, exported as `lp.Modes`, `lp.FrequencyResponse`, `lp.
 
 Tests: 92 passing.
 
-### Phase 5b — the 2D examples
+#### Phase 5b — the 2D examples
 
 Every 2D example now uses the new API only: `Eigen_study/Meca`, `Fourier` (incl. the plate validation and the 3D views), `FSI_DtN`, `Frequency_study/Meca`, `FSI`, `FSI_elec`, `Time_study/Multitone`, and `generate_meshes.py`. They went from about 2,000 to 1,190 lines. No `Problem`, `DomainSpec*`, `InterfaceSpec*` or `Files_Loader` remains outside `Coupling_3D` (phase 6).
 
@@ -350,7 +327,7 @@ Issues in the former examples, fixed by the migration:
 
 Tests: 94 passing.
 
-### Phase 6a — 3D scenes (library)
+#### Phase 6a — 3D scenes (library)
 
 New package `loudpy.scene`, exported as `lp.Driver`, `lp.Profile`, `lp.Scene` and `lp.Cabinet`. The scope was decided with the user: configurations A, B and C; the cabinet geometry from a builder function; the 3D fields streamed to the result file.
 
@@ -370,7 +347,7 @@ New package `loudpy.scene`, exported as `lp.Driver`, `lp.Profile`, `lp.Scene` an
 
 Tests: 99 passing.
 
-### Phase 6b — the 3D examples
+#### Phase 6b — the 3D examples
 
 All three `Coupling_3D` examples run on `lp.Scene`; the `Build_*.py` scripts are gone (a scene meshes itself on the first run and reuses the meshes afterwards). Each example has one geometry module (`enclosure.py`, `labyrinth.py`, `column.py`) holding the dimensions, the cabinet builders and `driver()`; `enclosure.py` also has `sealed_scene()`, `exterior_scene()` and `vented_scene()`, shared by the running and plotting scripts.
 
@@ -378,7 +355,7 @@ All three `Coupling_3D` examples run on `lp.Scene`; the `Build_*.py` scripts are
 - `lp.Cabinet` gained `opening_size` / `opening_margin`: the walls around the openings (ports) are the group `openings`, refined like the former `port_walls`.
 - `SceneResults`: the modal force of the drive is stored (attachment `drive`), so `driver(name).in_vacuo()` and `kinetic_energy(by_order=True)` need no recomputation; `cavity_frequencies`.
 
-### Phase 7 — public API, plotting, documentation
+#### Phase 7 — public API, plotting, documentation
 
 - **Top-level namespace:** `import loudpy as lp` exports the new API only (model, geometry, studies, scenes, results, `lp.spl`, lazy `lp.plot`), with `__version__`. The former names (`DomainSpec*`, `InterfaceSpec*`, `MeshManager`, `PhysicalEntitiesManager`, FE kernels) are no longer re-exported; they stay importable from their modules because the studies' internal engines still use them.
 - **Plotting:** `loudpy.plot.style` is the one place for the figure style (serif STIX fonts, Okabe–Ito colours, a colormap per quantity, labels with units, standard sizes, log frequency axes, safe saving). `lp.plot` and the former `loudpy.Plotter` apply it (the conflicting rcParams blocks were removed); every example calls `lp.plot.style.use()`. SPL is RMS everywhere (`lp.spl`). New `lp.plot.directivity`.
@@ -403,7 +380,7 @@ All three `Coupling_3D` examples run on `lp.Scene`; the `Build_*.py` scripts are
 - **Tooling:** ruff configuration in `pyproject.toml`; `.github/workflows/tests.yml` (ruff
   errors, pytest, docs with warnings as errors).
 
-### Phase 8 — evaluated data, plotting, exports
+#### Phase 8 — evaluated data, plotting, exports
 
 The plotting was rebuilt around what is plotted, in the spirit of the results tree of commercial FE software (where →
 what → how) with the brevity of xarray / pandas.

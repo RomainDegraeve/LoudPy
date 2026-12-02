@@ -1,42 +1,35 @@
 Architecture
 ============
 
-loudpy is organised in layers; dependencies only point down, and each layer is importable and
-testable on its own.
+loudpy is organised in layers; dependencies only point down — no package imports a higher one, and no chain of
+imports comes back to where it started (``tests/test_layers.py``) — and each layer is importable and testable on
+its own.
 
 .. code-block:: text
 
-                 ┌──────────────────────────────────────────────────────┐
-   public API    │  loudpy  (import loudpy as lp)                       │  re-exports only
-                 ├──────────────────────────────────────────────────────┤
-   studies       │  loudpy.study: Modes · FrequencyResponse · Transient │  orchestration
-                 ├───────────────────┬──────────────────────────────────┤
-   results/plot  │  loudpy.results   │  loudpy.plot                     │  Results → Data / Field (quantities,
-                 │  (Data, Field,    │  (curves, fields, view3d,        │  selections, exports), HDF5 format 3;
-                 │  selections)      │  scene3d, animate, style)        │  plots read Data / Field only
-                 ├───────────────────┴──────────────────────────────────┤
-   3D scenes     │  loudpy.scene: Driver · Profile · Scene · Cabinet    │  drivers placed in enclosures
-                 ├──────────────────────────────────────────────────────┤
-   physics       │  loudpy.physics: parts + role registry, assembled    │  a Model → operator blocks
-                 │  systems (structure, air, DtN), modal (3D cavity),   │  (K, C, M, coupling, F)
-                 │  exterior (half-space DtN FE)                        │
-                 ├──────────────────────────────────────────────────────┤
-   fem           │  loudpy.fem: Lagrange P1–P3 / Q1–Q2 · quadrature ·   │  discretisation, no physics
-                 │  spaces · generic kernels · assembly · sparse        │  names
-                 ├──────────────────────────────────────────────────────┤
-   geometry      │  loudpy.geometry: Mesh · naming · meshing2d ·        │
-                 │  meshing3d (cut-outs, classification) · Frame        │
-                 ├──────────────────────────────────────────────────────┤
-   model         │  loudpy.model: Model · regions · boundaries ·        │  declarative, no numerics
-                 │  materials · damping · drives                        │
-                 └──────────────────────────────────────────────────────┘
-   solvers (side layer, NumPy/SciPy only): linear (sweeps) · eigen (ARPACK, multishift, QEP) · time
+   workspace      a project folder: its document, its results, what is out of date
+   document       lp.Document (the JSON simulation), schema blocks, loudpy.scripts (a model or scene as code)
+   exports        lp.ExportSpec → lp.Table → a file format
+   study · plot   Modes, FrequencyResponse, Transient, Sweep, Adaptive · PlotSpec, its quantities and views
+   results        Results, Data, Field, places, quantities, tables, the HDF5 format, lp.load
+   scene          lp.Scene (3D): cabinets, rooms, drivers, mounts, walls, airs
+   physics        parts and contributions, the SystemBuilder, modal bases, the exterior (DtN), rooms, shells
+   circuit        lp.Circuit: amplifier, filters, R L C, coils with their motors (MNA)
+   model          lp.Model, its items, materials, damping, drives, motors, parameters
+   geometry       geometry sources, selectors, 2D / 3D meshing, Mesh, Frame
+   fem            elements, quadrature, assembly, adaptivity
+   solvers        linear, eigen, time — matrices in, vectors out
+   core           errors, checks, units, progress, atomic writes, hooks, logging
+
+A lower layer that needs a higher one calls it by name through ``loudpy.hooks`` — ``res.plot()`` draws through
+``loudpy.plot``, ``lp.Driver.from_modes`` reads its file through ``loudpy.results``, ``Model.to_script`` writes
+through ``loudpy.scripts`` — so the conveniences stay where they are looked for, without a cycle.
 
 Rules
 -----
 
 * ``model`` imports nothing numerical; ``solvers`` know nothing about physics (matrices in,
-  vectors out); ``physics`` never touches files; ``plot`` only reads results.
+  vectors out); ``physics`` never reads a result file; ``plot`` and ``exports`` only read results.
 * **Composition, not inheritance**: a study holds a model, a drive and solver options.
 * **Explicit selectors**: regions and boundaries select mesh groups by token rules
   (:doc:`conventions`); orientation and clamped directions are parameters.
@@ -73,8 +66,9 @@ Results and plots
 
 Results are evaluated into labelled data — :class:`Data <loudpy.Data>` (values over named
 coordinates) and :class:`Field <loudpy.Field>` (values on a mesh) — that carry their quantity
-(:mod:`loudpy.results.quantities`: one name, label, symbol, unit and colormap per quantity). The
-plots read only those objects, so every figure gets the same labels, units and colormaps, and every
+(:mod:`loudpy.results.quantities`: one name, label, symbol, unit and colormap per quantity). A plot is
+plain data (:class:`lp.plot.PlotSpec <loudpy.plot.PlotSpec>`) resolved on results by one pipeline; the
+plots read only Data and Field, so every figure gets the same labels, units and colormaps, and every
 evaluated quantity exports the same way (NumPy, pandas, CSV, MATLAB, VTU). Where to evaluate is a
 selection (point, points, arc, line), like the datasets of commercial FE software.
 

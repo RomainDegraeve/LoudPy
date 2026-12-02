@@ -27,7 +27,8 @@ them: the model description (with the geometry files) and the study settings.
            groups/<name>   (n_cells, k) node tags;  attrs: dim, cell_type
        fields/<name>       (n, n_nodes[, dpn]), real or complex     "u", "p", "v", "a"
        extra/<name>        (n, …) per-entry quantities (zeta, I_coil, q, dtn …)
-   /boundaries/<name>/     node_tags, edges
+       boundaries/<name>/  node_tags, edges of the boundaries on this block's meshes (a sweep remeshed per band)
+   /boundaries/<name>/     node_tags, edges (on the last block's meshes when blocks have their own)
    /attachments/<name>/    arrays + attrs (JSON "meta"): data a result needs besides its fields
                            (driver modal bases, cavity modes, scene description, drive)
 
