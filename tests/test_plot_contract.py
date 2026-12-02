@@ -340,6 +340,7 @@ def test_an_export_on_a_part_says_each_modes_frequency_and_loss(kinds, tmp_path)
     np.testing.assert_allclose(np.ravel(mat["f_Hz"]), modes.values)
 
 
+@pytest.mark.child_python
 def test_a_figure_with_its_script(kinds, tmp_path):
     """export_figure: a plot as a PDF and a script next to it that draws the same PDF again from the result file."""
     import os

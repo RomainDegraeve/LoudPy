@@ -64,12 +64,12 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libgl1 libglu1-mesa libegl1 libxrender1 libxcursor1 libxft2 libxinerama1
-      - run: pip install -e ".[all,dev]"
+      - run: pip install -e ".[all,dev]"          # (dev: pytest-xdist runs the suite in one process per core)
       - name: fast tests (regression, verification, results, plots)
-        run: python -m pytest -q
+        run: python -m pytest -q -n auto --dist loadfile
       - name: slow tests (3D coupling, scenes)
         if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-        run: python -m pytest -q --slow
+        run: python -m pytest -q --slow -n auto --dist loadfile
 
   docs:
     runs-on: ubuntu-latest

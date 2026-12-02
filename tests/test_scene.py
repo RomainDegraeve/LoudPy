@@ -300,6 +300,7 @@ def slotted_cabinet(occ):
     return cab
 
 
+@pytest.mark.child_python
 @pytest.mark.parametrize("kind", ["cavity+exterior", "merged"])
 def test_open_scene_matches_toolkit(driver, mesh_dir, tmp_path, kind, reference):
     from loudpy.physics.exterior import ExteriorFE, coupled_sweep

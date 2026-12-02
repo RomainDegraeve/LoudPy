@@ -164,6 +164,7 @@ def test_deterministic_meshing(tmp_path):
         assert np.array_equal(a.groups[name].cells, b.groups[name].cells), name
 
 
+@pytest.mark.child_python
 def test_import_has_no_side_effects():
     """import loudpy / loudpy.plot leaves the environment, logging and matplotlib settings alone."""
     import os

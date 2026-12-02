@@ -37,6 +37,11 @@ class Record:
     test: str = ""
     outcome: str = ""
 
+    @classmethod
+    def from_dict(cls, d: dict) -> Record:
+        """A record written out (JSON, or sent by a parallel run's worker): its bound read back as a tuple."""
+        return cls(**{**d, "bound": tuple(d["bound"]) if isinstance(d["bound"], list) else d["bound"]})
+
     @property
     def within(self) -> bool | None:
         if self.bound is None:
@@ -52,6 +57,8 @@ class Record:
 @dataclass
 class Recorder:
     records: list = field(default_factory=list)
+    outcomes: dict = field(default_factory=dict)      # test → its outcome: in a parallel run the outcome of a test
+    #                                                   reaches the main process before the records its worker made
 
     def add(self, test, area, case, quantity, value, bound=None, kind="max", reference="", unit="", note=""):
         v = float(value)
@@ -61,19 +68,29 @@ class Recorder:
                                    reference, unit, note, test))
 
     def set_outcome(self, test, outcome):
+        self.outcomes[test] = outcome
         for r in self.records:
             if r.test == test:
                 r.outcome = outcome
 
+    def extend(self, records):
+        """Records made in another process (a parallel run's worker, as dictionaries), with their tests' outcomes
+        when this process knows them."""
+        for d in records:
+            r = Record.from_dict(d)
+            r.outcome = self.outcomes.get(r.test, r.outcome)
+            self.records.append(r)
+
+    def as_dicts(self) -> list:
+        return [asdict(r) for r in self.records]
+
     @classmethod
     def from_json(cls, path) -> Recorder:
-        data = json.loads(Path(path).read_text())
-        return cls([Record(**{**d, "bound": tuple(d["bound"]) if isinstance(d["bound"], list) else d["bound"]})
-                    for d in data])
+        return cls([Record.from_dict(d) for d in json.loads(Path(path).read_text())])
 
     def save_json(self, path):
         Path(path).parent.mkdir(parents=True, exist_ok=True)
-        Path(path).write_text(json.dumps([asdict(r) for r in self.records], indent=1))
+        Path(path).write_text(json.dumps(self.as_dicts(), indent=1))
 
     # ── report ──────────────────────────────────────────────────────────────
     def rst(self) -> str:

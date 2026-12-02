@@ -83,4 +83,21 @@ cases. References were frozen from the original code before the refactor (``test
 matched by node coordinates and, for mode shapes, by MAC; meshes are committed
 (``tests/data/meshes``) because gmsh's multithreaded meshing is not bit-reproducible.
 
+The checks of a change are one script, ``tools/check.sh`` (``pip install -e ".[all,dev]"``):
+
+- ``tools/check.sh``: lint, types, the architecture tests and the ratchets (seconds) — what a commit must pass
+  (the git pre-commit hook, ``tools/check.sh --install-hooks``);
+- ``tools/check.sh --changed``: those, and the tests the changes can reach (pytest-testmon keeps the Python lines
+  each test ran, ``.testmondata``). It cannot follow a change to a compiled kernel (Numba) or to a data file (meshes,
+  references, materials, geometries): then every test runs. The tests that run loudpy in a child Python (marker
+  ``child_python``) run each time;
+- ``tools/check.sh --full``: those, the docs and the whole suite with ``--slow``, on a committed tree — it stamps
+  the commit, and the pre-push hook refuses a commit without the stamp.
+
+The suites run in parallel (pytest-xdist): ``pytest -n 4 --dist loadfile`` runs each test file whole in one of
+four processes, so a module fixture is computed once (``CHECK_WORKERS`` sets the count for ``tools/check.sh``; on
+8 GB, more than four workers swap). A parallel run keeps what a single process keeps: each worker has its own
+scratch folder (``tests/.cache/gw0`` …), the workers hand their verification records to the main process, which
+writes the record and the GitHub annotations once.
+
 The full design notes and the migration history are in ``docs/ARCHITECTURE.md``.

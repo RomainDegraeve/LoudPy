@@ -8,6 +8,9 @@ the model, results and plotting layers.
     pytest -m slow                only the slow ones
     pytest --browser tests/test_ui_browser.py      the interface in a real (headless) browser (needs Playwright
                                   and its Chromium: pip install playwright; playwright install chromium)
+    pytest -n 4 --dist loadfile --slow
+                                  the same, in 4 processes (pytest-xdist; each test file runs whole in one of them,
+                                  its module fixtures computed once): what tools/check.sh --full runs
     pytest --update-reference     (re)write the reference files from the current code
     pytest --slow --verification-report docs/guide/verification_report.rst
                                   write the verification report from the numbers the tests measured
@@ -21,6 +24,7 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+WORKER = os.environ.get("PYTEST_XDIST_WORKER")      # "gw0", "gw1"… in a parallel run's worker (pytest -n), else None
 os.environ.setdefault("NUMBA_CACHE_DIR", str(Path(tempfile.gettempdir()) / "loudpy_numba_cache"))
 os.environ.setdefault("MPLBACKEND", "Agg")
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -47,6 +51,8 @@ def pytest_addoption(parser):
 def pytest_configure(config):
     config.addinivalue_line("markers", "slow: longer cases (3D coupling); run with --slow or -m slow")
     config.addinivalue_line("markers", "browser: the interface driven in a headless browser; run with --browser")
+    config.addinivalue_line("markers", "child_python: runs loudpy in a child Python, where pytest-testmon cannot see "
+                            "what it runs: tools/check.sh --changed runs these tests every time")
 
 
 def pytest_collection_modifyitems(config, items):
@@ -81,12 +87,17 @@ def _mesh_digests() -> dict:
 
 
 def pytest_sessionstart(session):
-    session.config._mesh_digests = _mesh_digests() if MESH_DIR.exists() else {}
+    # (a parallel run's main process checks the meshes: its session spans every worker's)
+    session.config._mesh_digests = _mesh_digests() if MESH_DIR.exists() and not WORKER else {}
 
 
 def pytest_sessionfinish(session, exitstatus):
     """A committed mesh rewritten by a test (its signature no longer matched) would silently change
-    every regression number tied to it: fail the run instead. Also writes the verification record."""
+    every regression number tied to it: fail the run instead. Also writes the verification record — once: a parallel
+    run's workers hand their records to the main process (pytest_testnodedown), which writes them."""
+    if WORKER:
+        session.config.workeroutput["verification"] = RECORDER.as_dicts()
+        return
     _write_verification(session)
     before = getattr(session.config, "_mesh_digests", {})
     changed = sorted(n for n, d in _mesh_digests().items() if n in before and before[n] != d) if before else []
@@ -95,6 +106,14 @@ def pytest_sessionfinish(session, exitstatus):
         print(f"\nERROR: committed meshes were rewritten during the tests: {changed}\n"
               f"(a model no longer matches the mesh signature). Restore them with "
               f"`git checkout tests/data/meshes` and fix the model or the signature.")
+
+
+@pytest.hookimpl(optionalhook=True)                 # (pytest-xdist's hook: absent when it is not installed)
+def pytest_testnodedown(node, error):
+    """A parallel run's worker has finished: its verification records join the main process's. A worker that crashed
+    sends none — its tests are reported failed, so the run fails anyway."""
+    if error is None:
+        RECORDER.extend(node.workeroutput["verification"])
 
 
 @pytest.fixture(scope="session")
@@ -113,8 +132,9 @@ def mesh_dir():
 
 @pytest.fixture(scope="session")
 def cache_dir():
-    """Scratch space for intermediate results (git-ignored)."""
-    d = ROOT / "tests" / ".cache"
+    """Scratch space for intermediate results (git-ignored); in a parallel run, one per worker (tests/.cache/gw0…):
+    a file one worker writes (driver_modes.h5) is never read half-written, or rewritten, by another."""
+    d = ROOT / "tests" / ".cache" / WORKER if WORKER else ROOT / "tests" / ".cache"
     d.mkdir(parents=True, exist_ok=True)
     return d
 
@@ -150,10 +170,11 @@ def _write_verification(session):
 
 def pytest_runtest_logreport(report):
     """Keep each test's outcome for the verification report; on GitHub Actions, report each failing test as an
-    annotation (readable without the job log)."""
+    annotation (readable without the job log) — once: in a parallel run the main process writes it (it receives
+    every worker's reports)."""
     if report.when == "call" or (report.when == "setup" and report.outcome != "passed"):
         RECORDER.set_outcome(report.nodeid, report.outcome)
-    if os.environ.get("GITHUB_ACTIONS") != "true" or not report.failed:
+    if WORKER or os.environ.get("GITHUB_ACTIONS") != "true" or not report.failed:
         return
     path, line, _ = report.location
     text = "\n".join(str(report.longrepr).splitlines()[-25:])

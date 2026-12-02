@@ -67,6 +67,7 @@ def test_refusals(tmp_path):
         doc.study("nope")
 
 
+@pytest.mark.child_python
 def test_the_generated_script_builds_the_model_and_runs_the_studies(tmp_path):
     model = _plate(tmp_path)
     doc = lp.Document.of(model, STUDIES[:1], name="plate")

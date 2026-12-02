@@ -30,7 +30,8 @@ dependencies = [
 plot = ["matplotlib>=3.9.2", "pandas>=2.2.3"]
 3d = ["pyvista>=0.44", "imageio>=2.35", "imageio-ffmpeg>=0.5"]
 all = ["loudpy[plot,3d]"]
-dev = ["pytest", "mypy", "ruff==0.17.6"]   # the checks (tools/check.sh); ruff pinned: tests/test_ratchets.py counts its findings
+dev = ["pytest", "pytest-xdist", "pytest-testmon", "mypy", "ruff==0.17.6"]   # the checks (tools/check.sh: the suite in
+#   parallel, the tests a change reaches); ruff pinned: tests/test_ratchets.py counts its findings
 
 [project.urls]
 Homepage = "https://github.com/RomainDegraeve/LoudPy"
