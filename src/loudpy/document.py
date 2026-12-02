@@ -440,6 +440,22 @@ class Document:
 RESERVED = {"model", "scene", "cabinet", "study", "res", "lp", "np", "Path", "HERE", "sys"}   # the script's names
 
 
+def folder_document(folder) -> "Document | None":
+    """The simulation document of a folder (its <name>.loudpy.json), or None (none, or one being written)."""
+    found = sorted(Path(folder).glob(f"*{SUFFIX}"))
+    if not found:
+        return None
+    try:
+        return Document.load(found[0])
+    except Exception:                                                # noqa: BLE001  (a document being written)
+        return None
+
+
+from loudpy import hooks as _hooks  # noqa: E402
+
+_hooks.register("folder_document", folder_document)                  # (loudpy.results.files: the results layer)
+
+
 def is_variable_name(name: str) -> bool:
     """A circuit name the script can use as its variable."""
     import keyword
@@ -620,7 +636,7 @@ def geometry_node(g):
 
 
 def _describe_model(m) -> dict:
-    from loudpy.scripts import default_library
+    from loudpy.model.materials import default_library
     geometry = geometry_node(m.source.path if m.source.path is not None else m.source.builder)
     if geometry is None:
         raise ModelError("the geometry is a Python builder: a document needs a geometry file (.geo, STEP …) or an "
@@ -691,7 +707,7 @@ def place_params(d) -> dict:
 
 def _describe_scene(s) -> dict:
     import dataclasses
-    from loudpy.scripts import builder_module
+    from loudpy.geometry.sources import builder_module
     from loudpy.scene.cabinets import Box, Step
     if isinstance(s.cabinet, (Box, Step)):
         cabinet: Any = schema.describe(s.cabinet)

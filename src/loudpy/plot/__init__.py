@@ -77,15 +77,16 @@ _DRAWING = {"style": ("loudpy.plot.style", None), "animate": ("loudpy.plot.anima
             "label_panels": ("loudpy.plot.style", "label_panels")}
 
 
-# what results draw (res.plot(), field.view(), a scene's views, figure and animation files): called by name through
-# loudpy.hooks — results never import loudpy.plot (tests/test_layers) — the drawing imported on first use
+# what lower layers draw (res.plot(), field.view(), a scene's views and cameras, figure and animation files): called
+# by name through loudpy.hooks — they never import loudpy.plot (tests/test_layers) — the drawing imported on first use
 FOR_RESULTS = {"plot.data": ("loudpy.plot.curves", "data"), "plot.field": ("loudpy.plot.fields", "field"),
                "plot.field_view": ("loudpy.plot.view3d", "field_view"),
                "plot.scene_figure": ("loudpy.plot.scene3d", "scene_figure"),
                "plot.scene_view": ("loudpy.plot.scene3d", "scene_view_one"),
                "plot.wall_view": ("loudpy.plot.scene3d", "wall_view"),
                "plot.balloon_view": ("loudpy.plot.scene3d", "balloon_view"), "plot.html": ("loudpy.plot.html", "html"),
-               "plot.animate": ("loudpy.plot.animate", "animate"), "plot.save": ("loudpy.plot.style", "save")}
+               "plot.animate": ("loudpy.plot.animate", "animate"), "plot.save": ("loudpy.plot.style", "save"),
+               "plot.default_cameras": ("loudpy.plot.scene3d", "default_cameras")}
 
 
 def _drawing(module: str, attr: str):

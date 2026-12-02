@@ -431,8 +431,8 @@ class Scene:
 
     def cameras(self) -> dict:
         """Default cameras of the scene's 3D views (lp.plot.default_cameras of its bounds and drivers)."""
-        from loudpy.plot.scene3d import default_cameras
-        return default_cameras(self.bounds(), [d.frame.origin for d in self.drivers])
+        from loudpy import hooks                                      # (loudpy.plot: called by name)
+        return hooks.call("plot.default_cameras", self.bounds(), [d.frame.origin for d in self.drivers])
 
     def parts(self) -> list[str]:
         """The parts whose faces an air mesh can be sized on (mesh_size): each driver (by name), "walls" (the

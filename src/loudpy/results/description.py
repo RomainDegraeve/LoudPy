@@ -151,7 +151,8 @@ def embedded_paths(model) -> list[Path]:
     """The files a result embeds to rebuild its model (module docstring), unique names, within EMBED_LIMIT (else
     none: the script then refers to them where they are)."""
     from loudpy.geometry.sources import GeometrySource
-    from loudpy.scripts import builder_module, default_library
+    from loudpy.geometry.sources import builder_module
+    from loudpy.model.materials import default_library
     from loudpy.scene.cabinets import Step
     from loudpy.scene.scene import Scene
     paths: list[Path] = []
@@ -197,13 +198,13 @@ def geometry_files(model) -> dict:
 def model_script(model) -> tuple[str | None, str]:
     """(the model or scene as code using the embedded files, or None; why not)."""
     from loudpy.errors import ModelError
-    from loudpy.scripts import model_script as write_model, scene_script as write_scene
+    from loudpy import hooks                                          # (loudpy.scripts: the document layer)
     from loudpy.scene.scene import Scene
     flat = set(embedded_paths(model))
     try:
         if isinstance(model, Scene):
-            return write_scene(model, title="scene", flat=flat), ""
-        return write_model(model, title=model.source.name, flat=flat), ""
+            return hooks.call("scene_script", model, title="scene", flat=flat), ""
+        return hooks.call("model_script", model, title=model.source.name, flat=flat), ""
     except ModelError as e:
         return None, str(e)
 

@@ -18,7 +18,8 @@ _PROVIDERS = {"whole_export": "loudpy.exports", "export_spec": "loudpy.exports",
               "load_results": "loudpy.results", "parts_nodes": "loudpy.results",
               "data": "loudpy.results", "scene": "loudpy.scene", "model_script": "loudpy.scripts",
               "scene_script": "loudpy.scripts", "region_part": "loudpy.physics.parts",
-              "boundary_part": "loudpy.physics.parts", "orient_couplings": "loudpy.physics.parts"}
+              "boundary_part": "loudpy.physics.parts", "orient_couplings": "loudpy.physics.parts",
+              "folder_document": "loudpy.document"}
 _PREFIXES = {"plot.": "loudpy.plot"}                                  # (lp.plot's drawing: plot.data, plot.field …)
 
 

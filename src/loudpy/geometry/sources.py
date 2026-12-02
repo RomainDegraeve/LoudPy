@@ -359,3 +359,16 @@ class GeometryIndex:
     def __repr__(self):
         return (f"GeometryIndex({self.name}: {self.kind}, {len(self.domains)} domains, {len(self.groups)} curve "
                 f"groups, {len(self.curves)} curves)")
+
+
+def builder_module(fn) -> Path | None:
+    """The file of the module defining a cabinet / geometry builder at its top level (None: a lambda, a nested function,
+    a builder defined in an interactive session)."""
+    try:
+        src = inspect.getsourcefile(fn)
+    except TypeError:
+        return None
+    if not src or not Path(src).is_file() or getattr(fn, "__qualname__", "") != getattr(fn, "__name__", None) \
+            or fn.__name__ == "<lambda>":
+        return None
+    return Path(src).resolve()

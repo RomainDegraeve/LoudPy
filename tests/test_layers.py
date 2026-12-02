@@ -66,6 +66,51 @@ def test_no_new_cycles_between_packages():
     assert not gone, f"cycles gone (good): take them out of KNOWN: {[sorted(c) for c in gone]}"
 
 
+def cycles(edges) -> list[list[str]]:
+    """The groups of packages that import one another through any chain (strongly connected components larger than
+    one package: a → b → c → a counts as much as a ↔ b)."""
+    deps: dict = defaultdict(set)
+    for a, b in edges:
+        deps[a].add(b)
+    index: dict = {}
+    low: dict = {}
+    stack: list = []
+    out: list = []
+
+    def visit(v):
+        index[v] = low[v] = len(index)
+        stack.append(v)
+        for w in deps[v]:
+            if w not in index:
+                visit(w)
+                low[v] = min(low[v], low[w])
+            elif w in stack:
+                low[v] = min(low[v], index[w])
+        if low[v] == index[v]:
+            group = []
+            while True:
+                w = stack.pop()
+                group.append(w)
+                if w == v:
+                    break
+            if len(group) > 1:
+                out.append(sorted(group))
+    for v in sorted({p for e in edges for p in e}):
+        if v not in index:
+            visit(v)
+    return out
+
+
+def test_no_cycle_of_any_length():
+    """No chain of imports comes back to where it started (a → b → c → a), not only pairs: each package has its
+    layer (docs/ARCHITECTURE.md); a lower one calls a higher one by name (loudpy.hooks)."""
+    edges = graph()
+    found = cycles(edges)
+    assert not found, "packages importing one another through a chain: " + "; ".join(
+        " → ".join(g) + " (" + ", ".join(f"{a}→{b} {edges[(a, b)][:2]}" for a in g for b in g if (a, b) in edges) + ")"
+        for g in found)
+
+
 def test_no_public_function_nothing_uses():
     """Every public function, class and method of the kernel is named somewhere else — the kernel, the tests, the
     examples or the docs (a decorated one is used through its registry): dead code is removed, not kept."""

@@ -15,13 +15,14 @@ defined at the top level of a module file is imported from that module.
 from __future__ import annotations
 
 import dataclasses
-import inspect
 import os
 from pathlib import Path
 
 import numpy as np
 
 from loudpy.codefmt import wrap_lines
+from loudpy.geometry.sources import builder_module  # noqa: F401  (re-exported)
+from loudpy.model.materials import default_library  # noqa: F401  (re-exported)
 from loudpy.errors import ModelError
 
 NAMES = ["Model", "Parameters", "P", "Material", "Solid", "Air", "PML", "Clamped", "Coil", "FluidStructure",
@@ -40,18 +41,6 @@ def _path(p, folder, flat=None) -> str:
     return f"HERE / {Path(os.path.relpath(p, Path(folder).resolve())).as_posix()!r}"
 
 
-def default_library(model) -> bool:
-    """True when the model uses loudpy's own material library (nothing to write out or store)."""
-    return _default_library(model)
-
-
-def _default_library(model) -> bool:
-    import loudpy
-    lib = getattr(model.materials, "path", None)
-    packaged = Path(loudpy.__file__).parent / "data" / "materials.json"
-    return lib is None or Path(lib).resolve() == packaged.resolve()
-
-
 def item_code(it) -> str:
     """An item as code with only the fields that differ from their defaults: Solid(name='cone', material='Paper')."""
     parts = []
@@ -67,19 +56,6 @@ def item_code(it) -> str:
         if f.name == "name" or repr(v) != repr(default):
             parts.append(f"{f.name}={v!r}")
     return f"{type(it).__name__}({', '.join(parts)})"
-
-
-def builder_module(fn) -> Path | None:
-    """The file of the module defining a cabinet / geometry builder at its top level (None: a lambda, a nested function,
-    a builder defined in an interactive session)."""
-    try:
-        src = inspect.getsourcefile(fn)
-    except TypeError:
-        return None
-    if not src or not Path(src).is_file() or getattr(fn, "__qualname__", "") != getattr(fn, "__name__", None) \
-            or fn.__name__ == "<lambda>":
-        return None
-    return Path(src).resolve()
 
 
 def _geometry_code(g, folder, flat) -> str:
@@ -105,7 +81,7 @@ def model_script(model, folder=None, title: str | None = None, flat=None) -> str
         args = [_geometry_code(drawn, folder, flat)]
     else:
         args = [_path(m.source.path, folder, flat)]
-    if not _default_library(m):
+    if not default_library(m):
         args.append(f"materials={_path(m.materials.path, folder, flat)}")
     if len(m.parameters):
         args.append(f"parameters=Parameters({', '.join(f'{k}={float(v)!r}' for k, v in m.parameters.items())})")

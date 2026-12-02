@@ -288,3 +288,11 @@ class _DefaultLibrary(Mapping):
 
 
 materials = _DefaultLibrary()
+
+
+def default_library(model) -> bool:
+    """True when the model uses loudpy's own material library (nothing to write out or store)."""
+    import loudpy
+    lib = getattr(model.materials, "path", None)
+    packaged = Path(loudpy.__file__).parent / "data" / "materials.json"
+    return lib is None or Path(lib).resolve() == packaged.resolve()

@@ -27,15 +27,9 @@ SUFFIX = ".h5"
 
 
 def _document(folder: Path):
-    """The simulation document of a folder (its <name>.loudpy.json), or None."""
-    from loudpy.document import SUFFIX as DOC, Document
-    found = sorted(Path(folder).glob(f"*{DOC}"))
-    if not found:
-        return None
-    try:
-        return Document.load(found[0])
-    except Exception:                                                # noqa: BLE001  (a document being written)
-        return None
+    """The simulation document of a folder (its <name>.loudpy.json), or None (loudpy.document's, by name)."""
+    from loudpy import hooks
+    return hooks.call("folder_document", folder)
 
 
 def simulation_of(folder) -> str:
