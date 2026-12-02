@@ -36,6 +36,7 @@ StudySaver) are read by loudpy.results.legacy.
 from __future__ import annotations
 
 import json
+import os
 from datetime import datetime
 from pathlib import Path
 
@@ -286,11 +287,26 @@ def _read_results(g, path):
     return out
 
 
+_HEADS: dict = {}                                                     # (path, mtime, size) → info: the last heads read
+
+
 def info(path) -> dict:
     """What a result file is, read from its head only (no field, no mesh): {"format", "kind", "class", "count"
     (entries; a sweep: runs), "values" (the first and last entry), "sweep" (bool), "study" (its settings), "provenance",
     "model" (the description: kind, folder …) — {} for what an older file lacks. The one place besides read() that
-    knows the layout: lp.Workspace, the interface's catalog and its driver pages use it."""
+    knows the layout: lp.Workspace, the interface's catalog and its driver pages use it. A file's head is read once
+    while the file does not change (its modification time and size): a project of many results lists fast."""
+    import copy
+    st = os.stat(path)
+    key = (str(Path(path).resolve()), st.st_mtime_ns, st.st_size)
+    if key not in _HEADS:
+        if len(_HEADS) >= 512:
+            _HEADS.clear()
+        _HEADS[key] = _read_head(path)
+    return copy.deepcopy(_HEADS[key])
+
+
+def _read_head(path) -> dict:
     import h5py
     out: dict = {}
     with h5py.File(path, "r") as f:
