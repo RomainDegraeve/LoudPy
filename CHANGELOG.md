@@ -5,6 +5,15 @@ versions follow [Semantic Versioning](https://semver.org/) (0.x: the API may sti
 
 ## [Unreleased]
 
+- **3D scene views played over frequency: 15× faster a frame, a third less memory (V4).** A frame of a scene's 3D
+  view read every driver's modes from the file again, evaluated each driver's motion three times (by an einsum
+  that loops over modes × nodes × angles), rebuilt the outline of the cut (a line per dash) and the scene's bounds,
+  and — in a room — converted the room's mode shapes ψ (79 152 × 407 in example 06) to float64 and to complex at
+  each field it drew, twice a frame: 4.4 s and 1.28 GB peak a frame for example 06 (the interface froze while it
+  played). Now a result keeps what does not change with the frequency (the drivers' modes, the mode shapes as
+  stored, the bounds, the outline as one line set, the cabinet's corners), each driver's motion is evaluated once
+  (`results.surfaces.driver_motion` / `motion_surface`, by matrix products), and a field of modes is summed by
+  blocks of rows (`results.scene.combined`): 0.3 s and 0.86 GB a frame, the same picture.
 - **3D scene views: the pressure and the displacement together, or either alone (V2).** The scene in layers (PlotSpec
   view "view3d") takes the style `layers`: "pressure and displacement" (as before), "pressure" (the air's SPL; the
   drivers grey at rest, the walls not coloured) or "displacement" (the drivers and elastic walls deformed and

@@ -268,10 +268,8 @@ class DriverModes:
                      np.sin(self.m[:, None] * th[None]))
         b[self.m == 0] = 1.0
         U = self.U[:, nodes, :]                                                # (k, n, 3)
-        ur = np.einsum("k,kn,kt->nt", q, U[..., 0], a)
-        uz = np.einsum("k,kn,kt->nt", q, U[..., 1], a)
-        ut = np.einsum("k,kn,kt->nt", q, U[..., 2], b)
-        return ur, ut, uz
+        qa, qb = q[:, None] * a, q[:, None] * b                                # (k, t): products, not a loop
+        return U[..., 0].T @ qa, U[..., 2].T @ qb, U[..., 1].T @ qa            # over k × n × t (einsum's)
 
 
 class MultiDriver:

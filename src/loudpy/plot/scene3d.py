@@ -15,8 +15,9 @@ plane (e.g. keep the inside of the cabinet and the front only).
 """
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
@@ -24,6 +25,8 @@ from loudpy.plot import style, view3d
 
 if TYPE_CHECKING:
     from numpy.typing import ArrayLike
+
+    from loudpy.results.scene import SceneResults
 
 
 @dataclass
@@ -111,9 +114,23 @@ def _air(res, f=None) -> dict:
     return dict(field=p, spl=L, grid=grid, faces=faces, cabinet=[cabinet] if cabinet is not None else [], modal=True)
 
 
+def _kept(res: SceneResults, key: tuple, make: Callable[[], Any]) -> Any:
+    """What a scene view builds from the result alone, not from the frequency (bounds, outlines, wall corners):
+    made once and kept with the result (a loaded result does not change) — a player's next frame redoes only what
+    the frequency changes. The key names what it is made of (an air mesh by its id: kept in the value too)."""
+    cache = res.__dict__.setdefault("_scene_view_kept", {})
+    if key not in cache:
+        cache[key] = make()
+    return cache[key]
+
+
 def scene_bounds(res) -> np.ndarray:
     """(2, 3) bounds of a scene result's structure: its walls (the cabinet's faces in its air) and its drivers — and
     the room's walls when it is in a room (the cameras frame the room)."""
+    return _kept(res, ("bounds",), lambda: _bounds(res))
+
+
+def _bounds(res: SceneResults) -> np.ndarray:
     a = _air(res)
     pts = np.vstack([np.asarray(c.points) for c in a["cabinet"]]) if a["cabinet"] else \
         np.asarray(a["field"].mesh.coords)
@@ -137,7 +154,13 @@ def _dashes(points, dash):
 
 def _outline(res, cut, dash: float = 0.008, angle: float = 35.0):
     """The dashed outline of the part of the cabinet removed by the cut plane (normal, origin): the wall
-    corners (folds sharper than `angle`) on the side the normal points to, as one pyvista line set."""
+    corners (folds sharper than `angle`) on the side the normal points to, as one pyvista line set (kept with the
+    result: it does not depend on the frequency)."""
+    key = ("outline", tuple(np.asarray(cut[0], float)), tuple(np.asarray(cut[1], float)), dash, angle)
+    return _kept(res, key, lambda: _outline_of(res, cut, dash, angle))
+
+
+def _outline_of(res: SceneResults, cut: tuple, dash: float, angle: float) -> Any:
     import pyvista as pv
     walls = _air(res)["cabinet"]
     if not walls:
@@ -150,14 +173,18 @@ def _outline(res, cut, dash: float = 0.008, angle: float = 35.0):
     lines = removed.extract_all_edges().strip() if removed.n_points else None
     if lines is None or not lines.n_points:
         return None
-    parts = []
+    segments = []
     cells, k = lines.lines, 0
     while k < len(cells):
         n = cells[k]
         ids = cells[k + 1:k + 1 + n]
         k += n + 1
-        parts += [pv.Line(a, b) for a, b in _dashes(lines.points[ids], dash)]
-    return pv.merge(parts) if parts else None
+        segments += _dashes(lines.points[ids], dash)
+    if not segments:
+        return None
+    pts = np.asarray(segments, float).reshape(-1, 3)                  # one line set (not a pv.Line per dash)
+    two = np.arange(len(pts)).reshape(-1, 2)
+    return pv.PolyData(pts, lines=np.column_stack([np.full(len(two), 2), two]).ravel())
 
 
 def _driver_centres(res):
@@ -187,10 +214,13 @@ def scene_surfaces(res, f, cut=None, keep=None, near_field: float = 0.08, groups
                                     auto_orient_normals=True)
     walls = [s for k, s in faces.items() if k != "ground"]
     edges = [s for k, s in faces.items() if k != "ground"]            # (the cabinet's folds)
-    out = dict(full=list(faces.values()), edges_full=view3d.edges(edges) if edges else None,
+    on = (id(mesh), tuple(sorted(faces)))                             # (corners: geometry, kept per air mesh)
+    out = dict(full=list(faces.values()),
+               edges_full=_kept(res, ("edges", *on), lambda: (mesh, view3d.edges(edges) if edges else None))[1],
                top=float(L[far].max() if far.any() else L.max()), f=p.coordinate,
                room_full=[room] if room is not None else [],
-               room_edges=view3d.edges([room]) if room is not None else None)
+               room_edges=_kept(res, ("room edges", *on),
+                                lambda: (mesh, view3d.edges([room]) if room is not None else None))[1])
     if cut is not None:
         normal, origin = np.asarray(cut[0], float), np.asarray(cut[1], float)
         plane = a["grid"].slice(normal=normal, origin=origin)
@@ -200,8 +230,10 @@ def scene_surfaces(res, f, cut=None, keep=None, near_field: float = 0.08, groups
         walls_cut = [s.clip(normal=normal, origin=origin) for s in walls]
         out["cut"] = ([faces["ground"]] if "ground" in faces else []) + walls_cut + [plane]
         out["room_cut"] = [room.clip(normal=normal, origin=origin)] if room is not None else []
-        edges_cut = [s.clip(normal=normal, origin=origin) for s in edges]
-        out["edges_cut"] = view3d.edges(edges_cut) if edges_cut else None
+        def corners_cut() -> tuple:
+            edges_cut = [s.clip(normal=normal, origin=origin) for s in edges]
+            return mesh, view3d.edges(edges_cut) if edges_cut else None
+        out["edges_cut"] = _kept(res, ("edges cut", *on, tuple(normal), tuple(origin)), corners_cut)[1]
     if cavity is not None:
         inside = res.cavity_field(f, cavity=None if cavity is True else cavity)
         Li = inside.spl().values

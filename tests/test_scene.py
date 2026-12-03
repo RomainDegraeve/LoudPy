@@ -601,6 +601,47 @@ def test_scene_view_choices(driver, mesh_dir, tmp_path):
     assert any(kw.get("color") == "#b4b4b4" for _, kw, _ in p_only.items)    # the driver grey, at rest
 
 
+def test_the_next_frame_of_a_scene_view_redoes_only_what_changes(driver, mesh_dir, tmp_path, monkeypatch):
+    """V4: playing a scene's 3D view over f took 4.5 s a frame in a room (the interface frozen meanwhile): each frame
+    read the drivers' modes from the file again, evaluated each driver's motion three times, and rebuilt the
+    outline of the cut and the scene's bounds (which do not depend on f) from the air at the first frequency. Now a
+    frame evaluates each driver once and reuses the rest — and draws the same picture as a fresh result."""
+    pytest.importorskip("pyvista")
+    from loudpy.physics.modal import DriverModes
+    from loudpy.plot import scene3d, view3d
+    from loudpy.plot.presets import presets
+    from loudpy.plot.spec import PlotSpec
+    scene = _small("merged", driver, mesh_dir)
+    lp.FrequencyResponse(scene, drive=lp.Force(1.0)).solve([300.0, 600.0], store=tmp_path / "s.h5")
+    res = lp.load(tmp_path / "s.h5")
+    spec = presets(res)["3D view: a cut, the surfaces, the drivers and walls"]
+
+    def frame(r, i):
+        return scene3d.layered_view(PlotSpec.from_dict({**spec, "at": {"f": {"index": i}}}).resolve(r))
+    frame(res, 0)
+    calls = {"motion": 0, "edges": 0}
+    motion, edges = DriverModes.displacement, view3d.edges
+
+    def counted_motion(self, *a, **k):
+        calls["motion"] += 1
+        return motion(self, *a, **k)
+
+    def counted_edges(*a, **k):
+        calls["edges"] += 1
+        return edges(*a, **k)
+    monkeypatch.setattr(DriverModes, "displacement", counted_motion)
+    monkeypatch.setattr(view3d, "edges", counted_edges)
+    second = frame(res, 1)
+    assert calls == {"motion": len(res.drivers), "edges": 0}, calls
+    assert res.driver("main").modes is res.driver("main").modes             # (read from the file once)
+    monkeypatch.undo()
+    fresh = frame(lp.load(tmp_path / "s.h5"), 1)                       # the same picture
+    assert len(second.items) == len(fresh.items)
+    for (a, ka, _), (b, kb, _) in zip(second.items, fresh.items, strict=True):
+        assert a.n_points == b.n_points and ka.get("scalars") == kb.get("scalars")
+        np.testing.assert_allclose(np.asarray(a.points), np.asarray(b.points), atol=1e-12)
+
+
 def _open_with_walls(driver, mesh_dir, walls=None):
     """The committed cavity + exterior scene (band 20–700 Hz), the cavity lossless, elastic walls when given."""
     scene = lp.Scene(box_cabinet, [driver.place("main", at=(W / 2, H / 2))])

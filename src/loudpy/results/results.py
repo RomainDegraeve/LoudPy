@@ -694,13 +694,12 @@ class ModeResults(Results):
                 and (getattr(self, "attachments", None) or {}).get("cavity") is not None)
 
     def _cavity_pressure(self, index, f) -> Field:
-        from loudpy.results.scene import cavity_mesh
+        from loudpy.results.scene import cavity_mesh, combined, mode_shapes
         b, i, g = self._locate(index, f)
-        cav = self.attachments["cavity"]
         P = np.asarray(b.extra["P"][i])
-        psi = np.asarray(cav["psi"], float)
+        psi = mode_shapes(self, "cavity")
         n = min(len(P), psi.shape[1])
-        p = psi[:, :n] @ (np.real(P[:n]) if self.real else P[:n])
+        p = combined(psi[:, :n], np.real(P[:n]) if self.real else P[:n])
         return Field("p", cavity_mesh(self), p, float(b.values[i]), "f",
                      {k: v[i] for k, v in b.extra.items() if np.ndim(v) == 1},
                      meta=self._meta(index=g, block=b.label, region="cavity"))

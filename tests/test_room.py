@@ -100,9 +100,11 @@ def driver(mesh_dir, cache_dir):
 
 
 @pytest.mark.slow
-def test_a_sealed_box_in_a_room(driver, tmp_path):
+def test_a_sealed_box_in_a_room(driver, tmp_path, monkeypatch):
     """A sealed box in a small rigid room: below its first mode the room is pressurised, p = ρc² ΔV / V (the
-    driver's front volume displacement over the room's air); absorbing walls take energy out (lower peaks)."""
+    driver's front volume displacement over the room's air); absorbing walls take energy out (lower peaks). Its 3D
+    view played from the file reads the room's mode shapes once (V4: each frame read them, 0.13 GB in a room of
+    the examples, and made a float64 and a complex copy of them — 0.8 GB a frame on an 8 GB machine)."""
     from support import current_api as api
     W, H, D = api.BOX
     out = {}
@@ -113,7 +115,8 @@ def test_a_sealed_box_in_a_room(driver, tmp_path):
         scene.cavity(mesh_size=(0.006, 0.03), f_max=3000.0, cache_modes=False).room(room, f_max=300.0)
         scene.mesh(tmp_path / str(alpha))
         f = np.r_[10.0, np.linspace(100.0, 300.0, 41)]
-        out[alpha] = res = lp.FrequencyResponse(scene, drive=lp.Force(1.0)).solve(f)
+        store = tmp_path / "rigid.h5" if alpha is None else None
+        out[alpha] = res = lp.FrequencyResponse(scene, drive=lp.Force(1.0)).solve(f, store=store)
         assert "room" in res.attachments and len(res.room_frequencies) > 5
     rigid = out[None]
     rm = rigid.attachments["room"]
@@ -149,6 +152,19 @@ def test_a_sealed_box_in_a_room(driver, tmp_path):
     on = rigid.pressure(at=lp.On("room walls"))
     rows = np.unique(np.asarray(rigid.attachments["room"]["walls_tri"]).ravel())
     np.testing.assert_allclose(on.values[20], rigid.room_field(rigid.frequencies[20]).values[rows], rtol=1e-12)
+    from loudpy.results import schema
+    from loudpy.results.lazy import LazyArray
+    monkeypatch.setattr(schema, "LAZY_ELEMENTS", 0)                   # (read as a large room's: on demand)
+    loaded, reads, whole_array = lp.load(tmp_path / "rigid.h5"), [], LazyArray.__array__
+
+    def counted(self, *a, **k):
+        reads.append(self.name)
+        return whole_array(self, *a, **k)
+    monkeypatch.setattr(LazyArray, "__array__", counted)
+    for i in (20, 21):                                                # two frames of a player
+        layered_view(PlotSpec.from_dict({**spec, "at": {"f": {"index": i}}}).resolve(loaded))
+    assert sum(n.endswith("room/psi") for n in reads) == 1, reads
+    np.testing.assert_allclose(loaded.room_field(f[21]).values, rigid.room_field(f[21]).values, rtol=1e-12)
 
 
 @pytest.mark.slow

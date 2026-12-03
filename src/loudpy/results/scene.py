@@ -25,6 +25,8 @@ expansion outside the hemisphere ("dtn") and, with cavity modes, the modal press
 """
 from __future__ import annotations
 
+from typing import Any
+
 import numpy as np
 
 from loudpy.errors import ResultsError, SelectionError
@@ -110,6 +112,27 @@ class DriverResponse:
         from loudpy.results.surfaces import driver_surface
         i = int(np.argmin(np.abs(self.frequencies - f)))
         return driver_surface(self.modes, self.q[i], (0.0, 0.0, 0.0) if local else self.frame, **kwargs)
+
+
+def mode_shapes(res: Any, part: str) -> np.ndarray:
+    """The shapes ψ (nodes × modes) of the room's or the cavity's modes of a result ("room" | "cavity"): read from
+    the file once and kept as stored (float32: a room's ψ is ~10⁵ × 400, 130 MB) — a player draws a frame from them
+    each time."""
+    kept = res.__dict__.setdefault("_mode_shapes", {})
+    if part not in kept:
+        kept[part] = np.asarray(res.attachments[part]["psi"])
+    return kept[part]
+
+
+def combined(psi: np.ndarray, c: np.ndarray, rows: int = 16384) -> np.ndarray:
+    """ψ @ c — the field of the amplitudes c (k,) on the real shapes ψ (n, k) — by blocks of rows in float64: no
+    float64 nor complex copy of the whole ψ (a room's would be 0.26 and 0.5 GB, made again at each frame)."""
+    c = np.asarray(c)
+    out = np.empty(len(psi), np.result_type(c.dtype, float))
+    for a in range(0, len(psi), rows):
+        block = np.asarray(psi[a:a + rows], float)
+        out[a:a + rows] = block @ c if np.isrealobj(c) else block @ c.real + 1j * (block @ c.imag)
+    return out
 
 
 def cavity_mesh(res, cavity=None):
@@ -249,8 +272,11 @@ class SceneResults(FrequencyResults):
         if d is None:
             raise ResultsError(f"no driver {name!r} (drivers: {self.drivers})")
         a = self.attachments[d["modes"]]
-        modes = DriverModes(a["xy"], a["tris"], a["m"], np.asarray(a["family"]).astype(str), a["freq"], a["zeta"],
-                            np.asarray(a["U"]))
+        kept = self.__dict__.setdefault("_driver_modes", {})          # (read from the file once: a loaded result
+        if d["modes"] not in kept:                                    #  does not change; a player reads it per frame)
+            kept[d["modes"]] = DriverModes(a["xy"], a["tris"], a["m"], np.asarray(a["family"]).astype(str),
+                                           a["freq"], a["zeta"], np.asarray(a["U"]))
+        modes = kept[d["modes"]]
         frame = Frame(d["origin"], np.asarray(d["rotation"]))
         sl = slice(d["offset"], d["offset"] + len(modes))
         q = self.q[:, sl]
@@ -333,12 +359,15 @@ class SceneResults(FrequencyResults):
         one scale: the phase and the displacement of the driver that moves most set them (its largest
         displacement = deformation × its diameter). {name: surface with "|u|" (re that maximum)}.
         """
+        from loudpy.results.surfaces import driver_motion, motion_surface, peak_phase, real_magnitude
+        i = int(np.argmin(np.abs(self.frequencies - f)))
         drv = [self.driver(n) for n in self.drivers]
-        first = [d.surface(f, n_theta=n_theta, deformation=deformation) for d in drv]
-        big = int(np.argmax([s["|u| [m]"].max() for s, _ in first]))
-        ph = first[big][1]
-        u_max = max(d.surface(f, n_theta=13, phase=ph)[0]["|u| [m]"].max() for d in drv)
-        return {d.name: d.surface(f, n_theta=n_theta, deformation=deformation, phase=ph, u_max=u_max)[0] for d in drv}
+        motion = [driver_motion(d.modes, d.q[i], n_theta=n_theta) for d in drv]    # (each evaluated once)
+        own = [peak_phase(m) for m in motion]
+        big = int(np.argmax([real_magnitude(m, ph).max() for m, ph in zip(motion, own, strict=True)]))
+        ph = own[big]
+        u_max = max(real_magnitude(m, ph).max() for m in motion)
+        return {d.name: motion_surface(m, d.frame, deformation, ph, u_max)[0] for d, m in zip(drv, motion, strict=True)}
 
     # ── pressure ───────────────────────────────────────────────────────────
     def _dtn(self):
@@ -559,7 +588,7 @@ class SceneResults(FrequencyResults):
             mesh = self.__dict__["_room_mesh"] = Mesh(np.arange(len(nodes)), nodes, {
                 "air": MeshGroup("air", 3, "tet10", np.asarray(room["tets"]))})
         i = int(np.argmin(np.abs(self.frequencies - f)))
-        p = np.asarray(room["psi"], float) @ self._stacked("P_room")[i]
+        p = combined(mode_shapes(self, "room"), self._stacked("P_room")[i])
         return Field("p", mesh, p, self.frequencies[i], "f", meta=self._meta(region="room"))
 
     def cavity_mesh(self, cavity=None):
@@ -570,9 +599,8 @@ class SceneResults(FrequencyResults):
     def cavity_field(self, f: float, cavity=None):
         """Field: the pressure in the cavity (cavity modes) at the frequency nearest f."""
         from loudpy.results.data import Field
-        cav = self.attachments["cavity"]
         i = int(np.argmin(np.abs(self.frequencies - f)))
-        p = np.asarray(cav["psi"], float) @ self._stacked("P_cavity")[i]
+        p = combined(mode_shapes(self, "cavity"), self._stacked("P_cavity")[i])
         return Field("p", self.cavity_mesh(cavity), p, self.frequencies[i], "f", meta=self._meta(region="cavity"))
 
     def cavity_mode(self, n: int, cavity=None):

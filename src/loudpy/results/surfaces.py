@@ -3,10 +3,13 @@
 
     driver_surface(modes, q, frame)    deformed driver: its meridian boundary revolved, displaced by
                                        the modal amplitudes q (all azimuthal orders summed)
+    driver_motion, motion_surface      the same in two parts: the motion evaluated once, then drawn
     revolve(field, order)              one axisymmetric displacement field (azimuthal order m) revolved
     cavity_grid(cavity)                linear-tetrahedron grid of a cavity mesh (P2 corner nodes)
 """
 from __future__ import annotations
+
+from typing import Any
 
 import numpy as np
 
@@ -24,22 +27,47 @@ def driver_surface(drv, q, center=(0.0, 0.0, 0.0), theta=(0.0, 2 * np.pi),
     surface); pass a common value (and phase) to draw several drivers at one scale and instant.
     Returns (pv.PolyData with point data "|u|" (normalised) and "|u| [m]", phase).
     """
-    import pyvista as pv
+    return motion_surface(driver_motion(drv, q, theta, n_theta), center, deformation, phase, u_max)
+
+
+def driver_motion(drv: Any, q: np.ndarray, theta: tuple[float, float] = (0.0, 2 * np.pi), n_theta: int = 73) -> dict:
+    """The complex motion of a driver's surface for the modal amplitudes q (the boundary of its meridian mesh at
+    n_theta azimuths over `theta`): what driver_surface draws, evaluated once — {"drv", "edges", "nodes", "theta",
+    "u": (u_r, u_θ, u_z) complex (n_nodes, n_theta)}. peak_phase(motion) and real_magnitude(motion, phase) read it,
+    motion_surface(motion, …) draws it (several drivers at one instant and scale from one evaluation each)."""
     t = drv.tris
     e = np.sort(np.vstack([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]), axis=1)
     uniq, cnt = np.unique(e, axis=0, return_counts=True)
     edges = uniq[cnt == 1]
     nodes = np.unique(edges)
+    th = np.linspace(theta[0], theta[1], n_theta)
+    return {"drv": drv, "edges": edges, "nodes": nodes, "theta": th, "u": drv.displacement(q, nodes, th)}
+
+
+def peak_phase(motion: dict) -> float:
+    """The phase that brings the largest displacement of a driver's motion to its real part."""
+    ur, ut, uz = motion["u"]
+    j = np.argmax((np.abs(ur) ** 2 + np.abs(ut) ** 2 + np.abs(uz) ** 2).ravel())
+    big = max((ur.ravel()[j], ut.ravel()[j], uz.ravel()[j]), key=abs)
+    return float(-np.angle(big))
+
+
+def real_magnitude(motion: dict, phase: float) -> np.ndarray:
+    """|u| of a driver's motion at one instant (the real part at `phase`) [m], (n_nodes, n_theta)."""
+    return np.sqrt(sum(np.real(x * np.exp(1j * phase)) ** 2 for x in motion["u"]))
+
+
+def motion_surface(motion: dict, center: Any = (0.0, 0.0, 0.0), deformation: float = 0.10, phase: float | None = None,
+                   u_max: float | None = None) -> tuple:
+    """A driver's motion (driver_motion) drawn as driver_surface draws it. Returns (pv.PolyData, phase)."""
+    import pyvista as pv
+    drv, edges, nodes, th = motion["drv"], motion["edges"], motion["nodes"], motion["theta"]
+    n_theta = len(th)
     loc = np.full(len(drv.xy), -1)
     loc[nodes] = np.arange(len(nodes))
-    th = np.linspace(theta[0], theta[1], n_theta)
-    ur, ut, uz = drv.displacement(q, nodes, th)
     if phase is None:
-        amp = np.abs(ur) ** 2 + np.abs(ut) ** 2 + np.abs(uz) ** 2
-        j = np.argmax(amp.ravel())
-        big = max((ur.ravel()[j], ut.ravel()[j], uz.ravel()[j]), key=abs)
-        phase = -np.angle(big)
-    ur, ut, uz = (np.real(x * np.exp(1j * phase)) for x in (ur, ut, uz))
+        phase = peak_phase(motion)
+    ur, ut, uz = (np.real(x * np.exp(1j * phase)) for x in motion["u"])
     mag = np.sqrt(ur ** 2 + ut ** 2 + uz ** 2)
     ref = max(mag.max() if u_max is None else u_max, 1e-30)
     sc = deformation * 2 * drv.xy[:, 0].max() / ref
