@@ -6,6 +6,10 @@ import loudpy as lp
 from support import current_api as api
 from support.reference import RTOL_RESPONSE
 
+TWO_SOLVES = 1e-8           # two solves of one model agree to the solver's accuracy, not to the last digit: the
+                            # sweep solver picks its matrix ordering by timing both (solvers.linear.SweepSolver),
+                            # so their round-off can differ (1.3e-10 on the Linux CI, 2026-12-03)
+
 FREQS_MECA = [50.0, 116.0, 500.0, 2000.0, 8000.0]
 VOLTAGE = dict(Re=8.0, Le=4e-3, n=0.8, Bl=7.0, u=np.sqrt(8.0))
 
@@ -147,11 +151,11 @@ def test_the_motor_is_the_drives(mesh_dir, tmp_path):
     given = lp.FrequencyResponse(model, drive=lp.Voltage(v["u"], Re=v["Re"], Bl=v["Bl"], Le=v["Le"], n=v["n"])
                                  ).solve(freqs)
     own = lp.FrequencyResponse(model, drive=lp.Voltage(v["u"], motor=motor)).solve(freqs)
-    np.testing.assert_allclose(own.impedance().values, given.impedance().values, rtol=1e-12)
+    np.testing.assert_allclose(own.impedance().values, given.impedance().values, rtol=TWO_SOLVES)
     plain = lp.FrequencyResponse(model, drive=lp.Voltage(v["u"], Re=v["Re"], Bl=v["Bl"], Le=v["Le"])).solve(freqs)
     lr2 = lp.FrequencyResponse(model, drive=lp.Voltage(v["u"], motor=LR2(Re=v["Re"], Bl=v["Bl"], Le=v["Le"]))
                                ).solve(freqs)                            # (LR2 without its eddy branch: Re + s Le)
-    np.testing.assert_allclose(lr2.impedance().values, plain.impedance().values, rtol=1e-12)
+    np.testing.assert_allclose(lr2.impedance().values, plain.impedance().values, rtol=TWO_SOLVES)
     res = lp.FrequencyResponse(model, drive=lp.Circuit(Source("amp", "a", U=v["u"]), Inductor("L", "a", "c", 5e-4),
                                                        Coil("vc", "c", "0", motor))).solve(freqs)
     with pytest.raises(lp.errors.ModelError, match="no motor"):
@@ -184,7 +188,7 @@ def test_named_circuits_and_parameters(mesh_dir, tmp_path):
     freqs = [150.0, 700.0]
     direct = lp.FrequencyResponse(model, drive=xo(400.0, 1.0)).solve(freqs)
     res = lp.FrequencyResponse(model, drive=xo(lp.P("fc"), 2 * lp.P("r") - 1.0)).solve(freqs)
-    np.testing.assert_allclose(res.voltage("c").values, direct.voltage("c").values, rtol=1e-12)
+    np.testing.assert_allclose(res.voltage("c").values, direct.voltage("c").values, rtol=TWO_SOLVES)
     assert res.circuit.circuit.parameters == []                                  # (the result: its values)
     with pytest.raises(lp.errors.ModelError, match=r"parameter\(s\) \['fc', 'r'\]"):
         xo(lp.P("fc"), lp.P("r")).check()
@@ -198,7 +202,7 @@ def test_named_circuits_and_parameters(mesh_dir, tmp_path):
     back = lp.Document.load(tmp_path / "spk.loudpy.json")
     assert back.to_dict() == doc.to_dict() and list(back.circuits) == ["xo"]
     study, kw = back.study("fr", model)
-    np.testing.assert_allclose(study.solve(**kw).voltage("c").values, direct.voltage("c").values, rtol=1e-12)
+    np.testing.assert_allclose(study.solve(**kw).voltage("c").values, direct.voltage("c").values, rtol=TWO_SOLVES)
     text = back.to_script(tmp_path)
     assert "\nxo = lp.Circuit(" in text and "fc=lp.P('fc')" in text and "drive=xo" in text
     compile(text, "spk_ui.py", "exec")
