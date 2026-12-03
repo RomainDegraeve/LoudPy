@@ -27,6 +27,7 @@ block's own (its nodes, its weights).
 from __future__ import annotations
 
 import dataclasses
+from typing import Any
 
 import numpy as np
 
@@ -67,6 +68,48 @@ def _chain(edges) -> list[list[int]]:
     return pieces
 
 
+def _from_the_axis(pieces: list[list[int]], mesh: Any) -> list[list[int]]:
+    """Each piece of a line from its end nearest the axis (the smaller r; a closed curve as chained), the pieces in
+    the order of their starts (r, then z): s runs outwards, whatever order the edges were stored in."""
+    xy = np.asarray(mesh.coords)[:, :2]
+
+    def start(p: list[int]) -> tuple[float, float]:
+        r, z = xy[mesh.rows_of(np.asarray(p[:1]))][0]
+        return float(r), float(z)
+    out = []
+    for p in pieces:
+        (r0, _), (r1, _) = start(p), start(p[::-1])
+        out.append(p[::-1] if p[0] != p[-1] and r1 < r0 - 1e-12 else p)
+    return sorted(out, key=start)
+
+
+def parts_along(res: Any, mesh: Any, tags: np.ndarray, s: np.ndarray, piece: np.ndarray | None = None) -> list[list]:
+    """The parts a line along a boundary runs over: [[s_start, s_end, name], …] — the runs of its edges (consecutive
+    nodes of `tags`) on one domain group of the 2D mesh, a new run where the group or the piece changes. A group is
+    named by the model's region item holding it with the fewest groups (lp.Solid "cone" for "surface_4"), else its
+    own name; an edge on two groups (a line along an interface) by both ("cone / surround")."""
+    groups = list(mesh.names(2))
+    if not groups or len(tags) < 2:
+        return []
+    nodes = {g: set(np.asarray(mesh.groups[g].cells).ravel().tolist()) for g in groups}
+    items = region_items(res, mesh)
+
+    def name_of(g: str) -> str:
+        holding = sorted((len(v), n) for n, v in items.items() if g in v)
+        return holding[0][1] if holding else g
+    t = [int(x) for x in tags]
+    runs: list[list] = []
+    for i in range(len(t) - 1):
+        if piece is not None and piece[i] != piece[i + 1]:
+            continue                                                  # (between two pieces: no edge)
+        name = " / ".join(sorted({name_of(g) for g in groups if t[i] in nodes[g] and t[i + 1] in nodes[g]}))
+        if runs and runs[-1][2] == name and runs[-1][3] == i:
+            runs[-1][1], runs[-1][3] = float(s[i + 1]), i + 1
+        else:
+            runs.append([float(s[i]), float(s[i + 1]), name, i + 1])
+    return [r[:3] for r in runs]
+
+
 def boundary_nodes(bd, mesh):
     """(tags in order, rows on `mesh`, s, weights 2πr ds, piece of each node) of a stored boundary {"node_tags",
     "edges"} on the mesh of a field; the edges whose nodes are not all on that mesh left out."""
@@ -78,7 +121,7 @@ def boundary_nodes(bd, mesh):
     if not len(edges):
         raise ResultsError("the boundary is not on the mesh of this field")
     tags, s, seen, which = [], [], 0.0, []
-    for k, piece in enumerate(_chain(edges)):
+    for k, piece in enumerate(_from_the_axis(_chain(edges), mesh)):
         xy = np.asarray(mesh.coords)[mesh.rows_of(np.asarray(piece)), :2]
         d = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(xy, axis=0), axis=1))])
         tags += piece
@@ -405,7 +448,7 @@ def _values(res, name: str, on, reduce, curves=None, groups=None):
         xy = np.asarray(res.attachments[d["modes"]]["xy"], float)[rows]
         at = Frame(d["origin"], np.asarray(d["rotation"])).to_global(  # (its points in the scene, at θ = 0)
             np.column_stack([xy[:, 0], np.zeros(len(xy)), xy[:, 1]]))
-        yield kind, on, rows, None, w, at, _driver_u(res, drv, rows)
+        yield kind, on, rows, None, w, at, _driver_u(res, drv, rows), None
         return
     surfaces = room_surfaces(res) if name == "p" else {}
     if many and all(isinstance(n, str) and n in surfaces for n in many) and \
@@ -416,22 +459,25 @@ def _values(res, name: str, on, reduce, curves=None, groups=None):
         mesh.groups.setdefault(on, MeshGroup(on, 2, "tri6", np.vstack([surfaces[n] for n in many])))
         tags, rows, w = surface_nodes([on], mesh)
         psi = np.asarray(res.attachments["room"]["psi"], float)[rows]
-        yield "surface", on, tags, None, w, np.asarray(mesh.coords, float)[rows], res._stacked("P_room") @ psi.T
+        yield ("surface", on, tags, None, w, np.asarray(mesh.coords, float)[rows], res._stacked("P_room") @ psi.T,
+               None)
         return
     first: np.ndarray | None = None
     for b in res.blocks:
         if name not in b.fields:
             raise ResultsError(f"no field {name!r} in block {b.label!r} (fields: {list(b.fields)})")
         mesh = b.mesh_of(name)
-        kind, label, tags, rows, s, w, _ = _place(res, b, on, mesh, curves, groups)
+        kind, label, tags, rows, s, w, piece = _place(res, b, on, mesh, curves, groups)
         here = np.asarray(mesh.coords, float)[rows]
+        runs = parts_along(res, mesh, tags, s, piece) if kind == "boundary" and s is not None and first is None \
+            else None
         if reduce is None and first is not None and (len(tags) != len(first) or not np.allclose(here, first)):
             from loudpy.results.results import at_rows  # another mesh (a sweep remeshed per band):
             v = at_rows(b.fields[name], mesh.interpolation(first))      # read at the first block's nodes
         else:
             v = _read(b.fields[name], rows)                           # (n, nodes[, dpn])
         first = here if first is None else first
-        yield kind, label, tags, s, w, here, v
+        yield kind, label, tags, s, w, here, v, runs
 
 
 def field_dim(res, name: str) -> int:
@@ -451,9 +497,11 @@ def evaluate(res, name: str, on, reduce: str | None = None, component: str | Non
     if reduce not in REDUCE:
         raise ResultsError(f"lp.On: reduce is one of {REDUCE}, got {reduce!r}")
     parts, kind, label, first = [], None, "", None
-    for kind, label, tags, s, w, here, v in _values(res, name, on, reduce, curves, groups):
+    runs_along: list | None = None
+    for kind, label, tags, s, w, here, v, runs in _values(res, name, on, reduce, curves, groups):
         if reduce is None:
             first = first or (tags, s, here)
+            runs_along = runs if runs_along is None else runs_along
         else:
             if v.ndim == 3:
                 w3 = w[None, :, None]
@@ -497,7 +545,8 @@ def evaluate(res, name: str, on, reduce: str | None = None, component: str | Non
     elif reduce == "mean":
         q = dataclasses.replace(q, label=f"mean {q.label}")
     meta = res._meta(on=label, part=kind, **({"reduce": reduce} if reduce else {}),
-                     **({"positions": positions} if positions is not None else {}))
+                     **({"positions": positions} if positions is not None else {}),
+                     **({"parts_along": runs_along} if runs_along and "s" in coords else {}))
     return Data(v, coords, q, label=f"{label}" + (f" ({reduce})" if reduce else ""), meta=meta)
 
 

@@ -172,6 +172,18 @@ def _control(dim, values, index) -> Control:
     return Control(dim, LABELS.get(dim, dim), list(values), int(index), UNITS.get(dim, ""))
 
 
+def _modes_named(control: Control, res: Any, numbered: bool) -> Control:
+    """A mode control with each mode said by its frequency and, where known, its azimuthal order ("684.2 Hz, m = 1"):
+    its values the modes' frequencies (a field), or their numbers (data at places: numbered)."""
+    if control.dim != "mode" or _axis(res)[0] != "mode":
+        return control
+    freqs, orders = np.asarray(res.values, float), mode_orders(res)
+    rows = [int(v) for v in control.values] if numbered else list(range(len(control.values)))
+    control.names = [pretty(float(freqs[i]), "Hz") + (f", m = {orders[i]}" if i < len(orders) and orders[i] is not None
+                                                      else "") for i in rows]
+    return control
+
+
 def _layered(res, name) -> bool:
     """Whether a field can be drawn as a scene in layers (view "view3d"): a scene's response with an air to draw —
     its FE air kept, or a room's or a cavity's modes."""
@@ -210,6 +222,13 @@ class Resolved:
     def projection(self) -> str | None:
         """The matplotlib axes it is drawn on: "polar" (a polar), "3d" (a balloon), None (flat axes)."""
         return PROJECTIONS.get(self.view)
+
+    def heading(self) -> str:
+        """The title with where its controls stand — "Displacement at wet · mode: 684.2 Hz, m = 1" (a mode's frequency
+        and azimuthal order), a frequency, a run …; not the phase of an instant (it plays): what one drawing of it
+        shows."""
+        shown = [f"{c.label}: {c.text()}" for c in self.controls if c.dim != "phase" and c.values]
+        return " · ".join([self.title, *shown])
 
     def shown(self):
         """The values as shown (real numbers): component, show, then for Data mirror and normalize
@@ -389,7 +408,7 @@ class PlotSpec:
         for name in [n for n in dims if n not in axes and n != "component"]:
             values = np.asarray(d.coords[name]).tolist()
             k = _index(values, self.at.get(name))
-            controls.append(_control(name, values, k))
+            controls.append(_modes_named(_control(name, values, k), res, numbered=True))
             d = d.isel(**{name: k})
         phase = self._phase(d, show_, controls)
         sel = where(self.where, _dim(res)) if q.where else None
@@ -489,15 +508,11 @@ class PlotSpec:
         return 0.0
 
     def _field(self, res, controls, style, comp) -> Resolved:
-        several = len(orders_of(res)) > 1                             # modes of several azimuthal orders
         if style.get("order") is not None:
             res = of_order(res, style["order"])
         dim, unit, values = _axis(res)
         k = _index(list(values), self.at.get(dim))
-        control = _control(dim, values, k)
-        if dim == "mode" and several:                                 # each mode said with its order
-            control.names = [pretty(v, "Hz") + (f", m = {m}" if m is not None else "")
-                             for v, m in zip(values, mode_orders(res))]
+        control = _modes_named(_control(dim, values, k), res, numbered=False)
         controls.append(control)
         offered = fields(res)
         name = self.field or ("p" if "p" in offered and getattr(res, "kind", "") != "modes" else offered[0])

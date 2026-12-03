@@ -5,6 +5,13 @@ versions follow [Semantic Versioning](https://semver.org/) (0.x: the API may sti
 
 ## [Unreleased]
 
+- **A curve along a line: its parts, its direction and its title.** `lp.On` on a boundary keeps the parts the line
+  runs over (`meta["parts_along"]`: `[s_start, s_end, name]` a run, named by the model's region item, from
+  `loudpy.results.places.parts_along`); its curve draws dotted lines where the part changes and the names on top
+  (`loudpy.plot.draw.part_marks`, matplotlib and the interface). Each piece of the line now starts at its end
+  nearest the axis (it started at whichever end the edges were stored from). `Resolved.heading()`: the title with
+  where its sliders stand; a mode slider on data at places is said like a field's ("684.2 Hz, m = 1": its
+  frequency and azimuthal order — it said the mode's number).
 - **Fixed: a label shown without its TeX kept a thin space as a comma.** `lp.plot.style.plain_label` (the text of
   VTK colour bars and HTML) turned a real part's symbol `$\mathrm{Re}\,u$` into "Re,u"; TeX's spaces (`\,` `\;`
   `\:` `\quad` …) are spaces now ("Re u").

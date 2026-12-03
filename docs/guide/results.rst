@@ -80,8 +80,11 @@ result to a named selection, averages or integrates over a boundary:
    res.probe("u", at=lp.On("cone"))                     # over the region's nodes ("node" dimension)
    res.nodes_on("fluidstructure1")                      # node_tags, r, z, s, piece: the same order
 
-Along a boundary the nodes follow its edges from one end (a boundary of several separate pieces: one after the other,
-``piece`` tells them apart); ``reduce`` is ``"mean"`` or ``"integral"`` over the surface (boundary) or volume (region)
+Along a boundary the nodes follow its edges from the end nearest the axis (the smaller ``r``: ``s`` runs outwards; a
+boundary of several separate pieces: one after the other, in the order of their starts, ``piece`` tells them apart).
+The data keeps the parts the line runs over: ``d.meta["parts_along"]`` = ``[[s_start, s_end, name], …]``, a run per
+domain it lies on (named by the model's region item: ``"cone"``, ``"surround"``), and its curve draws them — dotted lines
+where the part changes, the names on top (``loudpy.plot.draw.part_marks``). ``reduce`` is ``"mean"`` or ``"integral"`` over the surface (boundary) or volume (region)
 of revolution, weight ``2πr dA`` (quadratic edges by Simpson's rule, quadratic triangles by their mid-edge nodes), or
 ``"max"`` (the largest modulus). Checked against the geometry: a boundary's surface ``2π∫r ds`` (0.2 %), a region's
 volume by Pappus (0.5 %), a region's maximum against the field restricted to it. A sweep meshed per frequency band

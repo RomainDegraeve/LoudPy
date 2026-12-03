@@ -483,3 +483,18 @@ def test_a_plain_label_keeps_tex_spacing_as_spaces():
     q = Quantity("u", "Displacement", "u", "m").part("real")
     assert plain_label(q.axis_label()).endswith("Re u [m]")
     assert plain_label(r"$a\;b\!c\ d\quad e$") == "a bc d e"
+
+
+
+def test_a_curves_title_says_where_its_sliders_stand(kinds):
+    """The user's line curve of a mode: its title says the mode's frequency and azimuthal order m (Resolved.heading;
+    the mode slider of data at places said like a field's: "684.2 Hz, m = 1"), not the phase of an instant."""
+    modes = kinds["modes"]
+    part = lp.plot.where.places(modes, "u")[0]
+    out = PlotSpec(quantity="displacement", component="z", where={"kind": "on", "name": part}, axes=["s"],
+                   at={"mode": 3}, style={"show": "instant"}).resolve(modes)
+    from loudpy.plot.spec import mode_orders
+    from loudpy.results.quantities import pretty
+    c = out.control("mode")
+    assert c.text() == f"{pretty(float(modes.values[3]), 'Hz')}, m = {mode_orders(modes)[3]}"
+    assert out.heading() == f"{out.title} · mode: {c.text()}" and out.control("phase") is not None

@@ -215,8 +215,35 @@ def draw(resolved, ax=None, style: dict | None = None, **kwargs):
     if d.ndim > 2:
         raise ValueError(f"a curve of {d.ndim}D data: fix the other dimensions first (at=…)")
     ax = plot.line(d, ax=ax, logx=_scale(s, "xscale"), logy=_scale(s, "yscale"), **_line_kwargs(s), **kwargs)
+    _mark_parts(ax, d)
     _finish(ax, s)
     return ax
+
+
+def part_marks(d: Any) -> tuple[list[float], list[tuple[float, float, str]]]:
+    """Where a curve along a line of the model changes part (lp.On on a boundary keeps its runs: meta
+    "parts_along"): the s of each change (dotted lines) and each part's (s_start, s_end, name) — both empty for other
+    data."""
+    runs = (d.meta or {}).get("parts_along") if d.ndim >= 1 and d.dims[0] == "s" else None
+    if not runs:
+        return [], []
+    cuts = sorted({float(a) for a, _, _ in runs[1:]} | {float(b) for _, b, _ in runs[:-1]})
+    return cuts, [(float(a), float(b), str(n)) for a, b, n in runs]
+
+
+PART_NARROW = 0.06                         # a part narrower than this share of the line: its name written upright
+
+
+def _mark_parts(ax: Any, d: Any) -> None:
+    """The parts a curve along a line runs over (part_marks): dotted lines where it changes part, the names on top."""
+    cuts, runs = part_marks(d)
+    for x in cuts:
+        ax.axvline(x, ls=":", lw=0.8, color="0.45", zorder=0)
+    total = (runs[-1][1] - runs[0][0]) if runs else 0.0
+    for a, b, name in runs:
+        if name:
+            ax.text((a + b) / 2, 0.98, name, transform=ax.get_xaxis_transform(), ha="center", va="top", fontsize=7,
+                    color="0.35", rotation=90 if total and (b - a) < PART_NARROW * total else 0)
 
 
 def _field(resolved, ax, s, **kwargs):

@@ -59,6 +59,31 @@ def test_a_boundary_in_order_and_its_surface(fsi):
     np.testing.assert_allclose(total.values, mean.values * w.sum(), rtol=1e-12)
 
 
+
+def test_a_line_runs_from_the_axis_over_named_parts(fsi):
+    """A curve along a boundary (the user's tweeter: "how is s chosen?"): each piece of the line starts at its end
+    nearest the axis, and the data keeps the parts it runs over (meta "parts_along": runs of s on one domain group,
+    named by the model's region item holding it) — the dotted lines and names its curve shows (draw.part_marks)."""
+    from loudpy.plot.draw import part_marks
+    name = _solid_boundary(fsi)
+    n = fsi.nodes_on(name)
+    for k in np.unique(n["piece"]):
+        r = n["r"][n["piece"] == k]
+        assert r[0] <= r[-1] + 1e-12                                     # from the axis outwards
+    d = fsi.displacement(at=lp.On(name), component="z")
+    runs, s, tags = d.meta["parts_along"], np.asarray(d.coords["s"]), np.asarray(n["node_tags"])
+    mesh = fsi.blocks[0].meshes["solid"]
+    items = places.region_items(fsi, mesh)
+    assert runs[0][0] == 0.0 and runs[-1][1] == pytest.approx(float(s[-1]))
+    for a, b, part in runs:                                              # the nodes inside a run: on its part
+        assert a < b and part
+        if " / " not in part:
+            on = set(np.concatenate([np.asarray(mesh.groups[g].cells).ravel() for g in items.get(part, [part])]))
+            assert set(tags[(s > a) & (s < b)].tolist()) <= on
+    cuts, named = part_marks(d.isel(f=0))
+    assert named == [tuple(r) for r in runs] and len(cuts) == len({x for r in runs for x in r[:2]}) - 2
+    assert part_marks(fsi.displacement(at=lp.On(name, reduce="mean"), component="z")) == ([], [])
+
 def test_a_region_its_volume_and_maximum(fsi):
     mesh = fsi.blocks[0].meshes["solid"]
     region = mesh.names(2)[0]
