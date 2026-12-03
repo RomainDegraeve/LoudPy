@@ -125,6 +125,10 @@ STYLE_OPTIONS: tuple[Option, ...] = (
     Option("cut_at", "number", None, (), ("view3d",), "where the cut lies [m] (empty: through the first driver)"),
     Option("surfaces", "text", "", (), ("view3d",),
            "the air's surfaces coloured by the SPL, comma-separated (empty: the ground, the walls, the openings)"),
+    Option("layers", "choice", "pressure and displacement", ("pressure and displacement", "pressure", "displacement"),
+           ("view3d",), "what is drawn: the air's SPL and the structure deformed, coloured by its displacement (the "
+           "drivers, elastic walls), together; the SPL alone (the drivers grey, at rest); or the displacement alone "
+           "(the air's cut and surfaces left out, the model's edges kept)"),
     Option("walls", "bool", True, (), ("view3d",), "elastic walls: drawn deformed, coloured by their normal "
            "displacement"),
     Option("points", "text", "", (), ("view3d",), "listening points drawn: x, y, z [m], several separated by ;"),

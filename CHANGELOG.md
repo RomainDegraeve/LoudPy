@@ -5,6 +5,10 @@ versions follow [Semantic Versioning](https://semver.org/) (0.x: the API may sti
 
 ## [Unreleased]
 
+- **3D scene views: the pressure and the displacement together, or either alone (V2).** The scene in layers (PlotSpec
+  view "view3d") takes the style `layers`: "pressure and displacement" (as before), "pressure" (the air's SPL; the
+  drivers grey at rest, the walls not coloured) or "displacement" (the drivers and elastic walls deformed and
+  coloured, the air's cut and surfaces left out, its edges kept); `scene_view_one(..., pressure=, displacement=)`.
 - **Fix: a saved model's script runs again when a selector is long.** A long `on=(a | b | …)` was wrapped as
   `on=(\n a | b …,\n)` — a tuple: the script stopped with a TypeError (seen on a 2D tweeter with eight `lp.Near`
   joined). An expression in brackets and a subscript are wrapped without a trailing comma (loudpy.codefmt;

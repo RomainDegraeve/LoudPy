@@ -148,8 +148,9 @@ Every spec is resolved by the same steps, whatever the results (modes, frequency
    scene's pressure also ``view3d``: the scene in layers — the SPL on a cut through the air and on its surfaces, the
    drivers deformed, the elastic walls deformed and coloured by their normal displacement, styles ``cut``
    (``"driver"``, ``"x"`` … ``"-z"``, ``"none"``), ``cut_at``, ``surfaces``, ``walls``, ``range_db``,
-   ``deform_scale`` — one View3D for the interface, the figures and the exports); every other dimension becomes a
-   control.
+   ``deform_scale``, ``layers`` (``"pressure and displacement"``, ``"pressure"`` alone — the drivers grey at rest —
+   or ``"displacement"`` alone — the air's edges kept) — one View3D for the interface, the figures and the
+   exports); every other dimension becomes a control.
 
 The choices are read from the data, never from a fixed list: :func:`lp.plot.spec.options(res, spec)
 <loudpy.plot.spec.options>` gives, for every setting, the choices that work with the others (a real transient offers

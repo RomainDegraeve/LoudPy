@@ -215,22 +215,24 @@ def scene_surfaces(res, f, cut=None, keep=None, near_field: float = 0.08, groups
     return out
 
 
-def _panel(sc, drivers, cam, clim, levels, ground, outline, size) -> view3d.View3D:
+def _panel(sc, drivers, cam, clim, levels, ground, outline, size, pressure: bool = True,
+           displacement: bool = True) -> view3d.View3D:
     """The View3D of one camera of scene_figure: a room's walls drawn from inside only (the walls between the camera
-    and the scene culled, whichever way it is turned), its corners as thin lines."""
+    and the scene culled, whichever way it is turned), its corners as thin lines. pressure: the air coloured by the
+    SPL (else left out: its edges stay); displacement: the drivers coloured by |u| (else grey)."""
     cutting = bool(cam.cut and "cut" in sc)
     parts = sc["cut"] if cutting else sc["full"]
     v = view3d.View3D(size)
     if ground is not None:
         v.add(ground, color="#d9d9d9", lighting=False)
-    for m in sc.get("room_cut" if cutting else "room_full", []):          # (lit: each wall its own shade, the room
-        v.add(m, scalars="spl", quantity="spl", clim=clim, colorbar="shared", culling="front",   # read in depth)
-              lighting=True, ambient=0.45, diffuse=0.65, specular=0.0)
+    for m in sc.get("room_cut" if cutting else "room_full", []) if pressure else []:   # (lit: each wall its own
+        v.add(m, scalars="spl", quantity="spl", clim=clim, colorbar="shared", culling="front",   # shade, the room
+              lighting=True, ambient=0.45, diffuse=0.65, specular=0.0)                           # read in depth)
     if sc.get("room_edges") is not None and sc["room_edges"].n_points:
         v.add(sc["room_edges"], color="#707070", line_width=1.0)
-    for m in parts:
+    for m in parts if pressure else []:
         v.add(m, scalars="spl", quantity="spl", clim=clim, lighting=False, colorbar="shared")
-    if levels is not None:
+    if levels is not None and pressure:
         lines = view3d.isolines(parts, levels, "spl")
         if lines is not None:
             v.add(lines, color="black", line_width=0.7, opacity=0.45)
@@ -238,8 +240,11 @@ def _panel(sc, drivers, cam, clim, levels, ground, outline, size) -> view3d.View
     if e is not None and e.n_points:
         v.add(e, color="#202020", line_width=1.6)
     for s in drivers.values():
-        v.add(s, scalars="|u|", clim=(0, 1), smooth_shading=True, specular=0.3, colorbar="shared",
-              cmap=style.CMAPS["displacement"], label=r"Driver $|u|/|u|_{max}$")
+        if displacement:
+            v.add(s, scalars="|u|", clim=(0, 1), smooth_shading=True, specular=0.3, colorbar="shared",
+                  cmap=style.CMAPS["displacement"], label=r"Driver $|u|/|u|_{max}$")
+        else:
+            v.add(s, color="#b4b4b4", smooth_shading=True, specular=0.3)
     if outline is not None and cam.cut:
         v.add(outline, color="black", line_width=1.0)
     v.camera(cam.position, cam.focus, cam.up, view_angle=cam.view_angle, parallel=cam.parallel)
@@ -328,12 +333,13 @@ def marks(v: view3d.View3D, points=None, arcs=None, size: float | None = None, c
 def scene_view_one(res, f, camera=None, cut="driver", keep=None, range_db: float = 50.0,
                    contour_db: float | None = 3.0, near_field: float = 0.08, deformation: float = 0.10,
                    outline="auto", ground=None, size=(900, 760), cavity=None, surfaces=None, points=None,
-                   arcs=None) -> view3d.View3D:
+                   arcs=None, pressure: bool = True, displacement: bool = True) -> view3d.View3D:
     """
     One view of a scene result as a View3D (SceneResults.view): camera = a default camera's name (default:
     "front left (cut side)", or the front without a cut; for another cut, a camera on its removed side) or an
     lp.plot.Camera; surfaces: the air mesh's surfaces coloured by the SPL (res.air_surfaces; default the ground,
-    the walls and the openings); points, arcs: drawn (marks); other arguments as scene_figure.
+    the walls and the openings); points, arcs: drawn (marks); pressure, displacement: the air's SPL, the drivers
+    deformed and coloured by |u| (each False: left out, the drivers grey at rest); other arguments as scene_figure.
     """
     cut = resolve_cut(res, cut)
     axis_x = cut is not None and np.allclose(np.asarray(cut[0], float), CUT_NORMALS["x"])
@@ -348,7 +354,8 @@ def scene_view_one(res, f, camera=None, cut="driver", keep=None, range_db: float
     sc = scene_surfaces(res, f, cut, keep, near_field, groups=groups, cavity=cavity)
     clim = (sc["top"] - range_db, sc["top"])
     levels = np.arange(np.ceil(clim[0] / contour_db) * contour_db, clim[1] + 1e-9, contour_db) if contour_db else None
-    v = _panel(sc, res.driver_surfaces(sc["f"], deformation), camera, clim, levels, ground, outline, size)
+    drivers = res.driver_surfaces(sc["f"], deformation if displacement else 0.0)
+    v = _panel(sc, drivers, camera, clim, levels, ground, outline, size, pressure=pressure, displacement=displacement)
     n_items = len(v.items)
     marks(v, points, arcs)
     if len(v.items) > n_items and v.cam is not None:                 # back off until the marks are in view
@@ -370,6 +377,8 @@ def layered_view(resolved, size=(900, 760)) -> view3d.View3D:
     air's surfaces (style surfaces: their names, comma-separated; empty: the ground, the walls, the openings), the
     drivers deformed (deform_scale: the largest displacement as a fraction of the scene, default 0.10) and, when the
     walls are elastic, the walls deformed and coloured by their normal displacement (style walls, default on);
+    layers: "pressure and displacement" (default), "pressure" (the drivers grey at rest, no walls' colours) or
+    "displacement" (the drivers and walls alone, the air's edges kept);
     range_db: the colour range below the top (default 50 dB); marks: listening points (style points, "x, y, z; …")
     and a directivity arc around the first driver (style arc "horizontal" | "vertical", arc_radius [m]: default
     outside the air's bound, at least 1 m). The same View3D in the interface, in figures and in exports.
@@ -390,6 +399,8 @@ def layered_view(resolved, size=(900, 760)) -> view3d.View3D:
     if isinstance(surfaces, str):
         surfaces = [x.strip() for x in surfaces.split(",") if x.strip()] or None
     deformation = float(s.get("deform_scale") or 0.10)
+    layers = str(s.get("layers") or "pressure and displacement")
+    pressure, displacement = layers != "displacement", layers != "pressure"
     att = getattr(res, "attachments", None) or {}
     inside = att.get("cavity") is not None and ("p" in (res.names or []) or att.get("room") is not None)
     points = [tuple(float(x) for x in t.replace(",", " ").split()) for t in str(s.get("points") or "").split(";")
@@ -407,8 +418,9 @@ def layered_view(resolved, size=(900, 760)) -> view3d.View3D:
         raise ValueError(f"points: x, y, z [m] each, separated by ; (got {s.get('points')!r})")
     v = scene_view_one(res, f, cut=cut, surfaces=surfaces, range_db=float(s.get("range_db") or 50.0),
                        deformation=deformation, size=size, points=points or None, arcs=arcs or None,
-                       cavity=True if inside else None)                # (the cavity's modes inside the box too)
-    if s.get("walls", True) and "walls" in (getattr(res, "attachments", None) or {}):
+                       cavity=True if inside else None,                # (the cavity's modes inside the box too)
+                       pressure=pressure, displacement=displacement)
+    if displacement and s.get("walls", True) and "walls" in (getattr(res, "attachments", None) or {}):
         w = res.wall_view(f, show="real", deformation=0.5 * deformation, labels=False)
         plane = resolve_cut(res, cut)
         items = w.items

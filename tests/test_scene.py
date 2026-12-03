@@ -591,6 +591,14 @@ def test_scene_view_choices(driver, mesh_dir, tmp_path):
                                                                  "arc": "horizontal"}}).resolve(res))
     assert len(marked.items) == len(v.items) + 2                       # a sphere on the point, a tube on the arc
     np.testing.assert_allclose(marked.items[-2][0].center, (W / 2, H / 2, 1.0), atol=1e-9)
+    def coloured(view, by):                                           # the datasets coloured by "spl" / "|u|"
+        return [ds for ds, kw, _ in view.items if kw.get("scalars") == by]
+    p_only, u_only = (layered_view(PlotSpec.from_dict({**spec, "style": {"layers": k}}).resolve(res))
+                      for k in ("pressure", "displacement"))                 # V2: p and u, p alone, u alone
+    assert coloured(v, "spl") and coloured(v, "|u|")
+    assert coloured(p_only, "spl") and not coloured(p_only, "|u|")
+    assert coloured(u_only, "|u|") and not coloured(u_only, "spl")
+    assert any(kw.get("color") == "#b4b4b4" for _, kw, _ in p_only.items)    # the driver grey, at rest
 
 
 def _open_with_walls(driver, mesh_dir, walls=None):
