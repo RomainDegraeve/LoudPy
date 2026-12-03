@@ -831,7 +831,7 @@ What lies entirely inside a box. Each coordinate: (min, max), a number (a line: 
 ``lp.Near``
 ^^^^^^^^^^^
 
-For a region: the domain group containing `point` (the nearest one if none does). For a boundary: the boundary curve nearest to `point` (on the mesh: a chain of edges between corners, junctions and changes of the adjacent domains; on the geometry, e.g. the base of a PML: a curve of the .geo).
+For a region: the domain group containing `point` (the nearest one if none does). For a boundary: the boundary curve nearest to `point` (on the mesh: a chain of edges between corners, junctions, changes of the adjacent domains and the geometry's vertices; on the geometry, e.g. the base of a PML: a curve of the .geo).
 
 .. list-table::
    :header-rows: 1

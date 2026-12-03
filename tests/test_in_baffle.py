@@ -93,6 +93,19 @@ def test_a_baffle_at_the_rim_meets_its_flat_lower_edge(tmp_path):
     assert {"membrane", "air_front", "air_rear"} == set(lp.Model(baffle).groups("domain"))
 
 
+
+def test_a_baffle_on_an_edge_picked_by_hand(tmp_path):
+    """lp.InBaffle.at_rim(edge=(r, z)): the baffle on the flat edge drawn nearest that point (a curve of the drawing,
+    not of a mesh), from the inner end of the flat edges joined to it; an edge that is not flat is refused."""
+    step = _membrane(tmp_path / "step.geo", [(0.0, 0.0), (0.030, -0.0004), (0.035, 0.0), (0.040, 0.0),
+                                             (0.040, 0.001), (0.045, 0.001), (0.045, 0.002), (0.0, 0.0008)])
+    assert lp.InBaffle.at_rim(step).at == pytest.approx(0.001)                   # the rim's own: its outer step
+    baffle = lp.InBaffle.at_rim(step, edge=(0.037, 0.00005), radius=0.2)
+    assert (baffle.at, baffle.inner_radius, baffle.radius) == pytest.approx((0.0, 0.035, 0.2), abs=1e-12)
+    assert {"membrane", "air_front", "air_rear"} == set(lp.Model(baffle).groups("domain"))
+    with pytest.raises(ModelError, match=r"nearest \(0.032, -0.0002\) is not flat"):
+        lp.InBaffle.at_rim(step, edge=(0.032, -0.0002))
+
 def _response(tmp_path, truncation, radius, solid=0.001, freqs=(200.0, 2000.0), free=False, at=None, **pml):
     geo = lp.FreeAir(DRIVER, center=0.02, truncation=truncation, radius=radius) if free else \
         lp.InBaffle(DRIVER, at=AT, inner_radius=INNER, truncation=truncation, radius=radius)

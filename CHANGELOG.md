@@ -5,6 +5,15 @@ versions follow [Semantic Versioning](https://semver.org/) (0.x: the API may sti
 
 ## [Unreleased]
 
+- **A boundary picked near a point (`lp.Near`) is the curve as drawn, whatever the mesh size.** Its chain of mesh
+  edges also ends at the geometry's vertices (the ends of its curves), not only at turns over 30°, junctions and
+  changes of the adjacent domains: on a fine mesh a chain went on along curves joined smoothly (a tweeter's spider
+  clamp at 0.2 mm took the whole spider face, 120 edges from r = 13.2 to 33 mm, and the coil rang at 3.7 kHz).
+- **`model.selection(errors=[…])`: each wrong item says its own problem.** It selects nothing ([]) and its
+  SelectionError goes in the list; the other items are still read (an interface's tables showed every row empty
+  when one item was wrong). Without the list it raises as before.
+- **`lp.InBaffle.at_rim(driver, edge=(r, z))`: the baffle on a flat edge chosen by hand** — the one drawn nearest
+  that point, from the inner end of the flat edges joined to it; an edge that is not flat is refused.
 - **`lp.InBaffle.at_rim(driver, …)`: the baffle on the driver's rim, found in the drawing.** Its front face on the
   flat lower edge of the part reaching farthest from the axis (a surround's clamped flange), from that edge's inner
   end (`loudpy.geometry.air2d.rim_seat`; a rim without a flat lower edge meets it at its outer side's lowest corner).

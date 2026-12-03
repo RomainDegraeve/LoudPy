@@ -85,7 +85,47 @@ def test_region_selector_errors():
         lp.Model(api.SPEAKER_GEO).add(lp.Solid("a", "Paper"), lp.Clamped("a"))
 
 
+
+def test_selection_errors_kept_per_item():
+    """selection(errors=[…]): each wrong item says its own problem and selects nothing; the others are still read
+    (the interface's tables showed every row empty when one item was wrong)."""
+    model = lp.Model(api.SPEAKER_GEO).add(
+        lp.Solid("coil", "Copper", on="coil"), lp.Solid("both", "Paper", on=lp.Near((0.0058, -0.005))),
+        lp.Solid("none", "Paper", on="nothing"), lp.Clamped("clamp", on="nowhere"),
+        lp.Air("front_air", on=lp.Near((0.05, 0.1))))
+    errors: list = []
+    sel = model.selection(errors)
+    assert sel == {"coil": ["submeca_coil"], "both": [], "none": [], "clamp": [], "front_air": ["subacou_front"]}
+    assert len(errors) == 3
+    assert any("selected by both 'coil' and 'both'" in str(e) for e in errors)
+    assert any("'nothing' selects no domain group" in str(e) for e in errors)
+    assert any("Clamped('clamp')" in str(e) for e in errors)
+    with pytest.raises(SelectionError, match="selected by both"):
+        model.selection()
+
 # ── boundaries: on the mesh ──────────────────────────────────────────────────
+def test_a_boundary_near_a_point_is_the_drawn_curve_whatever_the_mesh(tmp_path):
+    """lp.Near on a boundary: the curve as drawn, on a coarse mesh and on a fine one. A chain of mesh edges went on
+    while the boundary turned by less than 30° from edge to edge: on a fine mesh it ran on along curves joined
+    smoothly (a tweeter's corrugated spider: a click near its rim clamped its whole face on a 0.2 mm mesh, its
+    last 4.5 mm on a 2 mm mesh — the resonance at 3.7 kHz instead of 100 Hz). It now ends at the drawing's
+    vertices too: here a line, then a quarter circle tangent to it, then a line tangent to that."""
+    geo = tmp_path / "bend.geo"
+    geo.write_text('SetFactory("OpenCASCADE");\n'
+                   "Point(1) = {0, 0, 0}; Point(2) = {0.01, 0, 0}; Point(3) = {0.01, 0.005, 0};\n"
+                   "Point(4) = {0.015, 0.005, 0}; Point(5) = {0.015, 0.01, 0}; Point(6) = {0, 0.01, 0};\n"
+                   "Line(1) = {1, 2}; Circle(2) = {2, 3, 4}; Line(3) = {4, 5}; Line(4) = {5, 6}; Line(5) = {6, 1};\n"
+                   "Curve Loop(1) = {1, 2, 3, 4, 5}; Plane Surface(1) = {1};\n"
+                   'Physical Surface("part") = {1};\n')
+    spans = []
+    for h in (0.004, 0.0002):
+        model = lp.Model(geo).add(lp.Solid("part", "Aluminium", mesh_size=h))
+        model.mesh(tmp_path / f"bend_{h}.msh")
+        xy = model.meshed.coords_of(np.unique(model.select(lp.Near((0.005, 0.0)))[:, :2]))
+        spans.append((float(xy[:, 0].min()), float(xy[:, 0].max()), float(np.ptp(xy[:, 1]))))
+    assert spans[0] == pytest.approx((0.0, 0.01, 0.0), abs=1e-12) and spans[1] == spans[0]
+
+
 def test_interfaces_from_the_mesh(speaker):
     """The interfaces drawn in the .geo are found from the mesh alone."""
     assert codes(speaker.select(lp.Interface(SOLIDS, "subacou_front"))) == named(speaker, "interface_acou_meca_front")

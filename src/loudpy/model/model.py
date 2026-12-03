@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Sequence
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -212,12 +213,14 @@ class Model:
         return list(dict.fromkeys(list(index.groups) + list(index.domains))) if index.kind == "loops" \
             else list(index.domains) + bounds
 
-    def selection(self) -> dict[str, list[str]]:
+    def selection(self, errors: list[SelectionError] | None = None) -> dict[str, list[str]]:
         """
         {item name: what it selects in the geometry}, checked (module docstring): for a region the domain
         groups (curve loops, surface groups, unnamed surfaces) it covers; for a PML the curve groups its labels select, or its base curves
         ("curve 12") when its selector is not made of labels; for a boundary the named curve groups its
         labels select (kept in the mesh). The edges of a boundary are found on the mesh: model.select(…).
+        A wrong selection raises SelectionError; given a list `errors`, it is added there instead and that item
+        selects nothing ([]) — the others are still read (an interface shows each item's own problem).
         """
         index = self._index = GeometryIndex(self.source)
         domains = list(index.domains)
@@ -225,38 +228,68 @@ class Model:
         ctx = Domains.from_geometry(index, domains)
         out: dict = {}
         owner: dict = {}
+
+        def read(item: Region | Boundary | DomainSelection, fn: Callable[[], Any]) -> Any:
+            """fn() (it fills out[item.name]), or None with its error kept in `errors`."""
+            try:
+                return fn()
+            except SelectionError as e:
+                if errors is None:
+                    raise
+                errors.append(e)
+                out[item.name] = []
+                return None
+
         for r in self.regions:
-            if isinstance(r, PML):
-                continue
-            sel = self._evaluate(r, lambda r=r: r.selector.domains(ctx))
-            if not sel:
-                raise SelectionError(f"{type(r).__name__}({r.name!r}) selects no domain group of "
-                                     f"{self.source.name}; domain groups: {domains}")
-            for g in sel:                      # a curve loop is owned whole; a surface once, whatever its groups
-                for key in ([g] if index.kind == "loops" else index.domains[g]):
-                    if key in owner:
-                        what = f"group {g!r}" if index.kind == "loops" else f"surface {key} (in {g!r})"
-                        raise SelectionError(f"{what} is selected by both {owner[key]!r} and {r.name!r}")
-                    owner[key] = r.name
-            out[r.name] = [g for g in domains if g in sel]
+            if not isinstance(r, PML):
+                read(r, partial(self._own_domains, r, index, ctx, owner, out))
         meshed = [g for g in domains if any(g in v for v in out.values())]
-        self._pml_bases = self._select_pml(index, bounds, meshed, dict(out), out)
+        pmls = [r for r in self.regions if isinstance(r, PML)]
+        self._pml_bases = {}
+        if pmls:
+            self._pml_bases = read(pmls[0], lambda: self._select_pml(index, bounds, meshed, dict(out), out)) or {}
+            for r in pmls:
+                out.setdefault(r.name, [])
         for b in self.boundaries:
-            sel = set()
-            for label in b.selector.labels():
-                found = [g for g in bounds if naming.matches(label, g)]
-                if not found:
-                    raise SelectionError(f"{type(b).__name__}({b.name!r}): {label!r} selects no boundary group of "
-                                         f"{self.source.name}; boundary groups: {bounds}")
-                sel |= set(found)
-            out[b.name] = [g for g in bounds if g in sel]
-        for s in self.selections:                                     # (any domain, owned or not: a label only)
-            sel = self._evaluate(s, lambda s=s: s.selector.domains(ctx))
-            if not sel:
-                raise SelectionError(f"DomainSelection({s.name!r}) selects no domain group of {self.source.name}; "
-                                     f"domain groups: {domains}")
-            out[s.name] = [g for g in domains if g in sel]
+            read(b, partial(self._boundary_groups, b, bounds, out))
+        for s in self.selections:
+            read(s, partial(self._label_domains, s, ctx, domains, out))
         return {it.name: out[it.name] for it in self.named()}
+
+    def _own_domains(self, r: Region, index: GeometryIndex, ctx: Domains, owner: dict, out: dict) -> None:
+        """A region's domain groups into out[r.name]; a curve loop is owned whole, a surface once whatever its
+        groups (owner: {loop or surface: the region holding it})."""
+        domains = list(index.domains)
+        sel = self._evaluate(r, lambda: r.selector.domains(ctx))
+        if not sel:
+            raise SelectionError(f"{type(r).__name__}({r.name!r}) selects no domain group of {self.source.name}; "
+                                 f"domain groups: {domains}")
+        keys = [(g, key) for g in sel for key in ([g] if index.kind == "loops" else index.domains[g])]
+        for g, key in keys:
+            if key in owner:
+                what = f"group {g!r}" if index.kind == "loops" else f"surface {key} (in {g!r})"
+                raise SelectionError(f"{what} is selected by both {owner[key]!r} and {r.name!r}")
+        owner.update(dict.fromkeys((key for _, key in keys), r.name))
+        out[r.name] = [g for g in domains if g in sel]
+
+    def _boundary_groups(self, b: Boundary, bounds: list[str], out: dict) -> None:
+        """A boundary's named curve groups (its labels) into out[b.name]."""
+        sel = set()
+        for label in b.selector.labels():
+            found = [g for g in bounds if naming.matches(label, g)]
+            if not found:
+                raise SelectionError(f"{type(b).__name__}({b.name!r}): {label!r} selects no boundary group of "
+                                     f"{self.source.name}; boundary groups: {bounds}")
+            sel |= set(found)
+        out[b.name] = [g for g in bounds if g in sel]
+
+    def _label_domains(self, s: DomainSelection, ctx: Domains, domains: list[str], out: dict) -> None:
+        """A domain selection's groups into out[s.name] (any domain, owned or not: a label only)."""
+        sel = self._evaluate(s, lambda: s.selector.domains(ctx))
+        if not sel:
+            raise SelectionError(f"DomainSelection({s.name!r}) selects no domain group of {self.source.name}; "
+                                 f"domain groups: {domains}")
+        out[s.name] = [g for g in domains if g in sel]
 
     def _select_pml(self, index, bounds, meshed, regions, out) -> dict:
         """
@@ -472,9 +505,17 @@ class Model:
                 raise MeshError(f"{type(r).__name__}({r.name!r}) has no surface in the mesh {path.name} "
                                 f"(remesh with reuse=False)")
             self._region_groups[r.name] = groups
-        self._edges = Edges(self.meshed, regions=self._region_groups)
+        self._edges = Edges(self.meshed, regions=self._region_groups, corners=self._corners())
         self.parts = self._parts(domains, boundaries)
         return self.meshed
+
+    def _corners(self) -> np.ndarray | None:
+        """The vertices of the geometry (the ends of its curves, from the last selection()): where a boundary curve
+        of lp.Near ends on the mesh (geometry.selectors.Edges)."""
+        index = self._index
+        if index is None or not index.curves:
+            return None
+        return np.array([p for xy in index.curves.values() for p in (xy[0], xy[-1])], float)
 
     def _plan(self, selection, sizing):
         """

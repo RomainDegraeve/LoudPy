@@ -28,7 +28,8 @@ Where they are evaluated:
     of the geometry (Curves), with the same rules (sides = the meshed domains on each side).
 
 A "boundary curve" (lp.Near on edges) is a chain of edges between corners (turn > 30°), junctions (a node
-with more than two boundary edges) and changes of the adjacent domains.
+with more than two boundary edges), changes of the adjacent domains and the vertices of the geometry (the ends of
+its curves): a curve as drawn, whatever the mesh size — curves joined smoothly are not one boundary curve.
 """
 from __future__ import annotations
 
@@ -231,8 +232,9 @@ def _interval(name, v):
 
 class Near(Selector):
     """For a region: the domain group containing `point` (the nearest one if none does). For a boundary:
-    the boundary curve nearest to `point` (on the mesh: a chain of edges between corners, junctions and
-    changes of the adjacent domains; on the geometry, e.g. the base of a PML: a curve of the .geo)."""
+    the boundary curve nearest to `point` (on the mesh: a chain of edges between corners, junctions, changes of
+    the adjacent domains and the geometry's vertices; on the geometry, e.g. the base of a PML: a curve of the
+    .geo)."""
 
     def __init__(self, point: ArrayLike) -> None:
         self.point = np.asarray(point, float).ravel()
@@ -486,11 +488,13 @@ class Edges:
     tags (the order of a gmsh LINE3), sides (k, 2) the indices (into domain_names) of the domain groups on
     its two sides (−1: none, outside of the meshed domains). The edges are those between two different
     domain groups, on the outside of the meshed domains, and those of the named curve groups (curve_groups:
-    {name: set of codes}).
+    {name: set of codes}). corners (m, dim): the vertices of the geometry (the ends of its curves), where a
+    boundary curve of lp.Near ends (None: a mesh read without its geometry — the corners and junctions only).
     """
 
-    def __init__(self, mesh, regions: dict | None = None) -> None:
+    def __init__(self, mesh, regions: dict | None = None, corners: np.ndarray | None = None) -> None:
         self.mesh = mesh
+        self.corners = None if corners is None else np.asarray(corners, float).reshape(-1, mesh.dim)
         self.domain_names = mesh.names(2)
         self.where = "the mesh"
         row_list, side_list = [], []
@@ -592,8 +596,8 @@ class Edges:
         end = np.concatenate([np.zeros(k, int), np.ones(k, int)])
         order = np.argsort(ends, kind="stable")
         ends, idx, end = ends[order], idx[order], end[order]
-        _u, first, cnt = np.unique(ends, return_index=True, return_counts=True)
-        for f in first[cnt == 2]:
+        u, first, cnt = np.unique(ends, return_index=True, return_counts=True)
+        for f in first[(cnt == 2) & ~np.isin(u, self._corner_nodes(u))]:
             i, j = idx[f], idx[f + 1]
             if (label[i] != label[j]).any():
                 continue
@@ -604,6 +608,16 @@ class Edges:
                 parent[find(i)] = find(j)
         self._chains = np.array([find(i) for i in range(k)])
         return self._chains
+
+    def _corner_nodes(self, tags: np.ndarray) -> np.ndarray:
+        """The node tags among `tags` (ends of boundary edges) that lie on a vertex of the geometry."""
+        if self.corners is None or not len(self.corners) or not len(tags):
+            return np.zeros(0, np.int64)
+        from scipy.spatial import cKDTree
+        X = self.coords_of(tags)
+        near = cKDTree(X).query_ball_point(self.corners, r=1e-7 * max(self.scale, 1e-300))
+        hit = sorted({int(i) for ii in near for i in ii})
+        return np.asarray(tags)[hit]
 
 
 class Curves:

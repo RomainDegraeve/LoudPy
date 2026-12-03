@@ -21,6 +21,8 @@ pocket of air is a third one):
 lp.InBaffle.at_rim(driver, …) finds `at` and `inner_radius` in the drawing (rim_seat): the baffle's front face on the
 flat lower edge of the part reaching farthest from the axis (a surround's clamped flange), from that edge's inner end —
 not at the part's lowest point, which can lie below the flange (the gap left joins the front and rear air).
+at_rim(driver, edge=(r, z)) puts it on the flat edge drawn nearest that point instead (one chosen by hand: a curve of
+the drawing, the same whatever the mesh size).
 
 Domains: the driver's parts, "air_front", "air_rear" (and "air_pocket_<i>"). Curves: the driver's groups,
 "baffle" (the baffle's faces in the air), "dtn_front" / "dtn_rear" or "pml_front_r", "pml_front_z", "pml_rear_r",
@@ -86,11 +88,11 @@ class InBaffle:
                              f"{self.radius!r}")
 
     @classmethod
-    def at_rim(cls, driver: str | Path, *, thickness: float = 0.001, truncation: str = "dtn", radius: float = 0.2,
-               box: tuple | None = None) -> InBaffle:
+    def at_rim(cls, driver: str | Path, *, edge: tuple[float, float] | None = None, thickness: float = 0.001,
+               truncation: str = "dtn", radius: float = 0.2, box: tuple | None = None) -> InBaffle:
         """The baffle on the driver's rim (rim_seat): its front face on the rim's flat lower edge, from that edge's
-        inner end."""
-        at, inner_radius = rim_seat(driver)
+        inner end — or on the flat edge drawn nearest the point `edge` (r, z) [m], one chosen by hand."""
+        at, inner_radius = rim_seat(driver, edge=edge)
         return cls(driver, at=at, inner_radius=inner_radius, thickness=thickness, truncation=truncation,
                    radius=radius, box=box)
 
@@ -213,11 +215,13 @@ class InBaffle:
         return out
 
 
-def rim_seat(driver: str | Path) -> tuple[float, float]:
+def rim_seat(driver: str | Path, edge: tuple[float, float] | None = None) -> tuple[float, float]:
     """(at, inner_radius) of a baffle that meets a driver's rim: the rim is what reaches farthest from the axis
     (r_max); the baffle's front face is at the lowest z of its outline at r_max (the bottom of its outer side), and
     starts where the flat edges at that z running inward from r_max end (a surround's clamped flange, a frame's
-    mounting face). A rim without such an edge meets the baffle at that corner only (inner_radius = r_max)."""
+    mounting face). A rim without such an edge meets the baffle at that corner only (inner_radius = r_max).
+    edge=(r, z): on the edge drawn nearest that point instead (a curve of the drawing, whatever a mesh would make of
+    it): it must be flat (one z); the baffle starts at the inner end of the flat edges joined to it at that z."""
     from loudpy.geometry.sources import GeometryIndex
     index = GeometryIndex(driver)
     edges = [index.curves[c] for n in index.domains for c in index.outline[n]]
@@ -225,14 +229,31 @@ def rim_seat(driver: str | Path) -> tuple[float, float]:
         raise ModelError(f"lp.InBaffle.at_rim: {Path(driver).name} has no parts (surfaces) to rest on a baffle")
     r_max = max(float(p[:, 0].max()) for p in edges)
     tol = 1e-6 * r_max
-    at = min(float(p[np.abs(p[:, 0] - r_max) < tol, 1].min()) for p in edges if np.any(np.abs(p[:, 0] - r_max) < tol))
+    if edge is None:
+        at = min(float(p[np.abs(p[:, 0] - r_max) < tol, 1].min())
+                 for p in edges if np.any(np.abs(p[:, 0] - r_max) < tol))
+        inner = r_max
+    else:
+        picked = min(edges, key=lambda p: _distance(p, edge))
+        if np.ptp(picked[:, 1]) > tol:
+            raise ModelError(f"lp.InBaffle.at_rim: the edge drawn nearest {tuple(edge)} is not flat (z from "
+                             f"{picked[:, 1].min():.6g} to {picked[:, 1].max():.6g} m): a baffle rests on a flat edge")
+        at, inner = float(picked[0, 1]), float(picked[:, 0].max())
     flat = sorted(((float(p[:, 0].min()), float(p[:, 0].max())) for p in edges
                    if np.all(np.abs(p[:, 1] - at) < tol) and np.ptp(p[:, 0]) > tol), key=lambda e: -e[1])
-    inner = r_max
     for lo, hi in flat:                                       # (outermost first: the run from r_max inward)
         if hi >= inner - tol:
             inner = min(inner, lo)
     return at, inner
+
+
+def _distance(polyline: np.ndarray, point: tuple[float, float]) -> float:
+    """The distance from a point (r, z) to a curve drawn as a polyline."""
+    a, b = polyline[:-1, :2], polyline[1:, :2]
+    q = np.asarray(point, dtype=float)[:2]
+    d = b - a
+    t = np.clip(np.einsum("ij,ij->i", q - a, d) / np.maximum(np.einsum("ij,ij->i", d, d), 1e-300), 0.0, 1.0)
+    return float(np.min(np.linalg.norm(a + t[:, None] * d - q, axis=1)))
 
 
 @dataclass(frozen=True)
