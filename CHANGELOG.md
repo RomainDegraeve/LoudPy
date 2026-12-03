@@ -5,6 +5,19 @@ versions follow [Semantic Versioning](https://semver.org/) (0.x: the API may sti
 
 ## [Unreleased]
 
+- **A PDF of a plot at every value of a control.** `PlotSpec.pages(res, dim, path, per_page=1, every=None)`: each
+  mode, frequency, time step or run (the phase: a page every 15°) drawn in turn, one a page or several in a grid
+  (4: 2 × 2, 6: 3 × 2), each titled where it stands (`Resolved.heading`: a mode's frequency and order) — many mode
+  shapes, fields, maps or polars in one document.
+- **Faster choices on large results.** A 2D result's named places are kept (`loudpy.plot.where.places`: a few hundred
+  ms each time, asked by every choice); `ResultCache` and `MISSING` moved to `loudpy.plot.cache` (still importable
+  from `loudpy.plot.catalog`).
+- **A plot's kind kept through its choices.** `lp.plot.spec.options(res, spec, keep_view=True)` offers only the
+  choices under which the spec's view still applies (a polar: the arc and quantities at places; a Bode plot: complex
+  values over f — no SPL, no magnitude, no impulse response); `views_of(res, spec)` tells a spec's views without
+  interpolating a field (its place's dimensions — new `Selection.along` —, the axis after its transform, the
+  component; options() evaluates, seconds on large results) and `fit_view(res, spec)` moves a spec where its view
+  applies (component, then transform, then kind of place). `Quantity.level`: values in dB (the SPL), real.
 - **A curve along a line: its parts, its direction and its title.** `lp.On` on a boundary keeps the parts the line
   runs over (`meta["parts_along"]`: `[s_start, s_end, name]` a run, named by the model's region item, from
   `loudpy.results.places.parts_along`); its curve draws dotted lines where the part changes and the names on top

@@ -20,6 +20,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from loudpy.errors import ResultsError
+from loudpy.plot.cache import MISSING, ResultCache  # re-exported
 from loudpy.plot.where import is_scene
 
 PLACES = ("point", "line", "arc", "plane", "on")
@@ -38,42 +39,6 @@ class strict:
     def __exit__(self, *exc):
         STRICT[0] = self._was
         return False
-class ResultCache:
-    """What was computed from results, kept while they live — a weak reference: the cache never keeps a result in
-    memory (a 3D result is gigabytes) — the last `size` entries, by result and key. get() → MISSING when absent."""
-
-    def __init__(self, size: int) -> None:
-        import collections
-        self.size = size
-        self._entries: collections.OrderedDict = collections.OrderedDict()
-
-    def get(self, res, key=()):
-        """What was kept for these results and key, MISSING when nothing (or a dead result's id reused)."""
-        hit = self._entries.get((id(res), key))
-        if hit is None or hit[0]() is not res:                         # (none, or a dead result's id reused)
-            return MISSING
-        self._entries.move_to_end((id(res), key))
-        return hit[1]
-
-    def put(self, res, value, key=()):
-        """Keep `value` for these results and key (the oldest entry dropped past `size`); returns value."""
-        import weakref
-        try:
-            ref = weakref.ref(res)
-        except TypeError:                                             # (no weak reference: kept while cached)
-            def ref(kept=res):
-                return kept
-        self._entries[(id(res), key)] = (ref, value)
-        self._entries.move_to_end((id(res), key))
-        while len(self._entries) > self.size:
-            self._entries.popitem(last=False)
-        return value
-
-    def __len__(self) -> int:
-        return len(self._entries)
-
-
-MISSING = object()
 COUPLED = "p+u"                                                       # the pressure and the structure together
 TRANSFORMS = {"": "none", "spectrum": "spectrum (FFT of the time signal)",
               "impulse": "impulse response (inverse FFT of the frequency response)"}
@@ -89,6 +54,7 @@ class Quantity:
     where: tuple = PLACES
     reads: str | None = None
     view: str = ""                                     # its view when none is asked ("table": a table of numbers)
+    level: bool = False                                # values in dB: real (no phase, no Bode or Nyquist)
 
 
 def names(res) -> list:
@@ -280,7 +246,7 @@ def _probe_signals(res):
 
 QUANTITIES: dict[str, Quantity] = {
     "spl": Quantity("SPL", lambda r: kind(r) == "frequency" and _pressure(r), lambda r, at, s: r.spl(at=at),
-                    reads="p"),
+                    reads="p", level=True),
     "pressure": Quantity("Pressure", lambda r: _forced(r) and _pressure(r), lambda r, at, s: r.pressure(at=at),
                          reads="p"),
     "displacement": Quantity("Displacement", _moves,               # modes too: their shapes

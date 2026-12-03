@@ -498,3 +498,81 @@ def test_a_curves_title_says_where_its_sliders_stand(kinds):
     c = out.control("mode")
     assert c.text() == f"{pretty(float(modes.values[3]), 'Hz')}, m = {mode_orders(modes)[3]}"
     assert out.heading() == f"{out.title} · mode: {c.text()}" and out.control("phase") is not None
+
+
+@pytest.mark.parametrize("name", ["voltage", "modes", "time", "sweep"])
+def test_the_views_told_without_evaluating_are_the_evaluated_ones(kinds, name):
+    """views_of (what a form asks of its every choice: no field interpolated) says what options() says after
+    evaluating — on every spec offered, and on a part reduced to one value."""
+    import json
+
+    from loudpy.plot.spec import views_of
+    res = kinds[name]
+    wrong, seen = [], set()
+    for spec in every_spec(res):
+        base = {k: v for k, v in spec.items() if k not in ("view", "axes", "style")}
+        variants = [base]
+        if (base.get("where") or {}).get("kind") == "on" and base.get("quantity") != "field":
+            variants.append({**base, "where": {**base["where"], "reduce": "mean"}})
+        for b in variants:
+            key = json.dumps(b, sort_keys=True, default=str)
+            if key in seen:
+                continue
+            seen.add(key)
+            told, evaluated = views_of(res, b), options(res, b).get("view", [])
+            if told != evaluated:
+                wrong.append(f"{b}: told {told}, evaluated {evaluated}")
+    assert len(seen) > 10
+    assert not wrong, f"{len(wrong)} of {len(seen)} specs:\n" + "\n".join(wrong[:20])
+
+
+def test_a_plot_keeps_its_view_through_the_choices_offered(kinds):
+    """options(…, keep_view=True): a polar offers only what keeps an angle (an arc; quantities at places), a Bode plot
+    only complex values over f (no SPL, no magnitude, no impulse response); fit_view moves a spec where its view
+    applies, and refuses when nothing does."""
+    from loudpy.errors import ResultsError
+    from loudpy.plot.spec import default_where, fit_view, views_of
+    v = kinds["voltage"]
+    polar = {"quantity": "pressure", "where": default_where(v, "arc", "p"), "view": "polar", "axes": ["angle"]}
+    o = options(v, polar, keep_view=True)
+    assert o["where"] == ["arc"]
+    assert "impedance" not in o["quantity"] and {"spl", "pressure", "displacement"} <= set(o["quantity"])
+    assert set(options(v, polar)["where"]) > {"arc"}                   # (without keep_view: every kind of place)
+    bode = {"quantity": "displacement", "where": default_where(v, "point", "u"), "view": "bode"}
+    o = options(v, bode, keep_view=True)
+    assert "spl" not in o["quantity"] and "impedance" in o["quantity"]
+    assert "magnitude" not in o["component"] and "vector" not in o["component"] and "z" in o["component"]
+    assert o["transform"] == [""]
+    moved = fit_view(v, {"quantity": "spl", "where": default_where(v, "point", "p"), "view": "polar"})
+    assert moved["where"]["kind"] == "arc" and "polar" in views_of(v, moved)
+    kept = {"quantity": "pressure", "where": default_where(v, "line", "p"), "view": "map"}
+    assert fit_view(v, kept) == kept                                  # (applies: as it is)
+    with pytest.raises(ResultsError, match="polar"):
+        fit_view(v, {"quantity": "impedance", "view": "polar"})
+
+
+def _pdf_pages(path) -> int:
+    import re
+    return len(re.findall(rb"/Type\s*/Page[^s]", Path(path).read_bytes()))
+
+
+def test_a_pdf_of_every_mode_one_a_page_or_several(kinds, tmp_path):
+    """PlotSpec.pages: a page per mode (or per frequency), or several a page in a grid; a control it has not is
+    refused."""
+    import math
+
+    from loudpy.errors import ResultsError
+    from loudpy.plot.spec import default_where
+    m = kinds["modes"]
+    shapes = PlotSpec(quantity="field", field="u", view="field")
+    n = len(m.values)
+    assert _pdf_pages(shapes.pages(m, "mode", tmp_path / "one.pdf")) == n
+    assert _pdf_pages(shapes.pages(m, "mode", tmp_path / "four.pdf", per_page=4)) == math.ceil(n / 4)
+    v = kinds["voltage"]
+    polar = PlotSpec(quantity="spl", where=default_where(v, "arc", "p"), view="polar", axes=["angle"])
+    assert _pdf_pages(polar.pages(v, "f", tmp_path / "polar.pdf", per_page=2)) == math.ceil(len(v.values) / 2)
+    bode = PlotSpec(quantity="impedance", view="bode")
+    with pytest.raises(ResultsError, match="no control"):
+        bode.pages(v, "f", tmp_path / "bode.pdf")                      # (over f: no control of f)
+    with pytest.raises(ResultsError, match="no control"):
+        shapes.pages(m, "f", tmp_path / "x.pdf")

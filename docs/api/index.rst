@@ -191,6 +191,9 @@ Plotting
 .. automodule:: loudpy.plot.frames
    :members: Frames, instant_amplitudes, instant_range
 
+.. automodule:: loudpy.plot.cache
+   :members: ResultCache
+
 .. automodule:: loudpy.plot.style
    :members: use, reset, context, figure, frequency_axis, tidy, label_panels, save, pdf_pages
 

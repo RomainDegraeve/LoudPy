@@ -160,6 +160,20 @@ no imaginary part, a displacement no SPL, a scalar no component, a frequency res
 show and export every one of them on results of every kind (``tests/test_plot_contract.py``), so a program that offers
 only these choices offers nothing that fails.
 
+``spec.pages(res, dim, "modes.pdf", per_page=4)`` writes a PDF of the spec at every value of one of its controls —
+each mode, frequency, time step or run (the phase: a page every 15°) — one drawing a page or several (a grid: 4 is
+2 × 2, 6 is 3 × 2), each titled where it stands (a mode: its frequency and azimuthal order): many mode shapes, fields,
+maps or polars in one document. A movie of the same walk: ``spec.animate(res, dim, "modes.mp4")``.
+
+A plot whose kind is fixed (a curve stays a curve: the interface's plots) asks ``options(res, spec, keep_view=True)``:
+only the choices under which its view still applies — a polar offers the arc among the places and only quantities
+drawn at places, a Bode plot no SPL (a level is real), no magnitude and no impulse response.
+:func:`lp.plot.spec.views_of(res, spec) <loudpy.plot.spec.views_of>` tells the views of a spec without interpolating a
+field (from its place's dimensions, the solved axis after its transform, the component; options() evaluates the spec,
+seconds on large results), and :func:`lp.plot.spec.fit_view(res, spec) <loudpy.plot.spec.fit_view>` changes a spec as
+little as needed for its view to apply (the component, then the transform, then the kind of place) — after a change of
+quantity.
+
 .. code-block:: python
 
    P = lp.plot.PlotSpec

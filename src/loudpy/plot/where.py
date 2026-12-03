@@ -18,16 +18,18 @@ selection it stands for. The same for every kind of result: 2D (r, z) and 3D sce
 """
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, TypeIs
+from typing import TYPE_CHECKING, Any, TypeIs
 
 import numpy as np
 
 from loudpy.errors import ResultsError
+from loudpy.plot.cache import MISSING, ResultCache
 
 if TYPE_CHECKING:
     from loudpy.results.scene import SceneResults
 
 KINDS = ("point", "line", "arc", "plane", "on")
+_PLACES = ResultCache(16)                                             # the named parts of 2D results (places)
 LABELS = {"point": "a point", "line": "along a line", "arc": "on an arc (angle)", "plane": "on a plane (a map)",
           "on": "on a named boundary or region"}
 
@@ -162,6 +164,14 @@ def places(res, field: str | None = None) -> list[str]:
         fe = [] if mesh is None else [n for n in surfaces_3d(res, mesh) if n != "dtn"]
         mine = [n for n in selections_3d(res) if n not in fe] if mesh is not None else []   # (Scene.selection)
         return fe + mine + [n for n in room_surfaces(res) if n not in fe]   # (a room's walls: from its modes)
+    hit = _PLACES.get(res, field)
+    if hit is not MISSING:                                            # (a result's parts: a few hundred ms each time)
+        return list(hit)
+    return list(_PLACES.put(res, _places_2d(res, field), field))
+
+
+def _places_2d(res: Any, field: str | None) -> list[str]:
+    """places() of 2D results: the boundaries on every mesh of the field (a sweep meshed per band), its regions."""
     from loudpy.results.places import boundary_nodes
     mesh = _mesh(res, field)
     if mesh is None:

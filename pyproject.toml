@@ -133,7 +133,7 @@ warn_unreachable = true             # code after a return / a condition that can
 [[tool.mypy.overrides]]                 # every function annotated: checked strictly. A module that becomes typed joins
 module = [                              # the list, which only grows (tests/test_typing.py)
     "loudpy.errors", "loudpy.exports", "loudpy.fem", "loudpy.geometry", "loudpy.geometry.frame", "loudpy.model",
-    "loudpy.model.motors", "loudpy.physics", "loudpy.plot.frames", "loudpy.progress", "loudpy.results",
+    "loudpy.model.motors", "loudpy.physics", "loudpy.plot.cache", "loudpy.plot.frames", "loudpy.progress", "loudpy.results",
     "loudpy.results.sweep",
     "loudpy.scene", "loudpy.signals", "loudpy.solvers", "loudpy.study",
 ]

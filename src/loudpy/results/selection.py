@@ -52,6 +52,12 @@ class Selection:
         """Short text of the selection (for titles and metadata)."""
         return repr(self)
 
+    @property
+    def along(self) -> list[str]:
+        """The dimensions values at the selection run along: none at one point (or on a part reduced), its one
+        dimension (a line's "s", an arc's "angle"), a plane's two."""
+        return [self.dim] if self.dim is not None else []
+
 
 class Point(Selection):
     """One point: (r, z) in 2D, (x, y, z) in 3D."""
@@ -239,6 +245,10 @@ class Plane(Selection):
     @property
     def coord(self) -> None:
         return None
+
+    @property
+    def along(self) -> list[str]:
+        return list(self.names)
 
     def describe(self) -> str:
         return f"plane {self.names[0]}–{self.names[1]} ({self.n[0]} × {self.n[1]} points)"

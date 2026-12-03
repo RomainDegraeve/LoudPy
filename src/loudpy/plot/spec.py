@@ -605,6 +605,46 @@ class PlotSpec:
             plt.close(fig)
         return path
 
+    def pages(self, res: Results | SweepResults, dim: str, path: PathLike, per_page: int = 1,
+              every: int | None = None, **kwargs: Any) -> PathLike:
+        """A PDF of the spec at every value of the control `dim` — each mode, frequency, time step or run (the phase:
+        one value in the control's `every`, a page every 15°) —, `per_page` drawings a page (a grid: 4 is 2 × 2, 6 is
+        3 × 2 …; a Bode plot: one, its own two axes), each titled where it stands (Resolved.heading: a mode's
+        frequency and azimuthal order). every: one value in that many. kwargs: passed to Resolved.plot. The path."""
+        import math
+
+        import matplotlib.pyplot as plt
+
+        from loudpy.plot import style
+        first = self.resolve(res)
+        c = first.control(dim)
+        if c is None:
+            raise ResultsError(f"no control {dim!r} to page through (controls: {[x.dim for x in first.controls]})")
+        if int(per_page) < 1:
+            raise ResultsError(f"per_page: at least one drawing a page (got {per_page!r})")
+        own = first.view == "bode"                                    # (its own figure: the modulus over the phase)
+        n = 1 if own else int(per_page)
+        cols = math.ceil(math.sqrt(n))
+        rows = math.ceil(n / cols)
+        index = list(range(0, len(c.values), max(1, int(every or c.every))))
+        with style.context(), style.pdf_pages(path) as pdf:
+            for start in range(0, len(index), n):
+                fig: Any = None if own else plt.figure(figsize=(6.4, 4.8) if n == 1 else (11.69, 8.27))  # (A4)
+                for j, i in enumerate(index[start:start + n]):
+                    spec = copy.deepcopy(self)
+                    spec.at[dim] = {"index": i}
+                    out = spec.resolve(res)
+                    title = out.heading() + (f" · {c.label} {c.text(i)}" if dim == "phase" else "")
+                    if fig is None:
+                        fig = out.plot(**kwargs)[0].figure
+                        fig.suptitle(title, fontsize=10)
+                        continue
+                    ax = fig.add_subplot(rows, cols, j + 1, projection=out.projection)
+                    out.plot(ax=ax, **kwargs)
+                    ax.set_title(title, fontsize=10 if n == 1 else 8)
+                pdf.savefig(fig)
+        return path
+
 
 def _structure_options(u: Any, style: dict) -> dict:
     """The choices of a p+u's structure colours: structure_component, structure_show (those of the component)."""
@@ -697,7 +737,17 @@ def _default_axes(dims, view, kind) -> list:
     return dims[:1]
 
 
-def options(res, spec: dict | PlotSpec) -> dict:
+def _first_run(res: Any) -> Any:
+    """The results a sweep's choices are read from (its first run); other results themselves."""
+    return res.results[0] if getattr(res, "is_sweep", False) and len(res) else res
+
+
+def _as_spec(spec: dict | PlotSpec) -> PlotSpec:
+    return spec if isinstance(spec, PlotSpec) else PlotSpec.from_dict({k: v for k, v in spec.items()
+                                                                       if k not in ("result", "export")})
+
+
+def options(res, spec: dict | PlotSpec, keep_view: bool = False) -> dict:
     """
     For every setting of a spec, the choices that work with the others on these results — read from the data:
         quantity, field (quantity "field"), where (the kinds of place) and places (named parts, kind "on"),
@@ -707,10 +757,19 @@ def options(res, spec: dict | PlotSpec) -> dict:
         colours).
     A setting that does not apply has no key. Choices of a setting depend on those before it (in that order), so a
     program fills a form top to bottom with them.
+    keep_view: only the choices under which the spec's view stays one it can be drawn as (a plot whose kind is
+    fixed: a curve stays a curve) — a quantity drawable so at one of its places, a kind of place, a transform, a
+    component, a field (fit_view moves a spec there; views_of tells it without evaluating a field).
     """
-    s = spec if isinstance(spec, PlotSpec) else PlotSpec.from_dict({k: v for k, v in spec.items()
-                                                                    if k not in ("result", "export")})
-    run = res.results[0] if getattr(res, "is_sweep", False) and len(res) else res
+    s = _as_spec(spec)
+    out = _options(_first_run(res), s)
+    if keep_view and s.view:
+        _keeping(_first_run(res), s, out)
+    return out
+
+
+def _options(run: Any, s: PlotSpec) -> dict:
+    """options() of one run (its docstring)."""
     out: dict = {"quantity": quantities(run)}
     if s.quantity not in out["quantity"]:
         return out
@@ -776,6 +835,106 @@ def _field_options(run: Any, s: PlotSpec, out: dict) -> dict:
     return out
 
 
+FIELD_READ = ("p", "u")              # quantities interpolated from a stored field at a place (seconds: many entries)
+
+
+def views_of(res: Any, spec: dict | PlotSpec) -> list[str]:
+    """
+    The views a spec's data can be drawn as — options(res, spec)["view"] — told without interpolating a field: from
+    the solved axis after the transform, the dimensions of the place (Selection.along: a line's "s", an arc's
+    "angle", a plane's two, a part's unless reduced), the component, real or complex values (a level in dB is real).
+    What a form offering only the choices that keep a plot's view asks of every choice (options() evaluates the
+    spec: seconds on large results). A quantity read from no field at a place (an impedance, a circuit, a table, a
+    field), or a spec without its place, is evaluated as options() does. [] when the spec does not apply.
+    """
+    s = _as_spec(spec)
+    run = _first_run(res)
+    if s.quantity not in quantities(run):
+        return []
+    q = QUANTITIES[s.quantity]
+    if not q.where or q.view == "table" or q.reads not in FIELD_READ:
+        return list(_options(run, s).get("view", []))               # (nothing interpolated: evaluated)
+    sel = where(s.where, _dim(run)) if s.where else None
+    if sel is None or s.where.get("kind") not in kinds(run, q.reads) or s.transform not in transforms(run):
+        return []                                                     # (no place: nothing drawn)
+    axis = {"spectrum": "f", "impulse": "t"}.get(s.transform, _axis(run)[0])
+    complex_ = axis == "f" and not q.level and (s.transform == "spectrum" or not run.real)
+    return views_for([axis, *sel.along], complex_, s.component or None, _dim(run))
+
+
+def fit_view(res: Any, spec: dict | PlotSpec) -> dict:
+    """The spec (plain data) changed as little as needed for its view to apply: its component, then its transform,
+    then its kind of place (the default place of that kind) — a plot whose kind is fixed after a change of quantity.
+    The spec as it is when it has no view or already applies; ResultsError when nothing makes it apply."""
+    s = _as_spec(spec)
+    if not s.view:
+        return s.to_dict()
+    found = _somewhere(_first_run(res), s, s.view)
+    if found is None:
+        raise ResultsError(f"{s.quantity!r} cannot be drawn as a {s.view} here (at no place, with no transform or "
+                           f"component)")
+    return found.to_dict()
+
+
+def _somewhere(run: Any, s: PlotSpec, view: str, place: bool = True, transform: bool = True) -> PlotSpec | None:
+    """s, or s with another component, transform (when allowed) or kind of place (when allowed), that can be drawn
+    as `view` (views_of); None: none."""
+    if s.quantity not in quantities(run):
+        return None
+    q = QUANTITIES[s.quantity]
+    wheres = [s.where]
+    if place and q.where:
+        for k in kinds(run, q.reads):
+            if k != s.where.get("kind"):
+                with contextlib.suppress(ResultsError):               # (no default of that kind here)
+                    wheres.append(default_where(run, k, q.reads))
+    for w in wheres:
+        for tr in dict.fromkeys([s.transform, *(transforms(run) if transform else ())]):
+            for comp in dict.fromkeys([s.component, ""]):            # (a component: every view a vector's allows)
+                t = dataclasses.replace(s, where=w, transform=tr, component=comp)
+                if view in views_of(run, t):
+                    return t
+    return None
+
+
+def _keeping(run: Any, s: PlotSpec, out: dict) -> None:
+    """options(…, keep_view=True): out's choices kept to those under which s.view applies (options' docstring)."""
+    view = s.view
+
+    def drawable(v: str) -> bool:
+        t = dataclasses.replace(s, quantity=v, field="", component="", transform="",
+                                where=s.where if s.where.get("kind") in _kinds_of(run, v) else {})
+        if v == "field":                                              # (one of its fields)
+            return any(view in views_of(run, dataclasses.replace(t, field=n)) for n in fields(run))
+        return _somewhere(run, t, view) is not None
+
+    out["quantity"] = [v for v in out["quantity"] if drawable(v)]
+    if "field" in out:
+        out["field"] = [n for n in out["field"] if view in views_of(run, dataclasses.replace(s, field=n))]
+    if out.get("where") and s.quantity != "field":
+        reads = QUANTITIES[s.quantity].reads
+        out["where"] = [k for k in out["where"] if _somewhere(
+            run, dataclasses.replace(s, where=_default_or_none(run, k, reads)), view, place=False)]
+    if "transform" in out:
+        out["transform"] = [tr for tr in out["transform"]
+                            if _somewhere(run, dataclasses.replace(s, transform=tr), view, place=False,
+                                          transform=False)]
+    if "component" in out:
+        out["component"] = [c for c in out["component"] if view in views_of(run, dataclasses.replace(s, component=c))]
+
+
+def _kinds_of(run: Any, quantity: str) -> list[str]:
+    q = QUANTITIES[quantity]
+    return kinds(run, q.reads) if q.where else []
+
+
+def _default_or_none(run: Any, kind: str, reads: str | None) -> dict:
+    try:
+        return default_where(run, kind, reads)
+    except ResultsError:                                              # (no place of that kind here)
+        return {}
+
+
 def _field_specs(run: Any, name: str) -> Iterator[dict]:
     """every_spec of one field: each component and show, deformed, revolved in 3D (arrows for "vector"), a p+u's
     structure colours, the modes of one order, a cut of a 3D field."""
@@ -802,7 +961,7 @@ def every_spec(res, places_per_kind: int = 1):
     """Every spec these results offer (default places): each quantity at each kind of place, each transform,
     component, show and view, and each field with each component, show and deform (and revolved in 3D, the modes of
     one azimuthal order) — what a program offers, what the tests resolve and draw. Yields plain dicts."""
-    run = res.results[0] if getattr(res, "is_sweep", False) and len(res) else res
+    run = _first_run(res)
     for qname in quantities(run):
         q = QUANTITIES[qname]
         if qname == "field":
@@ -842,7 +1001,7 @@ def whole(res, spec):
         s.at = {k: v for k, v in s.at.items() if k == "run"}
         out = s.resolve(res)
     d = out.shown() if s.style.get("show") else out.data
-    run = res.results[0] if getattr(res, "is_sweep", False) and len(res) else res
+    run = _first_run(res)
     if getattr(run, "kind", "") == "modes" and "mode" in getattr(d, "dims", ()):     # each mode: f, ζ, Q, m beside it
         from loudpy.results.table import entries_of
         d.meta["entries"] = {"dim": "mode", **{k: v for k, v in entries_of(run).keys.items() if k != "mode"}}
@@ -975,4 +1134,5 @@ def save_plots(res: Results | SweepResults, specs: Iterable[dict], folder: PathL
 
 
 __all__ = ["save_plots", "export_spec", "export_figure", "whole", "PlotSpec", "Resolved", "Control", "Quantity", "QUANTITIES", "VIEWS", "PHASES", "TRANSFORMS",
-           "quantities", "fields", "where", "options", "every_spec", "views_for", "shows_for"]
+           "quantities", "fields", "where", "options", "every_spec", "views_for", "views_of", "fit_view",
+           "shows_for"]

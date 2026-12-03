@@ -13,7 +13,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from loudpy.plot.catalog import MISSING, ResultCache, fields, quantities
+from loudpy.plot.cache import MISSING, ResultCache
+from loudpy.plot.catalog import fields, quantities
 from loudpy.plot.where import default, dim_of, is_scene, kinds, places
 
 if TYPE_CHECKING:
