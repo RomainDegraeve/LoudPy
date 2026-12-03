@@ -576,3 +576,13 @@ def test_a_pdf_of_every_mode_one_a_page_or_several(kinds, tmp_path):
         bode.pages(v, "f", tmp_path / "bode.pdf")                      # (over f: no control of f)
     with pytest.raises(ResultsError, match="no control"):
         shapes.pages(m, "f", tmp_path / "x.pdf")
+
+
+def test_every_spec_lists_a_show_only_where_its_view_takes_one(kinds):
+    """Bode and Nyquist draw their own parts (modulus and phase; real and imaginary): every_spec lists them once, not
+    once per show they would ignore (a form offering only what applies could not reach those)."""
+    from loudpy.plot.options import option
+    specs = list(every_spec(kinds["voltage"]))
+    assert {"bode", "nyquist"} <= {s["view"] for s in specs}
+    ignored = [s for s in specs if s["view"] not in option("show").views and s["style"].get("show", "auto") != "auto"]
+    assert not ignored, ignored[:3]

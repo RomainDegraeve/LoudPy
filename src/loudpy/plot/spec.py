@@ -961,6 +961,8 @@ def every_spec(res, places_per_kind: int = 1):
     """Every spec these results offer (default places): each quantity at each kind of place, each transform,
     component, show and view, and each field with each component, show and deform (and revolved in 3D, the modes of
     one azimuthal order) — what a program offers, what the tests resolve and draw. Yields plain dicts."""
+    from loudpy.plot.options import option
+    shown_by = option("show").views                                   # (the views style "show" applies to)
     run = _first_run(res)
     for qname in quantities(run):
         q = QUANTITIES[qname]
@@ -979,7 +981,7 @@ def every_spec(res, places_per_kind: int = 1):
                 for comp in o.get("component") or [None]:
                     oc = options(run, {**b, **({"component": comp} if comp else {})})
                     for view in oc.get("view", []):
-                        for sh in oc.get("show", ["auto"]):
+                        for sh in oc.get("show", ["auto"]) if view in shown_by else ["auto"]:   # (Bode: its own)
                             yield {**b, **({"component": comp} if comp else {}), "view": view,
                                    **({"axes": ["angle"]} if view in ("polar", "balloon") else {}),
                                    "style": {"show": sh}}

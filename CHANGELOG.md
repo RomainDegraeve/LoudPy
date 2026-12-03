@@ -18,6 +18,7 @@ versions follow [Semantic Versioning](https://semver.org/) (0.x: the API may sti
   interpolating a field (its place's dimensions — new `Selection.along` —, the axis after its transform, the
   component; options() evaluates, seconds on large results) and `fit_view(res, spec)` moves a spec where its view
   applies (component, then transform, then kind of place). `Quantity.level`: values in dB (the SPL), real.
+  `every_spec` lists a Bode or Nyquist plot once (not once per show: they draw their own parts).
 - **A curve along a line: its parts, its direction and its title.** `lp.On` on a boundary keeps the parts the line
   runs over (`meta["parts_along"]`: `[s_start, s_end, name]` a run, named by the model's region item, from
   `loudpy.results.places.parts_along`); its curve draws dotted lines where the part changes and the names on top
