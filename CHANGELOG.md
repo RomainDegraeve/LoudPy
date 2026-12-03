@@ -5,6 +5,10 @@ versions follow [Semantic Versioning](https://semver.org/) (0.x: the API may sti
 
 ## [Unreleased]
 
+- **Fix: a saved model's script runs again when a selector is long.** A long `on=(a | b | …)` was wrapped as
+  `on=(\n a | b …,\n)` — a tuple: the script stopped with a TypeError (seen on a 2D tweeter with eight `lp.Near`
+  joined). An expression in brackets and a subscript are wrapped without a trailing comma (loudpy.codefmt;
+  tests/test_codefmt.py).
 - **Fix: the multishift modes no longer stall on a part with Rayleigh damping.** A part with Rayleigh damping βK has
   overdamped eigenvalues that pile at |s| = 1/β (a tweeter's rubber surround, β = 2.2e-5 s: 7.3 kHz); a shift whose
   wanted set reaches the pile never converges — the first shift of such a model ran for hours, in every version. A

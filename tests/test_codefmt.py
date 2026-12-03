@@ -18,3 +18,18 @@ def test_long_calls_are_wrapped_and_unchanged():
     assert wrap_lines(["a = 1\nb = 2"]) == ["a = 1", "b = 2"]
     s = "x = '" + "y" * 120 + "'"                                            # a string is never cut
     assert wrap(s) == [s]
+
+
+def test_a_parenthesised_expression_or_a_subscript_stays_one_when_wrapped():
+    """A long `on=(a | b | …)` wrapped became `on=(\\n a | b …,\\n)`, a tuple: the model's script failed when it ran
+    (TypeError, a tuple selector). An expression in brackets, or a subscript, gets no trailing comma; a call, a list,
+    a tuple keep theirs."""
+    sel = " | ".join(f"Near(({0.01 * k:.5f}, {-0.001 * k:.5f}))" for k in range(1, 9))
+    cases = [f"    FluidStructure(name='fs', on=({sel}))",                 # a parenthesised expression
+             f"    x = table[{sel}]",                                         # a subscript
+             f"    y = ({sel},)",                                             # a tuple of one
+             f"    z = [{sel}]"]                                              # a list of one
+    for line in cases:
+        out = wrap(line, 100)
+        assert len(out) > 1, line
+        assert ast.dump(ast.parse("\n".join(x[4:] for x in out))) == ast.dump(ast.parse(line.strip())), out

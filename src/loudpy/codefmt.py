@@ -6,7 +6,20 @@ per line, nested calls wrapped the same way; lists of numbers fill their lines. 
 """
 from __future__ import annotations
 
+import keyword
+import re
+
 OPEN, CLOSE = "([{", ")]}"
+
+
+def _after_a_value(before: str) -> bool:
+    """True when a bracket after `before` calls or subscripts a value (f(…), a[…], f(x)(…)), False when it opens
+    an expression, a tuple or a list (x = (…), return (…), [ …)."""
+    before = before.rstrip()
+    word = re.search(r"\w+$", before)
+    if word:
+        return not keyword.iskeyword(word.group())
+    return before[-1:] in (")", "]", "'", '"')
 
 
 def _close_of(s: str, i: int) -> int:
@@ -100,7 +113,11 @@ def wrap(line: str, width: int = 100) -> list[str]:
     if not parts:
         return [line]
     inner_indent = indent + "    "
-    if body[k] == "[" and not any(c in p for p in parts for c in OPEN):     # numbers, names: fill the lines
+    value = _after_a_value(body[:k])
+    if len(parts) == 1 and not inner.rstrip().endswith(",") and (body[k] == "(") != value and body[k] != "{":
+        # an expression in brackets or a subscript: no trailing comma (it would make a tuple)
+        return [indent + head, *wrap(inner_indent + parts[0], width), indent + tail]
+    if body[k] == "[" and not value and not any(c in p for p in parts for c in OPEN):  # numbers: fill the lines
         rows, cur = [], ""
         for p in parts:
             if cur and len(inner_indent) + len(cur) + len(p) + 1 > width:
