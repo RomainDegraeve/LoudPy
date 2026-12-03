@@ -31,11 +31,15 @@ Modes
 ``physics`` is ``"structure"`` (default), ``"acoustic"`` or ``"coupled"`` (structure + air, with
 the exact radiation condition: complex modes). The structural band is covered by shift-invert
 Lanczos at several shifts (``method="multishift"``) or one ARPACK call (``method="arpack"``);
-the start vector is fixed, so the solves are reproducible. A shift whose Lanczos does not converge in 300
-restarts — it happens next to a pile of overdamped eigenvalues, soft parts with strong Rayleigh damping — is asked
-half, then a quarter of its modes; one that still fails is skipped. Either is said (a ``ConvergenceWarning`` and
-``res.meta["shift_problems"]``, e.g. ``"1000 Hz: 10 of 20 modes; 3000 Hz: skipped"``): the band may have a gap
-there, which more shifts or ``n_per_shift`` close. It no longer runs for hours without a word.
+the start vector is fixed, so the solves are reproducible. Each shift reaches as far as its farthest eigenvalue;
+a shift whose stretch of the band (to the next shifts) is already reached by the ones before is not solved again.
+A shift whose Lanczos does not converge in 30 restarts keeps the eigenvalues that did — the nearest ones. It
+happens next to a pile of overdamped eigenvalues: a part with Rayleigh damping :math:`\beta K` has them accumulate
+at :math:`|s| = 1/\beta` (the rubber surround of a tweeter, :math:`\beta = 2.2\cdot10^{-5}` s: 7.3 kHz), and a
+wanted set that reaches the pile never converges. It is said (a ``ConvergenceWarning`` naming the parts and where
+they pile, and ``res.meta["shift_problems"]``, e.g. ``"20 Hz: 27 of 40 eigenvalues, to 40 Hz"``), and so is a
+part of the band no shift reached (``"1956–4000 Hz: no shift reached"``): more shifts or ``n_per_shift`` close it;
+a loss factor (``lp.Hysteretic()``) on such a part has no pile. It no longer runs for hours without a word.
 
 The structure's mode shapes say their normalisation (``res.blocks[k].meta["normalisation"]``):
 :math:`\varphi^T(2sM + C)\varphi = 1` with viscous (Rayleigh) damping, :math:`\varphi^T M\varphi = 1` without it

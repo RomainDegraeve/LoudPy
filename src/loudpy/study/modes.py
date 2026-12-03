@@ -38,7 +38,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 
 from loudpy.checks import check
-from loudpy.errors import ModelError
+from loudpy.errors import ConvergenceWarning, ModelError
 from loudpy.physics.registry import select
 from loudpy.results.results import Block, ModeResults
 from loudpy.solvers import eigen as eig
@@ -234,19 +234,35 @@ def _lower(K, M, C, hysteretic, viscous, partners, solve):
     return eig.mac_deduplicate(*solve(-1), freq_tol_rad=1.0, mac_tol=0.99999)
 
 
+def piles(parts: list) -> list[tuple[str, float]]:
+    """(mesh group, |s|/2π [Hz]) where the overdamped eigenvalues of each Rayleigh-damped solid part accumulate:
+    its high modes' s → −1/β (βK: η = βω grows past 2), by that frequency."""
+    found = [(p.name, 1.0 / p.beta_ray / (2.0 * np.pi)) for p in select(parts, "solid") if p.beta_ray > 0.0]
+    return sorted(found, key=lambda x: x[1])
+
+
 def _multishift(K: sp.spmatrix, M: sp.spmatrix, C: sp.spmatrix | None, hysteretic: bool, viscous: bool,
                 partners: bool, f_targets: list[float], n_per_shift: int, dedup_freq_tol_hz: float,
-                mac_tol: float) -> tuple[np.ndarray, np.ndarray, tuple | None, dict]:
+                mac_tol: float, band: tuple[float, float], parts: list) -> tuple[np.ndarray, np.ndarray, tuple | None,
+                                                                                 dict]:
     """eig.multishift over f_targets, mac_deduplicate'd, with the solved partners (_lower) when asked; returns
-    (s_vals, phi, lower, params): params say the shifts that gave fewer modes or none (eig.SHIFT_ITERATIONS)."""
-    s_vals, phi, problems = eig.multishift(K, M, C, f_targets, n_per_shift, hysteretic)
+    (s_vals, phi, lower, params): params say the shifts that stalled or failed and the parts of the band no shift
+    reached (eig.SHIFT_ITERATIONS); a stalled shift also says where the parts' overdamped eigenvalues pile (piles)."""
+    s_vals, phi, problems = eig.multishift(K, M, C, f_targets, n_per_shift, hysteretic, band=band)
     s_vals, phi = eig.mac_deduplicate(s_vals, phi, freq_tol_rad=2.0 * np.pi * dedup_freq_tol_hz, mac_tol=mac_tol)
 
     def lower_half(half: int) -> tuple[np.ndarray, np.ndarray]:
-        s_l, phi_l, problems_l = eig.multishift(K, M, C, f_targets, n_per_shift, hysteretic, half)
+        s_l, phi_l, problems_l = eig.multishift(K, M, C, f_targets, n_per_shift, hysteretic, half, band=band)
         problems.extend(problems_l)
         return s_l, phi_l
     lower = _lower(K, M, C, hysteretic, viscous, partners, lower_half)
+    near = [(name, f) for name, f in piles(parts) if f <= 4.0 * band[1]]
+    if near and any("eigenvalues, to" in p for p in problems):
+        where = ", ".join(f"{name!r} at {f:.0f} Hz" for name, f in near)
+        warnings.warn(f"modes: the overdamped eigenvalues of Rayleigh-damped parts pile at |s|/2π = 1/(2πβ): {where} "
+                      f"— a shift whose wanted set reaches a pile stops there; the modes are found by the shifts that "
+                      f"do not (a loss factor, lp.Hysteretic, on such a part has no pile)", ConvergenceWarning,
+                      stacklevel=3)
     return s_vals, phi, lower, ({"shift_problems": "; ".join(problems)} if problems else {})
 
 
@@ -270,7 +286,7 @@ def structural_modes(parts, f_min, f_max, *, n_per_shift=None, n_modes=None, f_t
     else:
         f_targets = f_targets if f_targets is not None else eig.default_shifts(f_min, f_max)
         s_vals, phi, lower, said = _multishift(K, M, C, hysteretic, viscous, partners, f_targets, n_per_shift,
-                                               dedup_freq_tol_hz, mac_tol)
+                                               dedup_freq_tol_hz, mac_tol, (f_min, f_max), parts)
         params = dict(n_modes_per_shift=n_per_shift, n_shifts=len(f_targets), f_min=f_min, f_max=f_max, **said)
     coil = np.asarray(s.F, float).reshape(-1) if s.F is not None else None
     return _structural_block(s, parts, "m0", 0, s_vals, phi, K, M, C, hysteretic, viscous, f_min, f_max, params,
@@ -300,7 +316,7 @@ def fourier_modes(parts, m, f_min, f_max, n_per_shift=20, f_targets=None, dedup_
     log.info("azimuthal order m = %d: %d DOF (3 per node), %d after constraints", m, s.meca.matrix_size, K.shape[0])
     f_targets = f_targets if f_targets is not None else eig.default_shifts(f_min, f_max)
     s_vals, phi, lower, said = _multishift(K, M, C, hysteretic, viscous, partners, f_targets, n_per_shift,
-                                           dedup_freq_tol_hz, mac_tol)
+                                           dedup_freq_tol_hz, mac_tol, (f_min, f_max), parts)
     params = dict(azimuthal_order=m, n_modes_per_shift=n_per_shift, n_shifts=len(f_targets), f_min=f_min, f_max=f_max,
                   **said)
     coil = np.zeros(K.shape[0]) if select(parts, "coil") else None

@@ -390,23 +390,66 @@ def _piled_chain(n_soft=600, alpha=300.0):
 
 
 
-def test_a_shift_that_stalls_is_said_and_asked_fewer_modes(monkeypatch):
-    """A shift whose wanted set ends in a pile of overdamped eigenvalues ran for hours, or never ended, in silence (P3:
-    a Rayleigh-only copy of a speaker): its ARPACK run is bounded (eigen.SHIFT_ITERATIONS), it is asked half the
-    modes (the set no longer ends in the pile: converged at once) and that is said — in a warning and in the
-    result's shift_problems."""
+def test_a_shift_that_stalls_keeps_what_converged():
+    """A shift whose wanted set reaches a pile of overdamped eigenvalues (Rayleigh damping: soft modes s → −α here,
+    high modes of a part damped by βK s → −1/β) never converges whole. A user's tweeter (its rubber surround, β =
+    2.2e-5: a pile at 7.3 kHz) ran its first shift for hours, before and after step 2's halving, which retried the
+    same stall twice more: each shift's ARPACK run is bounded (SHIFT_ITERATIONS) and keeps the eigenpairs that
+    converged — the nearest, exact (the tweeter's 20 Hz shift: its 12 below the pile, in 12 s) —, and that is said:
+    the shift, how many, how far it reached; then the parts of the band no shift reached."""
     from loudpy.solvers import eigen as eig
-    from loudpy.study.modes import _multishift
     K, M, C = _piled_chain()
-    monkeypatch.setattr(eig, "SHIFT_ITERATIONS", 50)                  # (the 20 Hz shift needs 20; 1000 Hz never ends)
-    with pytest.warns(lp.errors.ConvergenceWarning, match=r"shift 1000 Hz → no convergence in 50 .* 10 did"):
-        s, phi, problems = eig.multishift(K, M, C, [20.0, 1000.0], 20, hysteretic=False)
-    assert problems == ["1000 Hz: 10 of 20 modes"]
-    f = np.abs(s) / (2 * np.pi)
-    assert len(s) == phi.shape[1] and np.sum((f > 800.0) & (f < 1500.0)) >= 3          # its neighbours found
+    regular = np.geomspace(50.0, 4000.0, 40)                            # (the chain's ordinary modes)
+    with pytest.warns(lp.errors.ConvergenceWarning, match=r"2 shift\(s\) stopped after 30 ARPACK restarts .*the "
+                                                          r"nearest ones, kept \(20 Hz: 27 of 40, to 40 Hz; 1000 Hz: "
+                                                          r"33 of 40, to 1956 Hz\)"):
+        s, phi, problems = eig.multishift(K, M, C, [20.0, 1000.0], 20, hysteretic=False, band=(20.0, 4000.0))
+    assert problems == ["20 Hz: 27 of 40 eigenvalues, to 40 Hz", "1000 Hz: 33 of 40 eigenvalues, to 1956 Hz",
+                        "40–44 Hz: no shift reached", "1956–4000 Hz: no shift reached"]
+    f = np.abs(s[s.imag > 0]) / (2 * np.pi)
+    assert len(s) == phi.shape[1] and all(np.isclose(f, x, rtol=1e-4).any() for x in regular[regular < 1956.0])
+    s, _phi, problems = eig.multishift(K, M, C, [20.0, 300.0, 1000.0, 3000.0], 20, hysteretic=False,
+                                       band=(20.0, 4000.0))                 # (shifts that reach the whole band)
+    f = np.abs(s[s.imag > 0]) / (2 * np.pi)
+    assert not [p for p in problems if "no shift reached" in p]
+    assert all(np.isclose(f, x, rtol=1e-4).any() for x in regular)
+
+
+def test_a_shift_whose_stretch_is_reached_is_not_solved_again(monkeypatch):
+    """Each shift reaches as far as its farthest eigenvalue: the tweeter's shifts from 43 Hz to 2 kHz found again the
+    20 Hz shift's 12 (its reach: 7.3 kHz), at ~13 s each. A shift whose stretch of the band (from the shift below it
+    to the one above) the shifts before reached is not solved; the modes are the same."""
+    from loudpy.solvers import eigen as eig
+    K, M, C = _piled_chain()
+    solved, one = [], eig._one_shift
+
+    def spy(*args):
+        solved.append(args[4])
+        return one(*args)
+    monkeypatch.setattr(eig, "_one_shift", spy)
     with pytest.warns(lp.errors.ConvergenceWarning):
-        *_, params = _multishift(K, M, C, False, True, False, [20.0, 1000.0], 20, 0.5, 0.99)
-    assert params == {"shift_problems": "1000 Hz: 10 of 20 modes"}
+        s, _phi, _problems = eig.multishift(K, M, C, [20.0, 25.0, 30.0, 300.0, 1000.0, 1500.0, 3000.0], 20,
+                                            hysteretic=False, band=(20.0, 4000.0))
+    assert solved == [20.0, 30.0, 300.0, 1000.0, 1500.0, 3000.0]            # (25 Hz: 20–30 Hz reached by 20 Hz's)
+    f = np.abs(s[s.imag > 0]) / (2 * np.pi)
+    assert all(np.isclose(f, x, rtol=1e-4).any() for x in np.geomspace(50.0, 4000.0, 40))
+
+
+def test_a_stalled_shift_names_the_parts_whose_eigenvalues_pile(tmp_path):
+    """Where the overdamped eigenvalues of a Rayleigh-damped part accumulate (s → −1/β: |s|/2π = 1/(2πβ)) is said when
+    a shift stalls — the user's tweeter: its rubber surround at 7334 Hz — with the way out (a loss factor has none);
+    the study keeps what each shift found in the result (shift_problems)."""
+    from loudpy.study.modes import _multishift, piles
+    rubber = lp.Material("Rubber", rho=950.0, E=3e7, nu=0.45)
+    model = lp.Model(api.PLATE_GEO).add(lp.Solid("plate", rubber, damping=lp.Rayleigh(alpha=0.0, beta=2.17e-5),
+                                                 mesh_size=api.PLATE["h"]), lp.Clamped("interface_constrained_rz"))
+    model.mesh(tmp_path / "plate.msh")
+    assert piles(model.parts) == [("submeca_plate", pytest.approx(7334.3, abs=0.1))]       # (its mesh group)
+    K, M, C = _piled_chain()
+    with pytest.warns(lp.errors.ConvergenceWarning, match=r"pile at .*'submeca_plate' at 7334 Hz.* lp.Hysteretic"):
+        *_, params = _multishift(K, M, C, False, True, False, [20.0, 1000.0], 20, 0.5, 0.99, (20.0, 4000.0),
+                                 model.parts)
+    assert params["shift_problems"].startswith("20 Hz: 27 of 40 eigenvalues, to 40 Hz; 1000 Hz: 33 of 40")
 
 
 def test_a_shift_that_fails_is_said_and_skipped():

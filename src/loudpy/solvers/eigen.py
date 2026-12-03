@@ -83,13 +83,15 @@ def modes_up_to(K, M, lam_max: float, n_start: int, shift: float, opinv=None, n_
 
 
 def arpack_eigs(op: LinearOperator, k: int, maxiter: int = 30_000,
-                seed: int | None = 0) -> tuple:
+                seed: int | None = 0, partial: bool = False) -> tuple:
     """
     Run eigs with sensible defaults; returns (mu, vecs).
 
     seed: the start vector comes from it, so two identical runs give identical modes
     (default 0). seed=None: ARPACK's own random start (runs differ at solver precision,
     and one can fail to converge where another did not).
+    partial: past maxiter restarts, the eigenpairs that converged (fewer than k, maybe none) instead of a second
+    run with a larger Krylov space and ArpackNoConvergence.
     """
     v0 = None if seed is None else start_vector(op.shape[0], seed)
     # Krylov space 2.5k (ARPACK's cost per restart grows as ncv²: 2.4× faster than 4k on the
@@ -98,7 +100,9 @@ def arpack_eigs(op: LinearOperator, k: int, maxiter: int = 30_000,
     try:
         ncv = min(max(int((2.5 if ENABLED else 4) * k), 40), op.shape[0] - 1)
         return eigs(op, k=k, which="LM", ncv=ncv, maxiter=maxiter, tol=1e-7, v0=v0)
-    except ArpackNoConvergence:
+    except ArpackNoConvergence as e:
+        if partial:
+            return e.eigenvalues, e.eigenvectors
         ncv = min(max(4 * k, 40), op.shape[0] - 1)
         return eigs(op, k=k, which="LM", ncv=ncv, maxiter=maxiter, tol=1e-7, v0=v0)
 
@@ -173,15 +177,23 @@ def mac_deduplicate(s_vals: np.ndarray, phi: np.ndarray,
     log.debug(f"  Dedup | {len(s_vals)} candidates → {len(idx)} after MAC dedup")
     return s_vals[idx], phi[:, idx]
 
-SHIFT_ITERATIONS = 300  # ARPACK restarts of one shift of multishift: a shift needs a few. One whose wanted set ends
-#                         in a pile of overdamped eigenvalues (Rayleigh's s ≈ −α of soft, heavily damped parts) never
-#                         converges — it ran for hours: past this bound it is asked half the modes, then a quarter,
-#                         then skipped, each said (multishift)
+SHIFT_ITERATIONS = 30   # ARPACK restarts of one shift of multishift: a shift that converges needs a few (3–10). One
+#                         whose wanted set reaches a pile of overdamped eigenvalues never converges: Rayleigh damping
+#                         βK on a soft part sends its high modes to s → −1/β (a user's tweeter, its rubber surround at
+#                         β = 2.2e-5: a pile at 7.3 kHz, every shift below 4 kHz stalled for hours). Past this bound the
+#                         shift keeps the eigenpairs that converged — the nearest ones, exact (multishift)
 
 
-def solve_gep(K, M, n_modes, f_target, hysteretic, maxiter: int = 30_000):
+def requested(n_modes: int, size: int, quadratic: bool) -> int:
+    """The eigenvalues ARPACK is asked for n_modes modes: n_modes of a GEP, 2·n_modes of a QEP's linearised problem
+    (each mode and its partner), at most its size − 2."""
+    return min(2 * n_modes, 2 * size - 2) if quadratic else min(n_modes, size - 2)
+
+
+def solve_gep(K, M, n_modes, f_target, hysteretic, maxiter: int = 30_000, partial: bool = False):
     """Generalized eigenproblem K φ = ω² M φ: n_modes modes nearest f_target by shift-invert (complex K:
-    hysteretic damping, complex eigenvalues); ArpackNoConvergence past maxiter restarts."""
+    hysteretic damping, complex eigenvalues); ArpackNoConvergence past maxiter restarts (partial: the modes that
+    converged)."""
     omega_t = 2.0 * np.pi * f_target
      # Shift at the target eigenvalue λ = ω_t² on the positive real axis.
     # Real K    → eigenvalues λ_k = ω_k² (real, positive)
@@ -192,18 +204,17 @@ def solve_gep(K, M, n_modes, f_target, hysteretic, maxiter: int = 30_000):
     log.debug(f"  GEP | {'complex' if hysteretic else 'real'} K | σ = {sigma:.4e}")
 
     op    = shift_invert_operator(K - sigma * M, lambda x: M @ x, K.shape[0])
-    k_req = min(n_modes, K.shape[0] - 2)
-    mu, eigvecs = arpack_eigs(op, k_req, maxiter=maxiter)
+    mu, eigvecs = arpack_eigs(op, requested(n_modes, K.shape[0], quadratic=False), maxiter=maxiter, partial=partial)
 
     eigenvalues = sigma + 1.0 / mu          # undo shift: λ = σ + 1/μ
     s_vals      = 1j * np.sqrt(eigenvalues + 0j)   # upper-half-plane root
 
     return s_vals, eigvecs
 
-def solve_qep(K, M, C, n_modes, f_target, half=1, maxiter: int = 30_000):
+def solve_qep(K, M, C, n_modes, f_target, half=1, maxiter: int = 30_000, partial: bool = False):
     """Quadratic eigenproblem (K + sC + s²M) φ = 0 (viscous damping): n_modes eigenvalues s nearest
     i·2πf_target (half = −1: nearest −i·2πf_target, the lower half-plane), by shift-invert on the linearised
-    problem; ArpackNoConvergence past maxiter restarts."""
+    problem; ArpackNoConvergence past maxiter restarts (partial: the eigenvalues that converged)."""
     n     = K.shape[0]
     sigma = half * 1j * 2.0 * np.pi * f_target
     log.debug(f"  QEP | σ = {sigma:.4e}")
@@ -211,8 +222,7 @@ def solve_qep(K, M, C, n_modes, f_target, half=1, maxiter: int = 30_000):
     # (A − σB)⁻¹B from an LU of Q(σ) = K + σC + σ²M (n×n) — see fast_linalg.QEPShiftInvert
     S     = QEPShiftInvert(K, M, C, sigma)
     op    = LinearOperator((2 * n, 2 * n), matvec=S, dtype=complex)
-    k_req = min(2 * n_modes, 2 * n - 2)
-    mu, eigvecs = arpack_eigs(op, k_req, maxiter=maxiter)
+    mu, eigvecs = arpack_eigs(op, requested(n_modes, n, quadratic=True), maxiter=maxiter, partial=partial)
 
     s_vals = sigma + 1.0 / mu
     phi    = eigvecs[:n, :]                # displacement block only
@@ -417,51 +427,82 @@ def default_shifts(f_min: float, f_max: float, n_shifts: int | None = None) -> l
     return np.geomspace(max(f_min, 20.0), f_max, int(n_shifts)).tolist()
 
 def _one_shift(K: sp.spmatrix, M: sp.spmatrix, C: sp.spmatrix | None, n_modes: int, f_target: float,
-               hysteretic: bool, half: int) -> tuple[np.ndarray, np.ndarray, int]:
-    """One shift of multishift: (s, phi, n), n the modes asked when ARPACK converged — n_modes, else half of them,
-    then a quarter (SHIFT_ITERATIONS restarts each); SolverError (why) when none did or the shift fails."""
-    why = ""
-    for n in dict.fromkeys(m for m in (n_modes, n_modes // 2, n_modes // 4) if m >= 1):
-        try:
-            if C is not None:
-                s_v, phi_v = solve_qep(K, M, C, n, f_target, half, maxiter=SHIFT_ITERATIONS)
-            else:
-                s_v, phi_v = solve_gep(K, M, n, f_target, hysteretic, maxiter=SHIFT_ITERATIONS)
-        except ArpackNoConvergence:
-            why = f"no convergence in {SHIFT_ITERATIONS} ARPACK restarts with {n} modes or more"
-            continue
-        except Exception as e:                       # (a singular shift, any failure: said and skipped by multishift)
-            raise SolverError(f"{type(e).__name__}: {e}") from e
-        return s_v, phi_v, n
-    raise SolverError(why)
+               hysteretic: bool, half: int) -> tuple[np.ndarray, np.ndarray, int, tuple[float, float]]:
+    """One shift of multishift, bounded (SHIFT_ITERATIONS restarts): (s, phi, asked, reach) — the eigenpairs that
+    converged (all `asked`, or fewer when the run stalled: the nearest, exact) and the band (f_lo, f_hi) [Hz] they
+    cover (every eigenvalue nearer the shift than the farthest found is found); SolverError (why) when none converged
+    or the shift fails (a singular one)."""
+    quadratic = C is not None
+    try:
+        if quadratic:
+            s_v, phi_v = solve_qep(K, M, C, n_modes, f_target, half, maxiter=SHIFT_ITERATIONS, partial=True)
+        else:
+            s_v, phi_v = solve_gep(K, M, n_modes, f_target, hysteretic, maxiter=SHIFT_ITERATIONS, partial=True)
+    except Exception as e:                           # (a singular shift, any failure: said and skipped by multishift)
+        raise SolverError(f"{type(e).__name__}: {e}") from e
+    if not len(s_v):
+        raise SolverError(f"no eigenvalue converged in {SHIFT_ITERATIONS} ARPACK restarts")
+    w_t = 2.0 * np.pi * f_target
+    if quadratic:                                    # (the shift-invert's distance: |s − σ| in the s-plane …)
+        r = float(np.max(np.abs(s_v - half * 1j * w_t)))
+        lo, hi = max(w_t - r, 0.0), w_t + r
+    else:                                            # (… |λ − σ| in λ = ω² for a GEP)
+        r = float(np.max(np.abs(-np.asarray(s_v) ** 2 - w_t ** 2)))
+        lo, hi = np.sqrt(max(w_t ** 2 - r, 0.0)), np.sqrt(w_t ** 2 + r)
+    return s_v, phi_v, requested(n_modes, K.shape[0], quadratic), (lo / (2.0 * np.pi), hi / (2.0 * np.pi))
+
+
+def gaps(reaches: list[tuple[float, float]], band: tuple[float, float]) -> list[tuple[float, float]]:
+    """The parts (f_lo, f_hi) [Hz] of band no reach covers."""
+    out, at = [], band[0]
+    for lo, hi in sorted(reaches):
+        if lo > at and at < band[1]:
+            out.append((at, min(lo, band[1])))
+        at = max(at, hi)
+    if at < band[1]:
+        out.append((at, band[1]))
+    return out
 
 
 def multishift(K, M, C, f_targets, n_modes_per_shift,
-               hysteretic, half=1) -> tuple:
+               hysteretic, half=1, band: tuple[float, float] | None = None) -> tuple:
     """
     Run the QEP (C given) or GEP (C None) solver at every shift and
     return the concatenated RAW eigenpairs (s_vals, phi) — no dedup,
-    no filtering — and what went wrong at some shifts (["1000 Hz: 10 of 20 modes", "20 Hz: skipped"]).
-    half = −1: the QEP's shifts at −j2πf (its lower half-plane).
+    no filtering — and what went wrong (["20 Hz: 12 of 40 eigenvalues, to 7295 Hz", "300 Hz: skipped",
+    "7295–8920 Hz: no shift reached"]). half = −1: the QEP's shifts at −j2πf (its lower half-plane).
 
-    A shift whose ARPACK run does not converge within SHIFT_ITERATIONS restarts is asked half the modes, then a
-    quarter (a wanted set that no longer ends in a pile of overdamped eigenvalues converges at once); one that
-    still fails, or fails otherwise (a singular shift), is skipped. Either is said in a ConvergenceWarning: modes
-    between that shift and its neighbours may be missing.
+    A shift's ARPACK run stops after SHIFT_ITERATIONS restarts and keeps the eigenpairs that converged (a wanted set
+    reaching a pile of overdamped eigenvalues never converges whole); one where none did, or that fails otherwise (a
+    singular shift), is skipped. Each shift reaches as far as its farthest eigenvalue (every nearer one is found): a
+    shift whose stretch of the band (from the shift below it to the one above) the shifts before reached is not
+    solved again; band (f_min, f_max): the parts of it no shift reached are said. Each problem is a
+    ConvergenceWarning: modes may be missing there.
     """
     if half != 1 and C is None:
         raise SolverError("multishift(half=-1): the lower half-plane of a QEP (C given); a GEP's is its upper "
                           "one's (−s)")
-    log.info(f"\n  Multi-shift | {len(f_targets)} shifts: "
-          f"{[f'{f:.0f}' for f in f_targets]} Hz")
+    log.info("\n  Multi-shift | %d shifts: %s Hz", len(f_targets), [f"{f:.0f}" for f in f_targets])
 
-    s_all, phi_all, problems = [], [], []
+    s_all: list[np.ndarray] = []
+    phi_all: list[np.ndarray] = []
+    reaches: list[tuple[float, float]] = []
+    problems: list[str] = []
+    stalled: list[str] = []
+    reached: list[str] = []
     from loudpy import progress
     where = " (lower half-plane)" if half != 1 else ""
+    ordered = sorted(float(f) for f in f_targets)
     for k_t, ft in enumerate(f_targets):
         progress.step("modes: shifts done", k_t, len(f_targets))      # done so far (a shift can take long)
+        i = ordered.index(float(ft))
+        stretch = (ordered[i - 1] if i else (band[0] if band else ft),
+                   ordered[i + 1] if i + 1 < len(ordered) else (band[1] if band else ft))
+        if reaches and not gaps(reaches, stretch):
+            reached.append(f"{ft:g}")
+            continue
         try:
-            s_v, phi_v, n = _one_shift(K, M, C, n_modes_per_shift, ft, hysteretic, half)
+            s_v, phi_v, asked, reach = _one_shift(K, M, C, n_modes_per_shift, ft, hysteretic, half)
         except SolverError as e:
             problems.append(f"{ft:g} Hz{where}: skipped")
             warnings.warn(f"modes: shift {ft:g} Hz{where} → {e}; skipped: the modes near it may be missing (move or "
@@ -469,17 +510,28 @@ def multishift(K, M, C, f_targets, n_modes_per_shift,
             continue
         s_all.append(s_v)
         phi_all.append(phi_v)
-        log.debug(f"    shift {ft:7.1f} Hz → {len(s_v)} raw eigenvalues")
-        if n < n_modes_per_shift:
-            problems.append(f"{ft:g} Hz{where}: {n} of {n_modes_per_shift} modes")
-            warnings.warn(f"modes: shift {ft:g} Hz{where} → no convergence in {SHIFT_ITERATIONS} ARPACK restarts with "
-                          f"{n_modes_per_shift} modes, {n} did: modes between it and the next shifts may be missing "
-                          f"(a pile of overdamped eigenvalues, typically: strong Rayleigh damping on soft parts; add "
-                          f"shifts: f_targets= or n_shifts=)", ConvergenceWarning, stacklevel=2)
+        reaches.append(reach)
+        log.debug("    shift %7.1f Hz → %d raw eigenvalues, %.0f–%.0f Hz", ft, len(s_v), *reach)
+        if len(s_v) < asked:
+            problems.append(f"{ft:g} Hz{where}: {len(s_v)} of {asked} eigenvalues, to {reach[1]:.0f} Hz")
+            stalled.append(f"{ft:g} Hz: {len(s_v)} of {asked}, to {reach[1]:.0f} Hz")
+    if reached:
+        log.info("  Multi-shift | not solved, their stretch reached by the shifts before: %s Hz", ", ".join(reached))
+    if stalled:
+        warnings.warn(f"modes{where}: {len(stalled)} shift(s) stopped after {SHIFT_ITERATIONS} ARPACK restarts with "
+                      f"fewer eigenvalues than asked, the nearest ones, kept ({'; '.join(stalled)}); the others do "
+                      f"not converge — an accumulation of overdamped eigenvalues, typically (Rayleigh damping βK on a "
+                      f"soft part: s → −1/β)", ConvergenceWarning, stacklevel=2)
 
     progress.step("modes: shifts done", len(f_targets), len(f_targets))
     if not s_all:
         raise SolverError(f"All shifts failed — no modes collected ({'; '.join(problems)}).")
+    if band is not None:
+        for lo, hi in gaps(reaches, band):
+            problems.append(f"{lo:.0f}–{hi:.0f} Hz{where}: no shift reached")
+            warnings.warn(f"modes: {lo:.0f}–{hi:.0f} Hz{where}: no shift reached these frequencies — modes there may "
+                          f"be missing (a shift there: f_targets=, or more modes per shift: n_per_shift=)",
+                          ConvergenceWarning, stacklevel=2)
 
     return np.concatenate(s_all), np.concatenate(phi_all, axis=1), problems
 

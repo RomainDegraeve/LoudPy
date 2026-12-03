@@ -5,6 +5,16 @@ versions follow [Semantic Versioning](https://semver.org/) (0.x: the API may sti
 
 ## [Unreleased]
 
+- **Fix: the multishift modes no longer stall on a part with Rayleigh damping.** A part with Rayleigh damping βK has
+  overdamped eigenvalues that pile at |s| = 1/β (a tweeter's rubber surround, β = 2.2e-5 s: 7.3 kHz); a shift whose
+  wanted set reaches the pile never converges — the first shift of such a model ran for hours, in every version. A
+  shift now stops after 30 ARPACK restarts and keeps the eigenvalues that converged (the nearest ones); each shift
+  reaches as far as its farthest eigenvalue, and a shift whose stretch of the band is already reached is not solved
+  again. Said: one ConvergenceWarning for the shifts that stopped short, one naming the parts whose eigenvalues pile
+  and where, one per part of the band no shift reached (`res.meta["shift_problems"]`: "20 Hz: 27 of 40 eigenvalues,
+  to 40 Hz", "1956–4000 Hz: no shift reached"). The tweeter: 38 s for its 10 modes to 20 kHz, the same as a dense
+  solve. `solvers.eigen.multishift(..., band=)` returns `(s, phi, problems)`; `solve_gep` / `solve_qep` take
+  `maxiter` and `partial`; `lp.study.modes.piles(parts)`.
 - **Development: types where they matter, the interface checked like the kernel, a faster full check.** The public
   API (lp.*: functions, classes' constructors, public methods and properties) is being annotated — 741 annotations
   missing, now 583, a count that may only go down (tests/test_typing.py); every kernel module whose functions are all
@@ -17,11 +27,8 @@ versions follow [Semantic Versioning](https://semver.org/) (0.x: the API may sti
   tests; `tools/check.sh --land BRANCH` fast-forwards to a branch whose tip passed `--full` (a branch never pushed).
   The parallel suite spreads tests/test_plot_contract.py by parameter over the workers (conftest.SPREAD; its results
   made on first use), the rest stays one file per worker.
-- **Fix: no silent wrong answers, part 2.** A multishift shift whose Lanczos stalls (a pile of overdamped eigenvalues
-  — soft parts with strong Rayleigh damping — next to the wanted ones: it ran for hours) stops after 300 ARPACK
-  restarts, is asked half then a quarter of its modes, and is skipped if it still fails; each is said (a
-  ConvergenceWarning, `res.meta["shift_problems"]`); `solvers.eigen.multishift` returns `(s, phi, problems)`,
-  `solve_gep` / `solve_qep` take `maxiter`. A part with `lp.Rayleigh()` whose material has only a loss factor gets
+- **Fix: no silent wrong answers, part 2.** A multishift shift whose Lanczos stalls is said (the fix above). A part
+  with `lp.Rayleigh()` whose material has only a loss factor gets
   α, β fitted to η at 100 Hz and 1 kHz — now said by a warning (η at 20 Hz and 10 kHz) and kept in the model's
   description (`rayleigh_fitted_to`). `lp.Modes(scene, physics="acoustic")` gives the rigid-wall modes of the scene's
   air (a block per cavity / room, each mode's pressure "p" on its mesh) — the coupled modes ran instead, without a
