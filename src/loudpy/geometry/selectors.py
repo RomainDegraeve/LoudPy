@@ -32,9 +32,10 @@ with more than two boundary edges) and changes of the adjacent domains.
 """
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 
 import numpy as np
+from numpy.typing import ArrayLike
 
 from loudpy.errors import SelectionError
 from loudpy.geometry import naming
@@ -111,7 +112,10 @@ class Combinable:
         return as_selector(other) - as_selector(self)
 
 
-def as_selector(x) -> Selector:
+type SelectorLike = Selector | Combinable | str   # what a selector is given as: a selector, a model item, a label
+
+
+def as_selector(x: object) -> Selector:
     """A Selector from a selector, a label (str) or a model item (region or boundary)."""
     if isinstance(x, Selector):
         return x
@@ -133,14 +137,14 @@ class Group(Selector):
             raise TypeError(f"lp.Group needs one or more labels (non-empty strings), got {labels!r}")
         self.labels_ = tuple(s.strip() for s in labels)
 
-    def domains(self, ctx):
-        out = set()
+    def domains(self, ctx: Domains) -> set[str]:
+        out: set[str] = set()
         for label in self.labels_:
             out |= set(ctx.regions[label]) if label in ctx.regions else \
                 _match_labels([label], ctx.names, f"domain group of {ctx.where}")
         return out
 
-    def edges(self, ctx):
+    def edges(self, ctx: Edges | Curves) -> set[int]:
         for label in self.labels_:
             if not any(naming.matches(label, n) for n in ctx.curve_groups) and \
                     any(naming.matches(label, n) for n in ctx.domain_names):
@@ -149,7 +153,7 @@ class Group(Selector):
         names = _match_labels(self.labels_, list(ctx.curve_groups), f"boundary group of {ctx.where}")
         return set().union(*(ctx.curve_groups[n] for n in names))
 
-    def labels(self):
+    def labels(self) -> list[str]:
         """The labels of the group (names or glob patterns)."""
         return list(self.labels_)
 
@@ -172,12 +176,16 @@ def _match_labels(labels, names, what) -> set[str]:
     return out
 
 
+type Bound = float | Sequence[float | None] | None   # an lp.Box coordinate: a number, (min, max) (None: unbounded)
+
+
 class Box(Selector):
     """What lies entirely inside a box. Each coordinate: (min, max), a number (a line: lp.Box(r=0) is the
     axis) or None (unbounded); 2D (axisymmetric): r, z; 3D: x, y, z. tol [m]: tolerance on the bounds
     (default 1e-6 × the size of the model)."""
 
-    def __init__(self, *, r=None, z=None, x=None, y=None, tol: float | None = None) -> None:
+    def __init__(self, *, r: Bound = None, z: Bound = None, x: Bound = None, y: Bound = None,
+                 tol: float | None = None) -> None:
         self.bounds = {k: _interval(k, v) for k, v in dict(r=r, x=x, y=y, z=z).items() if v is not None}
         if not self.bounds:
             raise TypeError("lp.Box needs at least one coordinate range (r=, z= in 2D; x=, y=, z= in 3D)")
@@ -198,10 +206,10 @@ class Box(Selector):
             ok &= (v >= lo - tol) & (v <= hi + tol)
         return np.asarray(ok.all(axis=-1))
 
-    def domains(self, ctx):
+    def domains(self, ctx: Domains) -> set[str]:
         return {n for n in ctx.names if self.contains(ctx.points(n)[None], ctx.scale)[0]}
 
-    def edges(self, ctx):
+    def edges(self, ctx: Edges | Curves) -> set[int]:
         keep = self.contains(ctx.points(), ctx.scale)
         return set(ctx.codes[keep].tolist())
 
@@ -226,10 +234,10 @@ class Near(Selector):
     the boundary curve nearest to `point` (on the mesh: a chain of edges between corners, junctions and
     changes of the adjacent domains; on the geometry, e.g. the base of a PML: a curve of the .geo)."""
 
-    def __init__(self, point) -> None:
+    def __init__(self, point: ArrayLike) -> None:
         self.point = np.asarray(point, float).ravel()
 
-    def domains(self, ctx):
+    def domains(self, ctx: Domains) -> set[str]:
         p = self.point[:ctx.dim]
         inside = [n for n in ctx.names if ctx.closed(n) and _inside_outline(ctx.outline(n), p)]
         if len(inside) == 1:
@@ -239,7 +247,7 @@ class Near(Selector):
             [np.prod(np.ptp(ctx.points(n), axis=0)) for n in cands]         # nested: the smallest
         return {cands[int(np.argmin(d))]}
 
-    def edges(self, ctx):
+    def edges(self, ctx: Edges | Curves) -> set[int]:
         d = ctx.distance(self.point[:ctx.dim])
         chain = ctx.chains()
         return set(ctx.codes[chain == chain[int(np.argmin(d))]].tolist())
@@ -251,10 +259,10 @@ class Near(Selector):
 class Interface(Selector):
     """The edges shared by a domain of `a` and a domain of `b` (each a label, a selector or a region)."""
 
-    def __init__(self, a, b) -> None:
+    def __init__(self, a: SelectorLike, b: SelectorLike) -> None:
         self.a, self.b = as_selector(a), as_selector(b)
 
-    def edges(self, ctx):
+    def edges(self, ctx: Edges | Curves) -> set[int]:
         A, B = ctx.domain_mask(self.a), ctx.domain_mask(self.b)
         g1, g2 = ctx.sides[:, 0], ctx.sides[:, 1]
         keep = (A[g1] & B[g2]) | (B[g1] & A[g2])
@@ -268,10 +276,10 @@ class BoundaryOf(Selector):
     """The edges on the boundary of the domains of `a` (a label, a selector or a region): one side in `a`,
     the other outside of it (another domain or nothing)."""
 
-    def __init__(self, a) -> None:
+    def __init__(self, a: SelectorLike) -> None:
         self.a = as_selector(a)
 
-    def edges(self, ctx):
+    def edges(self, ctx: Edges | Curves) -> set[int]:
         A = ctx.domain_mask(self.a)
         return set(ctx.codes[A[ctx.sides[:, 0]] ^ A[ctx.sides[:, 1]]].tolist())
 

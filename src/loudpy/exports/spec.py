@@ -34,11 +34,17 @@ import dataclasses
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import numpy as np
 
 from loudpy.errors import ResultsError
 from loudpy.results.table import INCLUDE, LAYOUTS, VALUES, Entries, Shape, Table
+
+if TYPE_CHECKING:
+    from loudpy.results.data import PathLike
+    from loudpy.results.results import Results
+    from loudpy.results.sweep import SweepResults
 
 EXPORT_VALUES = ("as shown",) + VALUES
 SPLITS = ("place", "entry", "item")
@@ -130,13 +136,13 @@ class ExportSpec:
                    entries=entries, values=values, layout=layout, format=fmt, file=str(e.get("file") or ""))
 
     # ── resolving ───────────────────────────────────────────────────────────
-    def gather(self, res) -> list:
+    def gather(self, res: Results | SweepResults) -> list[Table]:
         """[lp.Table]: the items on the places at the entries chosen (module docstring); an item not defined on a
         place is left out, said in the table (Table.skipped)."""
         from loudpy.exports.gather import gather
         return gather(res, self)
 
-    def write(self, res, folder) -> list:
+    def write(self, res: Results | SweepResults, folder: PathLike) -> list:
         """Write the export to folder/<file>.<suffix> (split: a file each). The paths."""
         from loudpy.results.formats import format_of
         folder = Path(folder)
@@ -178,7 +184,7 @@ class ExportSpec:
                    for k in range(len(t))]
         return out
 
-    def file_name(self, res, labels: dict) -> str:
+    def file_name(self, res: Results | SweepResults, labels: dict) -> str:
         """The file's name: `file` (its {name}, {result}, {place}, {entry}, {item} filled), the labels it does
         not hold added."""
         result = Path(str(getattr(res, "source", "") or "")).stem or "result"

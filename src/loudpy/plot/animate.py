@@ -7,10 +7,15 @@ Animations of fields (matplotlib, loudpy style): written to .mp4 (ffmpeg, from i
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
 from loudpy.plot import style
+
+if TYPE_CHECKING:
+    from loudpy.results.data import Field, PathLike
+    from loudpy.results.results import TimeResults
 
 
 def writer(path, fps):
@@ -40,8 +45,9 @@ def _frames(source, name, start, duration, fps, n_periods):
 
 
 @style.styled
-def animate(source, path, *, name: str = "u", deformed: bool = True, scale: float = 0.05, factor: float | None = None,
-            start: float | None = None, duration: float = 8.0, fps: int = 30, n_periods: int = 1, **kwargs):
+def animate(source: TimeResults | Field, path: PathLike, *, name: str = "u", deformed: bool = True,
+            scale: float = 0.05, factor: float | None = None, start: float | None = None, duration: float = 8.0,
+            fps: int = 30, n_periods: int = 1, **kwargs: Any) -> Path:
     """
     Animate a field and write it to `path` (.mp4 or .gif); returns the path.
 

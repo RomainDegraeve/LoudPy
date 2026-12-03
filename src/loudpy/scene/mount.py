@@ -37,11 +37,17 @@ inside air; the bore between the driver's front plane and the outer face (recess
 """
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 import numpy as np
 
 from loudpy.errors import ModelError
+
+if TYPE_CHECKING:
+    from loudpy.geometry.frame import Frame
+    from loudpy.scene.driver import Driver
 
 TYPES = ("flush", "surface", "recessed", "rear")
 ORIGINS = ("centre", "top", "bottom", "left", "right", "top left", "top right", "bottom left", "bottom right")
@@ -171,7 +177,7 @@ class Mount:
         return self.uv_of(face, self.at, self.origin)
 
     @staticmethod
-    def uv_of(face: PanelFace, at, origin: str = "centre") -> np.ndarray:
+    def uv_of(face: PanelFace, at: Sequence[float] | np.ndarray, origin: str = "centre") -> np.ndarray:
         """The point (u, v) about the panel's centre of an `at` measured from `origin`."""
         u0, u1, v0, v1 = face.extent()
         a, b = float(at[0]), float(at[1])
@@ -180,7 +186,7 @@ class Mount:
         return np.array([u, v])
 
     @staticmethod
-    def at_of(face: PanelFace, uv, origin: str = "centre") -> tuple:
+    def at_of(face: PanelFace, uv: Sequence[float] | np.ndarray, origin: str = "centre") -> tuple:
         """`at` measured from `origin` of a point (u, v) about the panel's centre (Mount.uv_of inverted)."""
         u0, u1, v0, v1 = face.extent()
         u, v = float(uv[0]), float(uv[1])
@@ -188,19 +194,19 @@ class Mount:
         b = v - v0 if "bottom" in origin else v1 - v if "top" in origin else v
         return (round(a, 6), round(b, 6))
 
-    def moved(self, face: PanelFace, uv) -> Mount:
+    def moved(self, face: PanelFace, uv: Sequence[float] | np.ndarray) -> Mount:
         """This mount with its driver's centre on (u, v) of `face` (another panel too), measured as before."""
         from dataclasses import replace
         return replace(self, panel=face.name, at=self.at_of(face, uv, self.origin))
 
-    def _hole_shift(self, face: PanelFace, driver) -> np.ndarray:
+    def _hole_shift(self, face: PanelFace, driver: Driver) -> np.ndarray:
         """Where the driver's axis meets the panel's inner face, about where it meets the outer face (u, v)."""
         a, n = self.axis(face), face.normal
         p = face.centre - self.below(face, driver) * n
         s = float(np.dot(face.centre - face.thickness * n - p, n) / np.dot(a, n))
         return face.local(p + s * a)
 
-    def allowed(self, face: PanelFace, driver) -> np.ndarray:
+    def allowed(self, face: PanelFace, driver: Driver) -> np.ndarray:
         """The polygon (u, v about the panel's centre) where the driver's centre may be: its footprint inside the
         outer face and its hole (its body, rear-mounted) inside the inner face (empty: it fits nowhere)."""
         cos = max(float(np.cos(np.deg2rad(float(self.tilt)))), 1e-6)
@@ -211,7 +217,7 @@ class Mount:
             out = inset(face.polygon(inner=True) - shift, r / cos, into=out)
         return out
 
-    def range(self, face: PanelFace, driver) -> str:
+    def range(self, face: PanelFace, driver: Driver) -> str:
         """Where the driver may go on the panel, in the terms of `at` (from `origin`), in words."""
         poly = self.allowed(face, driver)
         if not len(poly):
@@ -230,26 +236,26 @@ class Mount:
         a = np.cos(t) * face.normal + np.sin(t) * d
         return a / np.linalg.norm(a)
 
-    def sink(self, driver) -> float:
+    def sink(self, driver: Driver) -> float:
         """How far a tilted driver goes down so that its rim does not stand out of its plane [m]."""
         return float(max(driver.r_front, driver.r_rear)) * float(np.sin(np.deg2rad(float(self.tilt))))
 
-    def below(self, face: PanelFace, driver) -> float:
+    def below(self, face: PanelFace, driver: Driver) -> float:
         """How far the centre of the driver's front plane lies below the panel's outer face [m]."""
         base = {"recessed": float(self.depth), "rear": face.thickness}.get(self.type, 0.0)
         return base + (self.sink(driver) if self.type != "surface" else 0.0)
 
-    def has_bore(self, driver) -> bool:
+    def has_bore(self, driver: Driver) -> bool:
         """Whether outside air reaches down to the driver through the panel (recessed, rear, tilted)."""
         return self.type in ("recessed", "rear") or (self.type == "flush" and float(self.tilt) > 0)
 
-    def front_point(self, face: PanelFace, driver=None) -> np.ndarray:
+    def front_point(self, face: PanelFace, driver: Driver | None = None) -> np.ndarray:
         """Where the driver's reference plane meets its axis (module docstring: the type's plane)."""
         d = self.below(face, driver) if driver is not None else \
             {"recessed": float(self.depth), "rear": face.thickness}.get(self.type, 0.0)
         return face.point(self.uv(face)) - d * face.normal
 
-    def frame(self, face: PanelFace, driver):
+    def frame(self, face: PanelFace, driver: Driver) -> Frame:
         """The driver's Frame (lp.geometry.frame): origin on its axis so that its plane sits as the type says."""
         from loudpy.geometry.frame import Frame
         a = self.axis(face)
@@ -259,29 +265,29 @@ class Mount:
 
     # ── the panel's openings ─────────────────────────────────────────────────────────────────────────────────
     @staticmethod
-    def clearance(driver) -> float:
+    def clearance(driver: Driver) -> float:
         """The gap between the driver and the edge of its hole [m]: 2 mm, or 3 % of its baffle radius."""
         return max(0.002, 0.03 * float(driver.r_rear))
 
-    def hole_radius(self, driver) -> float:
+    def hole_radius(self, driver: Driver) -> float:
         """The radius of the hole through the panel behind the driver (inside air up to its baffle; its frame
         fills it from there)."""
         own = float(self.cutout) if self.cutout is not None and self.type in ("flush", "surface") else 0.0
         return max(own, float(driver.r_rear) + self.clearance(driver))
 
-    def bore_radius(self, driver) -> float:
+    def bore_radius(self, driver: Driver) -> float:
         """The radius of the bore in front of a recessed, rear-mounted or tilted driver (outside air)."""
         own = float(self.cutout) if self.cutout is not None and self.has_bore(driver) else 0.0
         return max(own, float(max(driver.r_front, driver.r_rear)) + self.clearance(driver))
 
-    def footprint(self, driver) -> float:
+    def footprint(self, driver: Driver) -> float:
         """The radius the driver takes on the panel's outer face (its flange, its bore and chamfer)."""
         r = float(max(driver.r_front, driver.r_rear))
         if self.has_bore(driver):
             r = max(r, self.bore_radius(driver) + float(self.chamfer))
         return r
 
-    def check(self, face: PanelFace, driver, name: str = "") -> None:
+    def check(self, face: PanelFace, driver: Driver, name: str = "") -> None:
         """Refused with a message when the driver does not fit on the panel."""
         who = f"driver {name!r}" if name else "the driver"
         r = self.footprint(driver)

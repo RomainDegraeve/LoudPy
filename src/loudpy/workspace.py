@@ -24,14 +24,22 @@ results in its folder with what made them. The interface works through it; a scr
 from __future__ import annotations
 
 import contextlib
-from collections.abc import Callable
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from loudpy import docpath, schema
 from loudpy.document import SUFFIX, Document
 from loudpy.errors import ModelError
+
+if TYPE_CHECKING:
+    from loudpy.circuit import Circuit
+    from loudpy.model.model import Model
+    from loudpy.readiness import Step as ReadinessStep
+    from loudpy.results.data import PathLike
+    from loudpy.scene.scene import Scene
+    from loudpy.study.base import Study
 
 SET, REMOVE, INSERT, FILE = "set", "remove", "insert", "file"   # a change's kinds: a value set (put), removed,
 #                                                                inserted in a list; a file of the folder rewritten
@@ -54,6 +62,7 @@ class Change:
         if self.kind in (SET, FILE):
             return Change(self.kind, self.path, self.after, self.before)
         if self.kind == INSERT:
+            assert self.index is not None                              # (an insert says where: Workspace.insert)
             return Change(REMOVE, docpath.join(self.path, self.index), self.after, docpath.MISSING, self.index)
         if self.index is None:                                         # a dict's key removed: set again
             return Change(SET, self.path, docpath.MISSING, self.before)
@@ -70,7 +79,7 @@ class Step:
 class Workspace:
     """A simulation's folder and document, edited by commands (module docstring)."""
 
-    def __init__(self, document: Document, folder=None, path=None) -> None:
+    def __init__(self, document: Document, folder: PathLike | None = None, path: PathLike | None = None) -> None:
         self.document = document
         self.folder = Path(folder or document.folder or Path.cwd()).resolve()
         self.document.folder = self.folder
@@ -89,7 +98,7 @@ class Workspace:
 
     # ── opening ────────────────────────────────────────────────────────────────────────────────────────────────────
     @classmethod
-    def open(cls, path) -> Workspace:
+    def open(cls, path: PathLike) -> Workspace:
         """A workspace from a simulation folder (its document) or a document file."""
         path = Path(path).resolve()
         if path.is_dir():
@@ -100,13 +109,14 @@ class Workspace:
         return cls(Document.load(path), path.parent, path)
 
     @classmethod
-    def of(cls, target, folder, studies=None, circuits=None, name: str | None = None) -> Workspace:
+    def of(cls, target: Model | Scene, folder: PathLike, studies: Sequence[dict[str, Any]] | None = None,
+           circuits: Mapping[str, Circuit | dict[str, Any]] | None = None, name: str | None = None) -> Workspace:
         """A workspace for a model or scene (and studies, circuits) in `folder`."""
         doc = Document.of(target, studies, name=name, folder=folder, circuits=circuits)
         return cls(doc, folder)
 
     # ── commands ───────────────────────────────────────────────────────────────────────────────────────────────────
-    def set(self, path, value, check: bool = True):
+    def set(self, path: docpath.DocPath, value: Any, check: bool = True) -> Any:
         """Set the value at a path; checked on its node (lp.schema) unless check=False, refused — the document left as
         it was — when its node does not hold. The value before."""
         path = docpath.join(path)
@@ -116,18 +126,18 @@ class Workspace:
         self._done(change, check)
         return before
 
-    def remove(self, path):
+    def remove(self, path: docpath.DocPath) -> Any:
         """Remove what is at a path; what it was."""
         path = docpath.join(path)
         segs = docpath.split(path)
         parent = self.document.get(segs[:-1])
-        index = docpath.location(self.document._root(), path)[-1] if isinstance(parent, list) else None
+        index = int(docpath.location(self.document._root(), path)[-1]) if isinstance(parent, list) else None
         gone = self.document.remove(path)
         change = Change(REMOVE, path, gone, docpath.MISSING, index)
         self._done(change, check=False)
         return gone
 
-    def insert(self, path, value, at: int | None = None, check: bool = True) -> int:
+    def insert(self, path: docpath.DocPath, value: Any, at: int | None = None, check: bool = True) -> int:
         """Insert a value into the list at a path; its index."""
         path = docpath.join(path)
         i = self.document.insert(path, docpath.snapshot(value), at)
@@ -136,7 +146,7 @@ class Workspace:
         return i
 
     @contextlib.contextmanager
-    def batch(self, label: str = "edit"):
+    def batch(self, label: str = "edit") -> Iterator[Workspace]:
         """Several changes as one undo step (a refused one undoes them all)."""
         if self._open is not None:                                     # (nested: the outer one keeps them)
             yield self
@@ -156,7 +166,7 @@ class Workspace:
             self._notify([c.path for c in step.changes])
 
     @contextlib.contextmanager
-    def tracking(self, label: str = "edit"):
+    def tracking(self, label: str = "edit") -> Iterator[Workspace]:
         """An edit made on the document's data (or its library files) directly, by code that knows its own checks:
         what changed is recorded as one undo step (none when nothing changed; an exception: put back as it was)."""
         before = self.state()
@@ -318,7 +328,7 @@ class Workspace:
 
     # ── what is built from it ──────────────────────────────────────────────────────────────────────────────────────
     @property
-    def target(self):
+    def target(self) -> Model | Scene:
         """The model or the scene of the document, built again only when what it depends on changed (refresh(): its
         files changed outside)."""
         key = self.fingerprint("target")
@@ -336,7 +346,7 @@ class Workspace:
             found[(what, legacy)] = self.document.fingerprint(what, legacy=legacy)
         return found[(what, legacy)]
 
-    def build(self):
+    def build(self) -> Model | Scene:
         """A new build of the document (objects of its own: the target's are not shared); the drivers built
         before are used again."""
         return self.document.build(cache=self._built)
@@ -347,7 +357,7 @@ class Workspace:
         self._catalog.clear()
         self._built.clear()
 
-    def readiness(self) -> list:
+    def readiness(self) -> list[ReadinessStep]:
         """What the simulation still needs (loudpy.readiness.Step), on its current model or scene."""
         try:
             target = self.target
@@ -355,7 +365,7 @@ class Workspace:
             return self.document.readiness()
         return self.document.readiness(target)
 
-    def study(self, name: str):
+    def study(self, name: str) -> tuple[Study, dict[str, Any]]:
         """(study, solve kwargs) of a study on the current target; its results stamped with what made them."""
         return self.document.study(name, self.target)
 
@@ -370,7 +380,7 @@ class Workspace:
             base = base / self.document.name
         return [self.result(p) for p in (sorted(base.rglob("*.h5")) if base.exists() else [])]
 
-    def result(self, path) -> dict:
+    def result(self, path: PathLike) -> dict:
         """One result file: {"name", "path", "study", "fingerprint", "state"} (results())."""
         path = Path(path)
         try:

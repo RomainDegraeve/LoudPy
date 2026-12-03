@@ -29,12 +29,13 @@ from __future__ import annotations
 
 import dataclasses
 import inspect
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
 import numpy as np
+from numpy.typing import ArrayLike
 
 from loudpy.errors import ModelError
 
@@ -917,7 +918,8 @@ def item_params(cls) -> list[Param]:
     return [_p("name", "text", help="a label: nothing physical is read from it", group="Identity"), on]
 
 
-def register(cls, params=(), *, type_: str | None = None, section: str | None = None) -> Block:
+def register(cls: type, params: Iterable[Param] = (), *, type_: str | None = None,
+             section: str | None = None) -> Block:
     """Describe a new item type (a Region or a Boundary subclass declaring its facts: loudpy.model.facts) and make it
     known: it then shows in the interface's Physics tables, in lp.suggest and in lp.readiness. params: its own
     parameters (lp.schema.Param; its name and `on` are added). A script writes it as `lp.<type>(…)`: a type outside
@@ -964,7 +966,7 @@ def blocks(section: str | None = None) -> list[Block]:
 
 
 # ── values ─────────────────────────────────────────────────────────────────────────────────────────────────────────
-def to_value(x) -> Any:
+def to_value(x: Any) -> Any:
     """A value as plain data (JSON-able): numbers, strings, lists, None; lp.P as {"P": …}; complex as {"complex":
     [re, im]}; a building block as its node."""
     from loudpy.model.parameters import P, plain
@@ -980,7 +982,7 @@ def to_value(x) -> Any:
     return describe(x)
 
 
-def from_value(v, p: Param | None = None, **context) -> Any:
+def from_value(v: Any, p: Param | None = None, **context: Any) -> Any:
     """The object a plain value stands for (to_value's inverse), shaped for the parameter p (tuples where the code
     keeps tuples)."""
     from loudpy.model.parameters import P
@@ -1007,7 +1009,7 @@ def from_value(v, p: Param | None = None, **context) -> Any:
     return v
 
 
-def frequencies(v) -> np.ndarray:
+def frequencies(v: ArrayLike | dict[str, Any]) -> np.ndarray:
     """The frequencies of a "frequencies" value: a list, or {"from", "to", "points", "spacing": "log" | "linear"}."""
     if not isinstance(v, dict):
         return np.asarray(v, float)
@@ -1060,7 +1062,7 @@ def _type_of(obj) -> str:
     return name
 
 
-def describe(obj) -> dict:
+def describe(obj: Any) -> dict:
     """The node of a building block object (its parameters that differ from the defaults; required ones always).
     Studies, scenes, models and drivers are described by the simulation document, not here."""
     t = _type_of(obj)
@@ -1098,7 +1100,7 @@ def _same(a, b) -> bool:
         return a is b
 
 
-def build(node: dict, **context):
+def build(node: dict, **context: Any) -> Any:
     """The object of a node (a study: (study, solve kwargs); context: what its block's context names — the model a
     study runs on, the study a Sweep wraps, the scene a setting applies to, the items an Item selects by name)."""
     if not isinstance(node, dict) or "type" not in node:
@@ -1150,7 +1152,7 @@ def _adapt(type_: str, values: dict) -> dict:
     return values
 
 
-def code(v, p: Param | None = None, path: Callable[[str], str] | None = None) -> str:
+def code(v: Any, p: Param | None = None, path: Callable[[str], str] | None = None) -> str:
     """Python code for a node or a value (a script's text): lp.Solid(name='cone', material='Paper', …); path(text):
     the code of a file path (default: its repr); an Item is model['name']."""
     if isinstance(v, dict) and "type" in v:

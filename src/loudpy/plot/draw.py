@@ -14,11 +14,18 @@ the axis revolved around it: radius and colour the level, a 3D axes).
 from __future__ import annotations
 
 import dataclasses
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
 from loudpy.plot import options as opts
 from loudpy.plot import style as lstyle
+
+if TYPE_CHECKING:
+    from matplotlib.axes import Axes
+    from mpl_toolkits.mplot3d.axes3d import Axes3D
+
+    from loudpy.results.data import Data
 
 LINESTYLES = {"solid": "-", "dashed": "--", "dotted": ":", "dashdot": "-.", "none": "none"}
 
@@ -301,12 +308,12 @@ def _coord_column(dim: str) -> str:
     return quantity(dim).column()
 
 
-def table(d, ax=None, digits: int = 5, title: str = "", max_rows: int = 40):
+def table(d: Data, ax: Axes | None = None, digits: int = 5, title: str = "", max_rows: int = 40) -> Axes:
     """Data drawn as a table (the first max_rows rows); returns the axes."""
     head, rows = table_rows(d, digits)
     if ax is None:
-        _, ax = lstyle.figure("wide")
-        ax.figure.set_layout_engine(None)                           # (a table has no axes to lay out)
+        fig, ax = lstyle.figure("wide")
+        fig.set_layout_engine(None)                                 # (a table has no axes to lay out)
     ax.axis("off")
     shown = rows[:max_rows] + ([["…"] * len(head)] if len(rows) > max_rows else [])
     t = ax.table(cellText=shown, colLabels=head, loc="upper center", cellLoc="right")
@@ -318,7 +325,7 @@ def table(d, ax=None, digits: int = 5, title: str = "", max_rows: int = 40):
     return ax
 
 
-def bode(d, ax=None, style: dict | None = None, **kwargs):
+def bode(d: Data, ax: Axes | None = None, style: dict | None = None, **kwargs: Any) -> tuple[Axes, Axes]:
     """The modulus (top; dB when the style's show is "db" or "spl") and the phase [°] (bottom) of complex Data over
     the frequency; returns (ax_modulus, ax_phase). Given one axes: the phase on a twin axis (dashed)."""
     from loudpy import plot
@@ -348,7 +355,7 @@ def bode(d, ax=None, style: dict | None = None, **kwargs):
     return ax, ax2
 
 
-def nyquist(d, ax=None, style: dict | None = None, **kwargs):
+def nyquist(d: Data, ax: Axes | None = None, style: dict | None = None, **kwargs: Any) -> Axes:
     """Imaginary against real part of complex Data along its first coordinate (2D: one curve per value of the
     second), equal axes; returns the axes."""
     s = opts.check(style)
@@ -377,7 +384,8 @@ def nyquist(d, ax=None, style: dict | None = None, **kwargs):
     return ax
 
 
-def balloon(d, ax=None, style: dict | None = None, n_phi: int = 73, **kwargs):
+def balloon(d: Data, ax: Axes3D | None = None, style: dict | None = None, n_phi: int = 73,
+            **kwargs: Any) -> Axes3D:
     """A directivity balloon: levels over the angle θ from the axis (Data over "angle" [°], 0 … 180 or −θ … θ;
     one frequency) revolved around the axis — the radius is the level above the bottom of the range, the colour the
     level; returns the 3D axes."""

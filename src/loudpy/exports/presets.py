@@ -14,14 +14,22 @@ their settings as any export's).
 """
 from __future__ import annotations
 
+from collections.abc import Sequence
+from typing import TYPE_CHECKING
+
 from loudpy.exports.spec import ExportSpec
+
+if TYPE_CHECKING:
+    from loudpy.results.results import Results
+    from loudpy.results.sweep import SweepResults
 
 
 def _run(res):
     return res.results[0] if getattr(res, "is_sweep", False) and len(res) else res
 
 
-def whole(res, format: str = "HDF5", fields=None, name: str = "result") -> ExportSpec:
+def whole(res: Results | SweepResults, format: str = "HDF5", fields: Sequence[str] | None = None,
+          name: str = "result") -> ExportSpec:
     """Every field of results (or those named) at every entry, in a format of loudpy.results.formats (several meshes:
     a place each — VTKHDF a file each)."""
     from loudpy.plot.catalog import COUPLED
@@ -46,7 +54,7 @@ def write_whole(res, path, fields=None):
     return out[0] if len(out) == 1 else out
 
 
-def presets(res) -> dict:
+def presets(res: Results | SweepResults) -> dict:
     """The ready-made exports that apply to these results (module docstring): {name: ExportSpec}."""
     from loudpy.plot.catalog import fields, quantities
     from loudpy.plot.where import default as default_where

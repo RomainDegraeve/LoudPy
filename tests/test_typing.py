@@ -17,7 +17,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 
-PUBLIC_AT_MOST = 583                    # 2026-12-02 (step 3, H5b): annotations the public API misses — only down
+PUBLIC_AT_MOST = 0                      # 2026-12-03 (step 3, H5b): the public API is fully typed — kept so
 
 
 def _missing(fn: Callable) -> list[str]:
@@ -100,3 +100,24 @@ def test_a_typed_module_is_checked_strictly():
     strict = strict_modules()
     assert not typed - strict, f"typed now — add to the strict list in pyproject.toml: {sorted(typed - strict)}"
     assert not strict & untyped, f"in the strict list but not typed: {sorted(strict & untyped)}"
+
+
+def test_what_typing_the_api_showed_answers_in_kind():
+    """Typing lp.* showed three calls whose answer was of the wrong kind: an empty list of curves gave None (not
+    axes), a scene's dtn() before its hemisphere is set an AttributeError on None, lp.PerWavelength with a builder
+    geometry (no file to put the meshes next to) a TypeError. Now: axes, a StateError, a ModelError — each says why."""
+    from matplotlib.axes import Axes
+
+    import loudpy as lp
+
+    assert isinstance(lp.plot.line([]), Axes)
+
+    def cabinet(occ: object) -> lp.Cabinet:
+        box = occ.addBox(0.0, 0.0, -0.1, 0.1, 0.1, 0.1)               # type: ignore[attr-defined]
+        return lp.Cabinet(inner=box, outer=box)
+
+    with pytest.raises(lp.errors.StateError, match="hemisphere"):
+        lp.Scene(cabinet, []).dtn()
+    model = lp.Model(lambda occ: occ.addRectangle(0.0, 0.0, 0.0, 1.0, 1.0)).add(lp.Air("air", on=lp.Near((0.5, 0.5))))
+    with pytest.raises(lp.errors.ModelError, match="builder function, not a file"):
+        lp.PerWavelength().plan(model, [100.0, 1000.0])

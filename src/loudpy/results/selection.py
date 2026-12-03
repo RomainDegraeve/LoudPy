@@ -16,11 +16,23 @@ a point, several points or one of these selections.
 """
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from typing import TYPE_CHECKING
 
 import numpy as np
 
+if TYPE_CHECKING:
+    from numpy.typing import ArrayLike
+
 _AXES = {"x": (1.0, 0.0, 0.0), "y": (0.0, 1.0, 0.0), "z": (0.0, 0.0, 1.0)}
+
+type Vector = Sequence[float] | np.ndarray      # a point or a direction: (r, z) in 2D, (x, y, z) in 3D
+type Direction = str | Vector                   # an axis by name ("x", "y", "z") or a vector
+
+
+def _direction(a: Direction) -> np.ndarray:
+    """A direction as a vector (an axis name: its unit vector)."""
+    return np.asarray(_AXES.get(a, a) if isinstance(a, str) else a, float)
 
 
 class Selection:
@@ -44,13 +56,13 @@ class Selection:
 class Point(Selection):
     """One point: (r, z) in 2D, (x, y, z) in 3D."""
 
-    def __init__(self, *xyz) -> None:
+    def __init__(self, *xyz: ArrayLike) -> None:
         self.xyz = np.asarray(xyz[0] if len(xyz) == 1 else xyz, float).ravel()
 
     def points(self, d: int) -> np.ndarray:
         return self.xyz[None, :d] if len(self.xyz) >= d else np.r_[self.xyz, np.zeros(d - len(self.xyz))][None]
 
-    def describe(self):
+    def describe(self) -> str:
         return "(" + ", ".join(f"{v:g}" for v in self.xyz) + ") m"
 
     def __repr__(self) -> str:
@@ -63,7 +75,7 @@ class Points(Selection):
     dim = "point"
     outside = "nearest"
 
-    def __init__(self, points, labels=None) -> None:
+    def __init__(self, points: Sequence[Vector] | np.ndarray, labels: Sequence[str] | np.ndarray | None = None) -> None:
         self.xyz = np.atleast_2d(np.asarray(points, float))
         self.labels = np.asarray(labels if labels is not None else
                                  ["(" + ", ".join(f"{v:g}" for v in p) + ")" for p in self.xyz])
@@ -72,7 +84,7 @@ class Points(Selection):
         return self.xyz[:, :d]
 
     @property
-    def coord(self):
+    def coord(self) -> np.ndarray:
         return self.labels
 
     def describe(self) -> str:
@@ -90,7 +102,8 @@ class Arc(Selection):
     """
     dim: str | None = "angle"                                         # (lp.Polar at one angle: None)
 
-    def __init__(self, radius, angles, center=None, axis="z", toward="x") -> None:
+    def __init__(self, radius: float, angles: ArrayLike, center: Vector | None = None, axis: Direction = "z",
+                 toward: Direction = "x") -> None:
         self.radius = float(radius)
         self.angles = np.atleast_1d(np.asarray(angles, float))
         self.center = None if center is None else np.asarray(center, float)
@@ -101,14 +114,13 @@ class Arc(Selection):
         if d == 2:
             c = np.zeros(2) if self.center is None else self.center[:2]
             return c + self.radius * np.column_stack([np.sin(th), np.cos(th)])
-        e0 = np.asarray(_AXES.get(self.axis, self.axis), float)
-        e1 = np.asarray(_AXES.get(self.toward, self.toward), float)
+        e0, e1 = _direction(self.axis), _direction(self.toward)
         e0, e1 = e0 / np.linalg.norm(e0), e1 / np.linalg.norm(e1)
         c = np.zeros(3) if self.center is None else self.center
         return c + self.radius * (np.cos(th)[:, None] * e0 + np.sin(th)[:, None] * e1)
 
     @property
-    def coord(self):
+    def coord(self) -> np.ndarray | None:
         return self.angles
 
     def describe(self) -> str:
@@ -121,17 +133,18 @@ class Arc(Selection):
 class Polar(Arc):
     """One point (one angle) or an arc (several angles) at `radius` from the centre; see Arc."""
 
-    def __init__(self, radius, angle, center=None, axis="z", toward="x") -> None:
+    def __init__(self, radius: float, angle: ArrayLike, center: Vector | None = None, axis: Direction = "z",
+                 toward: Direction = "x") -> None:
         super().__init__(radius, angle, center, axis, toward)
         self.single = np.ndim(angle) == 0
         if self.single:
             self.dim = None
 
     @property
-    def coord(self):
+    def coord(self) -> np.ndarray | None:
         return None if self.single else self.angles
 
-    def describe(self):
+    def describe(self) -> str:
         return f"R = {self.radius:g} m, θ = {self.angles[0]:g}°" if self.single else super().describe()
 
 
@@ -139,7 +152,7 @@ class Line(Selection):
     """n points from `start` to `end`; dimension "s", the distance from `start` [m]."""
     dim = "s"
 
-    def __init__(self, start, end, n: int = 100) -> None:
+    def __init__(self, start: Vector, end: Vector, n: int = 100) -> None:
         self.start, self.end, self.n = np.asarray(start, float), np.asarray(end, float), int(n)
 
     def points(self, d: int) -> np.ndarray:
@@ -147,7 +160,7 @@ class Line(Selection):
         return a + np.linspace(0.0, 1.0, self.n)[:, None] * (b - a)
 
     @property
-    def coord(self):
+    def coord(self) -> np.ndarray:
         return np.linspace(0.0, np.linalg.norm(self.end - self.start), self.n)
 
     def describe(self) -> str:
@@ -170,9 +183,10 @@ class Plane(Selection):
     """
     outside = "nan"
 
-    def __init__(self, origin, u, v, n=(60, 60)) -> None:
+    def __init__(self, origin: Vector, u: Vector, v: Vector, n: int | Sequence[int] = (60, 60)) -> None:
         self.origin, self.u, self.v = (np.asarray(x, float) for x in (origin, u, v))
-        nu, nv = (int(n), int(n)) if np.ndim(n) == 0 else (int(n[0]), int(n[1]))
+        k = np.asarray(n)
+        nu, nv = (int(k), int(k)) if k.ndim == 0 else (int(k[0]), int(k[1]))
         if nu < 2 or nv < 2:
             raise ValueError("lp.Plane: n is at least 2 points along each side")
         self.n = (nu, nv)
@@ -182,11 +196,12 @@ class Plane(Selection):
         self.dims = self.names
 
     @classmethod
-    def through(cls, center, normal="x", size=(1.0, 1.0), n=60):
+    def through(cls, center: Vector, normal: Direction = "x", size: float | Sequence[float] = (1.0, 1.0),
+                n: int | Sequence[int] = 60) -> Plane:
         """A plane centred on `center`, across `normal` (an axis name or a vector): its two sides along the
         other axes (the lowest-numbered first), size (along u, along v) [m]."""
         c = np.asarray(center, float)
-        nrm = np.asarray(_AXES.get(normal, normal), float)
+        nrm = _direction(normal)
         nrm = nrm / np.linalg.norm(nrm)
         others = [np.asarray(_AXES[a]) for a in "xyz" if abs(np.dot(_AXES[a], nrm)) < 0.9]
         e1 = others[0] - np.dot(others[0], nrm) * nrm
@@ -194,7 +209,8 @@ class Plane(Selection):
         e2 = np.cross(nrm, e1)
         if np.dot(e2, others[-1]) < 0:
             e2 = -e2
-        w, h = (float(size), float(size)) if np.ndim(size) == 0 else (float(size[0]), float(size[1]))
+        s = np.asarray(size)
+        w, h = (float(s), float(s)) if s.ndim == 0 else (float(s[0]), float(s[1]))
         return cls(c - 0.5 * w * e1 - 0.5 * h * e2, w * e1, h * e2, n)
 
     def points(self, d: int) -> np.ndarray:
@@ -271,7 +287,9 @@ class On(Selection):
     surface or volume of revolution) or "max" (the largest modulus). For res.probe / pressure / spl / displacement
     / velocity / acceleration (axisymmetric results)."""
 
-    def __init__(self, name, reduce: str | None = None, curves=None, groups=None) -> None:
+    def __init__(self, name: str | Sequence[str], reduce: str | None = None,
+                 curves: Mapping[str, ArrayLike] | None = None, groups: Mapping[str, Sequence[str]] | None = None
+                 ) -> None:
         """name: a part, or several (a list: their union — curves, or domains). 2D, parts the results do not store
         (a curve clicked in the interface, a selection made after the study): curves {name: its segments (m, 2, 2),
         (r, z) pairs — found on each block's mesh}, groups {name: [mesh groups]} (domains)."""
@@ -287,7 +305,7 @@ class On(Selection):
         raise ValueError(f"{self!r} is a named part, not points: it is for res.probe / pressure / displacement … "
                          f"(not a field's .at or a far field)")
 
-    def describe(self):
+    def describe(self) -> str:
         name = " + ".join(map(str, self.name)) if isinstance(self.name, (list, tuple)) else f"{self.name}"
         return name + (f" ({self.reduce})" if self.reduce else "")
 

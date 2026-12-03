@@ -33,12 +33,21 @@ from __future__ import annotations
 
 import functools
 import hashlib
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import numpy as np
+from numpy.typing import ArrayLike
 
 from loudpy.errors import MeshError, ModelError
+
+if TYPE_CHECKING:
+    from loudpy.geometry.gmsh_session import Occ
+    from loudpy.scene.driver import PlacedDriver
+    from loudpy.scene.mount import PanelFace
+    from loudpy.scene.scene import Cabinet
 
 __all__ = ["Box", "Brace", "Panel", "Port", "Step", "volume"]
 
@@ -239,16 +248,16 @@ class Box:
                 raise ModelError(f"lp.cabinets.Box: port at {p.at} (radius {p.radius} m) is not on the front face")
 
     # the front planes come from the drivers (placed with at=), or the box has its own front panel (lp.Mount)
-    def for_drivers(self, drivers) -> Box:
+    def for_drivers(self, drivers: Sequence[PlacedDriver]) -> Box:
         """The box for the placed drivers (called by lp.Scene). Drivers placed with at= set the front planes (they
         lie on the front face, overlap neither each other nor a port); drivers placed with mount= (lp.Mount) are put
         on their panel — the box then has its own front panel (front_wall, else wall) — and the panel is opened for
         them (a hole of inside air behind them, a bore of outside air in front of a recessed / rear one)."""
         from loudpy.model.parameters import has_references
         from loudpy.scene.mount import overlap
-        plain = [d for d in drivers if getattr(d, "mount", None) is None]
-        mounted = [d for d in drivers if getattr(d, "mount", None) is not None]
-        later = bool(mounted) and (has_references(self) or any(has_references(d.mount) for d in mounted))
+        plain = [d for d in drivers if d.mount is None]
+        mounted = [(d, m) for d in drivers if (m := d.mount) is not None]
+        later = bool(mounted) and (has_references(self) or any(has_references(m) for _, m in mounted))
         if plain:
             zb, zf = _front_planes(plain)
             self._check_drivers(plain)
@@ -268,10 +277,10 @@ class Box:
         if not mounted or later:
             return box
         holes, seen = [], []
-        for d in mounted:
-            if d.mount.panel == "bottom":
+        for d, m in mounted:
+            if m.panel == "bottom":
                 raise ModelError(f"driver {d.name!r}: the box stands on the ground (y = 0): no driver on its bottom")
-            m, face = d.mount, box.panel(d.mount.panel)
+            face = box.panel(m.panel)
             m.check(face, d.driver, d.name)
             d.frame = m.frame(face, d.driver)
             seen.append((d.name, m, d.driver, face))
@@ -282,7 +291,7 @@ class Box:
         return replace(box, holes=tuple(holes))
 
     # ── its panels (lp.Mount) ───────────────────────────────────────────────────────────────────────────────
-    def panel(self, name: str):
+    def panel(self, name: str) -> PanelFace:
         """A panel of the box (lp.scene.mount.PanelFace): its outer face, outward normal, axes as seen from outside,
         thickness, the corners of its inner face — "front", "back", "left", "right", "top", "bottom"."""
         face = self._outer_panel(name)
@@ -338,7 +347,7 @@ class Box:
         """The panels a driver can be mounted on (not the bottom: the box stands on the ground)."""
         return ["front", "top", "left", "right", "back"]
 
-    def locate(self, point, tol: float | None = None):
+    def locate(self, point: ArrayLike, tol: float | None = None) -> tuple[str, tuple[float, float]] | None:
         """The panel a point of the box's outer surface lies on and its place there: (name, (u, v) about the
         panel's centre), or None (a click in a 3D view: Mount.moved(box.panel(name), uv) puts a driver there)."""
         tol = tol if tol is not None else 1e-3 * max(self.width, self.height, self.depth)
@@ -372,13 +381,13 @@ class Box:
                              "give front= and front_face=")
         return self.front, self.front_face
 
-    def back_z(self, y):
+    def back_z(self, y: ArrayLike) -> np.ndarray:
         """z of the inner back wall at height y (slanted when depth_top is set)."""
         zb, _ = self._planes()
         top = self.depth if self.depth_top is None else self.depth_top
         return zb - self.depth + (self.depth - top) * (np.asarray(y, float) - self.bottom) / self.height
 
-    def wall_panels(self, points, normals, tol: float = 1e-4) -> tuple[list, dict]:
+    def wall_panels(self, points: ArrayLike, normals: ArrayLike, tol: float = 1e-4) -> tuple[list, dict]:
         """The side of the box each cavity wall point lies on (normals into the inside air): "left", "right",
         "bottom", "top", "back", "front" (None on a brace, a port tube, or the ground when the box has no bottom),
         and each side's thickness [m] (wall, bottom, the front panel between the drivers' planes; None when 0)."""
@@ -492,26 +501,26 @@ class Step:
         if self.path.suffix.lower() not in (".step", ".stp", ".iges", ".igs", ".brep", ".brp"):
             raise ModelError(f"lp.cabinets.Step: {self.path.name} is not a STEP / IGES / BREP file")
 
-    def for_drivers(self, drivers) -> Step:
+    def for_drivers(self, drivers: Sequence[PlacedDriver]) -> Step:
         """The cabinet with the placed drivers (their holes are plugged; called by lp.Scene); drivers placed with
         mount= (lp.Mount) are put on their panel (Step.panels(): a face of a file of faces, an outer face of a wall
         solid) and the panel is opened for them, as on an lp.cabinets.Box."""
         from loudpy.scene.mount import overlap
         box = replace(self, drivers=tuple(drivers))
-        mounted = [d for d in drivers if getattr(d, "mount", None) is not None]
+        mounted = [(d, m) for d in drivers if (m := d.mount) is not None]
         if not mounted:
             return box
         faces = box.panel_faces()
         holes, seen = [], []
-        for d in mounted:
-            face = faces.get(d.mount.panel)
+        for d, m in mounted:
+            face = faces.get(m.panel)
             if face is None:
-                raise ModelError(f"driver {d.name!r}: no panel {d.mount.panel!r} on {Path(self.path).name} (its "
+                raise ModelError(f"driver {d.name!r}: no panel {m.panel!r} on {Path(self.path).name} (its "
                                  f"panels: {', '.join(faces) or 'none flat'})")
-            d.mount.check(face, d.driver, d.name)
-            d.frame = d.mount.frame(face, d.driver)
-            seen.append((d.name, d.mount, d.driver, face))
-            holes.append(_hole(d.mount, face, d))
+            m.check(face, d.driver, d.name)
+            d.frame = m.frame(face, d.driver)
+            seen.append((d.name, m, d.driver, face))
+            holes.append(_hole(m, face, d))
         bad = overlap(seen)
         if bad:
             raise ModelError(f"lp.cabinets.Step: {bad}")
@@ -534,14 +543,14 @@ class Step:
         of the wall solid i), the flat ones."""
         return list(self.panel_faces())
 
-    def panel(self, name: str):
+    def panel(self, name: str) -> PanelFace:
         """A panel of the cabinet (lp.scene.mount.PanelFace)."""
         faces = self.panel_faces()
         if name not in faces:
             raise ModelError(f"lp.cabinets.Step: no panel {name!r} (panels: {', '.join(faces) or 'none flat'})")
         return faces[name]
 
-    def locate(self, point, tol: float | None = None):
+    def locate(self, point: ArrayLike, tol: float | None = None) -> tuple[str, tuple[float, float]] | None:
         """The panel a point of the cabinet's outer surface lies on and its place there (as lp.cabinets.Box.locate),
         or None."""
         faces = self.panel_faces()
@@ -667,7 +676,7 @@ class Step:
         return Cabinet(inner=inner_t[0] if len(inner_t) == 1 else inner_t, cuts=[], outer=outer_t, openings=keep_bores,
                        opening_size=self.port_size if keep_bores else None)
 
-    def solids(self, occ) -> tuple[list, set]:
+    def solids(self, occ: Occ) -> tuple[list, set]:
         """The file's solids (or faces, a file of faces or curves) in the current gmsh OCC model, scaled and
         translated: (their tags in file order, the tags of the port bores named by points in openings=)."""
         from loudpy.geometry.gmsh_session import gmsh_module
@@ -685,7 +694,7 @@ class Step:
             g.model.add("loudpy_kind")
             return import_shapes(g.model.occ, self.path, self.scale, self.translate, self.rotate)[0] == 2
 
-    def wall_panels(self, points, normals, samples: int = 25) -> tuple[list, dict]:
+    def wall_panels(self, points: ArrayLike, normals: ArrayLike, samples: int = 25) -> tuple[list, dict]:
         """The solid of the file each cavity wall point lies on (normals into the inside air): its index in the file
         (0, 1, …; None on a plug, the ground or a port bore), and each solid's thickness [m] measured through it
         along the normals (the median over up to `samples` of its points). A file of faces: the face each point lies
@@ -749,7 +758,11 @@ class Step:
         return f"Step {Path(self.path).name}" + (f" ({len(self.openings)} opening(s))" if self.openings else "")
 
 
-def locate_on(faces: dict, point, tol: float):
+type CabinetLike = Box | Step | Callable[..., Cabinet]   # what lp.Scene takes: a ready-made cabinet, or a builder
+#                                                          occ → lp.Cabinet (or (occ, parameters) → lp.Cabinet)
+
+
+def locate_on(faces: Mapping[str, PanelFace], point: ArrayLike, tol: float) -> tuple[str, tuple[float, float]] | None:
     """The panel ({name: PanelFace}) a point lies on (within tol of its plane, inside its outline) and its (u, v)
     about the panel's centre: (name, (u, v)), or None."""
     x = np.asarray(point, float)
@@ -935,7 +948,7 @@ def import_solids(occ, path, scale: float = 1.0, translate=(0.0, 0.0, 0.0), rota
     return tags
 
 
-def volume(cabinet, drivers=()) -> float:
+def volume(cabinet: CabinetLike, drivers: Sequence[PlacedDriver] = ()) -> float:
     """The inside air volume of a cabinet (lp.cabinets.Box / Step, or a builder occ → lp.Cabinet): the inside
     minus the cuts and the openings [m³]. Drivers: placed drivers, needed for a Box without front planes."""
     from loudpy.geometry import gmsh_session

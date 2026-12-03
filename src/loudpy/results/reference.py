@@ -27,7 +27,7 @@ from loudpy.errors import ResultsError
 from loudpy.results.quantities import db
 
 if TYPE_CHECKING:
-    from loudpy.results.data import Data
+    from loudpy.results.data import Data, PathLike
 
 _UNIT = re.compile(r"^(.*?)\s*\(([^()]*)\)\s*$")
 
@@ -94,7 +94,7 @@ class ReferenceTable:
         return Data(yv[o], {coordinate: xv[o]}, quantity or y, meta={"source": self.meta.get("path", "reference")})
 
 
-def read_reference(path) -> ReferenceTable:
+def read_reference(path: PathLike) -> ReferenceTable:
     """Read a text export (table, point graph, or nodal data with coordinates) as a ReferenceTable."""
     path = Path(path)
     header, rows = [], []
@@ -158,7 +158,8 @@ class Comparison:
                 f" over {self.data.coords[dim][0]:g} … {self.data.coords[dim][-1]:g}{verdict}")
 
 
-def compare(ours, reference, rtol: float | None = None, metric: str = "relative", label: str = ""):
+def compare(ours: Data, reference: Data, rtol: float | None = None, metric: str = "relative",
+            label: str = "") -> Comparison:
     """
     Compare two 1D lp.Data over the same coordinate: the reference is interpolated (complex: real and imaginary
     parts; a frequency axis: in log f) onto loudpy's points inside the common range. metric: "relative"

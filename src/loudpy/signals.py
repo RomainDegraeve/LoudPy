@@ -12,10 +12,15 @@ Times start at 0 and include the last sample (len = duration · fs + 1).
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import numpy as np
+from numpy.typing import ArrayLike
 
 from loudpy.errors import ModelError
+
+if TYPE_CHECKING:
+    from loudpy.results.data import PathLike
 
 __all__ = ["sine", "burst", "multitone", "wav"]
 
@@ -26,7 +31,8 @@ def _times(duration: float, fs: float) -> np.ndarray:
     return np.arange(int(round(duration * fs)) + 1) / float(fs)
 
 
-def sine(f: float, periods: float = 5.0, fs: float = 48000.0, amplitude: float = 1.0, duration: float | None = None):
+def sine(f: float, periods: float = 5.0, fs: float = 48000.0, amplitude: float = 1.0,
+         duration: float | None = None) -> tuple[np.ndarray, float]:
     """A sine of frequency f [Hz] over `periods` periods (or `duration` [s]); (signal, fs)."""
     if not f > 0:
         raise ModelError(f"signals.sine: f must be > 0 Hz, got {f!r}")
@@ -38,7 +44,8 @@ def sine(f: float, periods: float = 5.0, fs: float = 48000.0, amplitude: float =
     return amplitude * np.sin(2 * np.pi * f * t), float(fs)
 
 
-def burst(f: float, cycles: float = 5.0, fs: float = 48000.0, amplitude: float = 1.0, duration: float | None = None):
+def burst(f: float, cycles: float = 5.0, fs: float = 48000.0, amplitude: float = 1.0,
+          duration: float | None = None) -> tuple[np.ndarray, float]:
     """A tone burst: `cycles` periods of a sine of frequency f [Hz] under a Hann window (sin²: it starts and ends
     smoothly, little energy outside f), then silence up to `duration` [s] (default: the burst alone); (signal, fs)."""
     if not f > 0:
@@ -55,8 +62,8 @@ def burst(f: float, cycles: float = 5.0, fs: float = 48000.0, amplitude: float =
     return amplitude * window * np.sin(2 * np.pi * f * t), float(fs)
 
 
-def multitone(freqs, duration: float | None = None, fs: float = 48000.0, amplitude: float = 1.0,
-              periods: float = 5.0):
+def multitone(freqs: ArrayLike, duration: float | None = None, fs: float = 48000.0, amplitude: float = 1.0,
+              periods: float = 5.0) -> tuple[np.ndarray, float]:
     """
     Sines of equal amplitude at `freqs` [Hz] with Schroeder phases φ_k = −π k (k − 1) / N (a low crest factor), the
     sum scaled by 1/N and by `amplitude`; over `duration` [s] (default: `periods` periods of the lowest frequency).
@@ -74,7 +81,7 @@ def multitone(freqs, duration: float | None = None, fs: float = 48000.0, amplitu
     return amplitude * np.asarray(x, float), float(fs)
 
 
-def wav(path, duration: float | None = None, amplitude: float = 1.0):
+def wav(path: PathLike, duration: float | None = None, amplitude: float = 1.0) -> tuple[np.ndarray, float]:
     """A WAV file as a signal: its first channel scaled to ±`amplitude` (peak), cut to `duration` [s]; its own
     sampling rate is returned."""
     from scipy.io import wavfile

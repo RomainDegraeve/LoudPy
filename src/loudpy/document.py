@@ -40,14 +40,23 @@ from __future__ import annotations
 import copy
 import json
 import os
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
 from loudpy import docpath, schema
 from loudpy.errors import ModelError
+
+if TYPE_CHECKING:
+    from loudpy.circuit import Circuit
+    from loudpy.model.model import Model
+    from loudpy.readiness import Step
+    from loudpy.results.data import PathLike
+    from loudpy.scene.scene import Scene
+    from loudpy.study.base import Study
 
 FORMAT = "loudpy.document/1"
 SUFFIX = ".loudpy.json"
@@ -68,7 +77,9 @@ class Document:
 
     # ── from objects ───────────────────────────────────────────────────────────────────────────────────────────────
     @classmethod
-    def of(cls, target, studies=None, name: str | None = None, folder=None, circuits=None, plots=None) -> Document:
+    def of(cls, target: Model | Scene, studies: Sequence[dict[str, Any]] | None = None, name: str | None = None,
+           folder: PathLike | None = None, circuits: Mapping[str, Circuit | dict[str, Any]] | None = None,
+           plots: Sequence[dict[str, Any]] | None = None) -> Document:
         """The document of an lp.Model or lp.Scene (and study nodes, named circuits: {name: lp.Circuit or its node},
         and the plots and exports kept with it: PlotSpec / ExportSpec dicts); paths kept absolute until save()."""
         import loudpy as lp
@@ -85,7 +96,7 @@ class Document:
                    studies=studies, folder=Path(folder) if folder else None, circuits=circ, plots=kept)
 
     # ── files ──────────────────────────────────────────────────────────────────────────────────────────────────────
-    def to_dict(self, folder=None) -> dict:
+    def to_dict(self, folder: PathLike | None = None) -> dict:
         """The JSON content; file paths relative to `folder` (default: the document's) when given."""
         base = Path(folder) if folder is not None else self.folder
         out: dict[str, Any] = {"format": FORMAT, "name": self.name}
@@ -101,7 +112,7 @@ class Document:
         out["studies"] = [map_files(s, rel) for s in self.studies]
         return out
 
-    def save(self, path) -> Path:
+    def save(self, path: PathLike) -> Path:
         """Write the JSON (paths relative to its folder; written next to the target, then renamed)."""
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -113,14 +124,14 @@ class Document:
         return path
 
     @classmethod
-    def load(cls, path) -> Document:
+    def load(cls, path: PathLike) -> Document:
         """Read a document (its relative paths are read from its folder)."""
         path = Path(path).resolve()
         data = json.loads(path.read_text())
         return cls.from_dict(data, path.parent)
 
     @classmethod
-    def from_dict(cls, data: dict, folder=None) -> Document:
+    def from_dict(cls, data: dict, folder: PathLike | None = None) -> Document:
         """A document from its JSON content."""
         if data.get("format") != FORMAT:
             raise ModelError(f"not a loudpy document (format {data.get('format')!r}, expected {FORMAT!r})")
@@ -210,11 +221,11 @@ class Document:
     def _root(self) -> dict:
         return {k: getattr(self, k) for k in self.PARTS}
 
-    def get(self, path, default=docpath.REQUIRED):
+    def get(self, path: docpath.DocPath, default: Any = docpath.REQUIRED) -> Any:
         """The value at a path ("studies/fr/params/freqs/to", "model/items/cone/params/mesh_size" …)."""
         return docpath.get(self._root(), path, default)
 
-    def set(self, path, value):
+    def set(self, path: docpath.DocPath, value: Any) -> Any:
         """Set the value at a path (a part of the document itself: "studies", "circuits" …); the value before."""
         segs = docpath.split(path)
         if len(segs) == 1:
@@ -225,16 +236,16 @@ class Document:
             return before
         return docpath.put(self._root(), segs, value)
 
-    def remove(self, path):
+    def remove(self, path: docpath.DocPath) -> Any:
         """Remove what is at a path; what it was."""
         return docpath.remove(self._root(), path)
 
-    def insert(self, path, value, at: int | None = None) -> int:
+    def insert(self, path: docpath.DocPath, value: Any, at: int | None = None) -> int:
         """Insert into the list at a path ("studies", "model/items" …); its index."""
         return docpath.insert(self._root(), path, value, at)
 
     # ── what a simulation still needs; what its results depend on ──────────────────────────────────────────────────
-    def readiness(self, target=None) -> list:
+    def readiness(self, target: Model | Scene | None = None) -> list[Step]:
         """What the simulation still needs, step by step (loudpy.readiness.Step: done / todo / warning / optional,
         the path to change); target: its model or scene if already built."""
         from loudpy.readiness import Step, readiness
@@ -290,7 +301,7 @@ class Document:
             return hashlib.sha256(q.read_bytes()).hexdigest()[:16]
         return map_files(node, digest)
 
-    def circuit(self, name: str):
+    def circuit(self, name: str) -> Circuit:
         """The lp.Circuit called `name` (one of the simulation's circuits)."""
         if name not in self.circuits:
             raise ModelError(f"no circuit {name!r}; circuits: {sorted(self.circuits)}")
@@ -302,7 +313,7 @@ class Document:
     def _absolute(self, node):
         return map_files(node, lambda p: str(_absolute(p, self.folder)))
 
-    def build(self, cache: dict | None = None):
+    def build(self, cache: dict | None = None) -> Model | Scene:
         """The lp.Model or lp.Scene of the document; cache: a dict kept between builds — the drivers built before
         from the same node and files are used again (reading a modes file takes time)."""
         if self.model is not None:
@@ -344,7 +355,7 @@ class Document:
                 return s
         raise ModelError(f"no study {name!r}; studies: {[s.get('name') for s in self.studies]}")
 
-    def study(self, name: str, target=None):
+    def study(self, name: str, target: Model | Scene | None = None) -> tuple[Study, dict[str, Any]]:
         """(study, solve kwargs) of the study `name` on `target` (default: build()); a Sweep / Adaptive wraps its
         "study" node. Its results say what made them (Results.provenance: the study, the simulation, the fingerprint
         of what they depend on)."""
@@ -362,7 +373,7 @@ class Document:
         return study, kwargs
 
     # ── a script ───────────────────────────────────────────────────────────────────────────────────────────────────
-    def to_script(self, folder=None, meshes: str = "meshes") -> str:
+    def to_script(self, folder: PathLike | None = None, meshes: str = "meshes") -> str:
         """A runnable script of the document, in `folder` (default: the document's; paths HERE / relative): it
         builds `model` (or `scene`); under __main__ it meshes in meshes/ and runs every study, its result saved
         where results go (results/<simulation>/<study>_<stamp>.h5, stamped: loudpy.results.files)."""

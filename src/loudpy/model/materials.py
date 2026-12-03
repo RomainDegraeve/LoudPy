@@ -35,8 +35,12 @@ import warnings
 from collections.abc import Mapping
 from dataclasses import dataclass, fields, replace
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 from loudpy.errors import LoudpyWarning, MaterialError, SelectionError
+
+if TYPE_CHECKING:
+    from loudpy.results.data import PathLike
 
 DEFAULT_LIBRARY = Path(__file__).resolve().parents[1] / "data" / "materials.json"
 FORMAT = "loudpy-materials/2"
@@ -101,11 +105,11 @@ class Material:
                            ("pressure", "pressure"), ("humidity", "relative_humidity")):
             check(getattr(self, attr), kind, f"material {self.name!r}: {attr}")
 
-    def with_(self, **overrides) -> Material:
+    def with_(self, **overrides: Any) -> Material:
         """A copy with some properties changed (None values are ignored)."""
         return replace(self, **{k: v for k, v in overrides.items() if v is not None})
 
-    def require(self, *names) -> dict:
+    def require(self, *names: str) -> dict:
         """{name: value} of properties that must be set; a clear error otherwise."""
         missing = [n for n in names if getattr(self, n) is None]
         if missing:
@@ -208,12 +212,12 @@ RHO_AIR, C_AIR = STANDARD_AIR.rho, STANDARD_AIR.c      # air at 20 °C, 101.325 
 class MaterialLibrary(Mapping):
     """Read-only mapping name → Material, loaded from a JSON library (format 2, or format 1)."""
 
-    def __init__(self, materials: dict[str, Material], path: Path | None = None) -> None:
+    def __init__(self, materials: dict[str, Material], path: PathLike | None = None) -> None:
         self._m = dict(materials)
         self.path = Path(path) if path is not None else None
 
     @classmethod
-    def load(cls, path) -> MaterialLibrary:
+    def load(cls, path: PathLike) -> MaterialLibrary:
         """Read a material library file (JSON, formats 1 and 2)."""
         path = Path(path)
         with Path(path).open() as fh:
@@ -221,7 +225,7 @@ class MaterialLibrary(Mapping):
         entries = data["materials"] if isinstance(data.get("materials"), dict) else data
         return cls({k: Material.from_dict({"name": k, **v}) for k, v in entries.items()}, path)
 
-    def save(self, path) -> Path:
+    def save(self, path: PathLike) -> Path:
         """Write the library (format 2)."""
         path = Path(path)
         data = {"format": FORMAT, "materials": {k: m.to_dict() for k, m in self._m.items()}}
@@ -241,7 +245,7 @@ class MaterialLibrary(Mapping):
     def __len__(self) -> int:
         return len(self._m)
 
-    def with_(self, *materials: Material, path=None) -> MaterialLibrary:
+    def with_(self, *materials: Material, path: PathLike | None = None) -> MaterialLibrary:
         """A new library with these materials added or replaced (by name); path: where save() writes it by
         default (the library itself is read-only).
             mine = lp.materials.with_(dataclasses.replace(lp.materials["Paper"], E=4.2e9), path="my.json")"""
@@ -260,7 +264,7 @@ class MaterialLibrary(Mapping):
         return f"MaterialLibrary({len(self)} materials from {self.path})"
 
 
-def load_materials(path=None) -> MaterialLibrary:
+def load_materials(path: PathLike | None = None) -> MaterialLibrary:
     """The material library at `path` (default: loudpy's data/materials.json)."""
     return MaterialLibrary.load(path or DEFAULT_LIBRARY)
 

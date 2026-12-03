@@ -19,8 +19,12 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
+
+if TYPE_CHECKING:
+    from loudpy.results.data import PathLike
 
 
 @dataclass(frozen=True)
@@ -60,7 +64,7 @@ def formats(obj) -> list[str]:
     return [s for e in exporters_for(obj) for s in e.suffixes]
 
 
-def export(obj, path, **kwargs):
+def export(obj: object, path: PathLike, **kwargs: Any) -> Path | list[Path]:
     """Write an object to a file by its suffix (module docstring); returns the path (the paths, for a series)."""
     path = Path(path)
     suffix = path.suffix.lower()

@@ -13,6 +13,7 @@ remove (returns it), insert (into a list, at an index or the end); diff(a, b) th
 from __future__ import annotations
 
 import copy
+from collections.abc import Sequence
 from typing import Any
 
 from loudpy.errors import ModelError
@@ -20,15 +21,18 @@ from loudpy.errors import ModelError
 MISSING = object()                 # "nothing there" (a value before, or a default asked for)
 REQUIRED = object()                # get's default: raise when the path is not there
 
+type Segment = str | int                     # a key of a dict, or an index or a name in a list
+type DocPath = str | int | Sequence[Segment]   # "a/b/0", one segment, or the segments
 
-def split(path) -> list:
+
+def split(path: DocPath) -> list[Segment]:
     """The segments of a path ("a/b/0" or a list)."""
     if isinstance(path, (list, tuple)):
         return list(path)
     return [s for s in str(path).strip("/").split("/") if s != ""]
 
 
-def join(*parts) -> str:
+def join(*parts: DocPath) -> str:
     """A path from segments (and paths)."""
     return "/".join(str(s) for p in parts for s in split(p))
 
@@ -63,7 +67,7 @@ def _step(node, seg, path):
     raise ModelError(f"{join(path)}: a value, not a container")
 
 
-def get(data, path, default=REQUIRED) -> Any:
+def get(data: Any, path: DocPath, default: Any = REQUIRED) -> Any:
     """The value at a path (default when given — MISSING too — and the path is not there)."""
     node: Any = data
     done: list = []
@@ -78,12 +82,12 @@ def get(data, path, default=REQUIRED) -> Any:
     return node
 
 
-def exists(data, path) -> bool:
+def exists(data: Any, path: DocPath) -> bool:
     """Whether the path leads somewhere."""
     return get(data, path, MISSING) is not MISSING
 
 
-def put(data, path, value) -> Any:
+def put(data: Any, path: DocPath, value: Any) -> Any:
     """Set the value at a path (a dict key may be new); the value before (MISSING when there was none)."""
     segs = split(path)
     if not segs:
@@ -103,7 +107,7 @@ def put(data, path, value) -> Any:
     raise ModelError(f"{join(segs[:-1])}: a value, not a container")
 
 
-def remove(data, path) -> Any:
+def remove(data: Any, path: DocPath) -> Any:
     """Remove what is at a path; what it was."""
     segs = split(path)
     parent = get(data, segs[:-1])
@@ -120,7 +124,7 @@ def remove(data, path) -> Any:
     raise ModelError(f"{join(segs[:-1])}: a value, not a container")
 
 
-def insert(data, path, value, at: int | None = None) -> int:
+def insert(data: Any, path: DocPath, value: Any, at: int | None = None) -> int:
     """Insert into the list at a path (at an index, default the end); the index it took."""
     target = get(data, path)
     if not isinstance(target, list):
@@ -130,7 +134,7 @@ def insert(data, path, value, at: int | None = None) -> int:
     return i
 
 
-def location(data, path) -> list:
+def location(data: Any, path: DocPath) -> list[Segment]:
     """The path with every list segment as an index (stable while the list does not change)."""
     out: list = []
     node = data
@@ -147,7 +151,7 @@ def location(data, path) -> list:
     return out
 
 
-def snapshot(value):
+def snapshot[T](value: T) -> T:
     """A copy of a value (what a command keeps to undo; MISSING stays itself)."""
     return value if value is MISSING else copy.deepcopy(value)
 
@@ -158,7 +162,7 @@ def _names(items: list) -> list | None:
     return names if all(n is not None for n in names) and len(set(names)) == len(names) else None
 
 
-def diff(a, b, path=()) -> list[tuple[str, Any, Any]]:
+def diff(a: Any, b: Any, path: Sequence[Segment] = ()) -> list[tuple[str, Any, Any]]:
     """Where two plain data differ, as small as it can be said: [(path, value in a, value in b)] — MISSING where
     a key is in one only; a list whose elements changed place or number is one difference (the whole list), else
     its elements are compared (by name when they have one)."""

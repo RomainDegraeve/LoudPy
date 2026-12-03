@@ -19,11 +19,20 @@ Choices (journal-like, colour-blind safe):
 """
 from __future__ import annotations
 
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 import matplotlib as mpl
 import numpy as np
+
+if TYPE_CHECKING:
+    from matplotlib.axes import Axes
+    from matplotlib.backends.backend_pdf import PdfPages
+    from matplotlib.figure import Figure
+
+    from loudpy.results.data import PathLike
 
 # Okabe & Ito (2008), colour-blind safe; yellow last (weak on white)
 COLORS = ["#0072B2", "#D55E00", "#009E73", "#CC79A7", "#E69F00", "#56B4E9", "#000000", "#F0E442"]
@@ -114,7 +123,7 @@ def reset() -> None:
 
 
 @contextmanager
-def context():
+def context() -> Iterator[None]:
     """with lp.plot.style.context(): … — the loudpy style inside the block only."""
     with mpl.rc_context(RC):  # type: ignore
         yield
@@ -125,7 +134,7 @@ def is_active() -> bool:
     return all(mpl.rcParams.get(k) == RC[k] for k in ("font.family", "axes.prop_cycle", "xtick.direction"))
 
 
-def styled(fn):
+def styled[**P, R](fn: Callable[P, R]) -> Callable[P, R]:
     """
     Decorator of the lp.plot functions: draw in the loudpy style without changing the user's global
     matplotlib settings. The figure is laid out inside the style (texts, ticks), so it keeps the style
@@ -134,7 +143,7 @@ def styled(fn):
     import functools
 
     @functools.wraps(fn)
-    def wrapper(*args, **kwargs):
+    def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
         if is_active():
             return fn(*args, **kwargs)
         with mpl.rc_context(RC):  # type: ignore
@@ -149,8 +158,9 @@ def styled(fn):
 
 
 @styled
-def figure(size: str | tuple = "wide", nrows: int = 1, ncols: int = 1, **kwargs):
+def figure(size: str | tuple = "wide", nrows: int = 1, ncols: int = 1, **kwargs: Any) -> tuple[Figure, Any]:
     """plt.subplots with a standard size (SIZES name, or (width, height) in inches), constrained layout."""
+    # (the axes: one Axes, or an array of them — matplotlib's own type)
     import matplotlib.pyplot as plt
     figsize = SIZES[size] if isinstance(size, str) else size
     kwargs.setdefault("layout", "constrained")
@@ -220,9 +230,9 @@ def tidy(fig):
     return fig
 
 
-def label_panels(axes, x: float = -0.12, y: float = 1.04, start: str = "a") -> None:
+def label_panels(axes: Axes | Iterable[Axes], x: float = -0.12, y: float = 1.04, start: str = "a") -> None:
     """(a), (b), … in the top-left corner of each axes."""
-    for k, ax in enumerate(np.ravel(axes)):
+    for k, ax in enumerate(np.ravel(np.asarray(axes, dtype=object))):
         ax.text(x, y, f"({chr(ord(start) + k)})", transform=ax.transAxes, fontsize=10, va="bottom", ha="left")
 
 
@@ -234,7 +244,7 @@ def plain_label(label: str) -> str:
     return s.replace("\\", "").replace("$", "").replace("{", "").replace("}", "")
 
 
-def save(fig, path, close: bool = True, **kwargs) -> Path:
+def save(fig: Figure, path: PathLike, close: bool = True, **kwargs: Any) -> Path:
     """Save a figure (folder created; written next to the target then renamed: safe on synced folders)."""
     import matplotlib.pyplot as plt
     path = Path(path)
@@ -251,10 +261,10 @@ def save(fig, path, close: bool = True, **kwargs) -> Path:
 class _Pages:
     """PdfPages whose savefig tidies the figure (loudpy look) and closes it (memory) by default."""
 
-    def __init__(self, pdf) -> None:
+    def __init__(self, pdf: PdfPages) -> None:
         self.pdf = pdf
 
-    def savefig(self, fig, close: bool = True, **kwargs) -> None:
+    def savefig(self, fig: Figure, close: bool = True, **kwargs: Any) -> None:
         import matplotlib.pyplot as plt
         with mpl.rc_context(RC):  # type: ignore
             self.pdf.savefig(tidy(fig), **kwargs)
@@ -263,7 +273,7 @@ class _Pages:
 
 
 @contextmanager
-def pdf_pages(path):
+def pdf_pages(path: PathLike) -> Iterator[_Pages]:
     """
     Multi-page PDF, written next to the target then renamed (safe on synced folders):
         with lp.plot.pdf_pages(path) as pdf:

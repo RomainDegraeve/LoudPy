@@ -12,11 +12,14 @@ Force signal; a Scene: Force or {driver name: Force}).
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
 from loudpy.errors import ModelError
+
+if TYPE_CHECKING:
+    from loudpy.model.motors import CoilModel
 
 
 @dataclass(frozen=True)
@@ -69,14 +72,14 @@ class Voltage:
         check(self.n, "inductance_exponent", "Voltage.n")
 
     @property
-    def model(self):
+    def model(self) -> CoilModel | None:
         """The coil's motor: motor=, or the Semi coil of Re, Bl, Le, n; None when none is given."""
         if self.motor is not None:
             return self.motor
-        if self.Re is None:
+        if self.Re is None or self.Bl is None:                       # (both or neither: __post_init__)
             return None
         from loudpy.model.motors import Semi
-        return Semi(Re=float(self.Re), Bl=float(self.Bl), Le=float(self.Le or 0.0),  # type: ignore[arg-type]
+        return Semi(Re=float(self.Re), Bl=float(self.Bl), Le=float(self.Le or 0.0),
                     n=1.0 if self.n is None else float(self.n))
 
     def impedance(self, omega: float) -> complex:

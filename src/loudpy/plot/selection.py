@@ -11,10 +11,21 @@ matplotlib's 3D axes (no OpenGL needed), drawing the corner triangles of the sur
 """
 from __future__ import annotations
 
+from collections.abc import Sequence
+from typing import TYPE_CHECKING, cast
+
 import numpy as np
 
 from loudpy.errors import SelectionError
 from loudpy.plot import style
+
+if TYPE_CHECKING:
+    from matplotlib.axes import Axes
+
+    from loudpy.geometry.mesh import Mesh
+    from loudpy.geometry.selectors import Combinable, Selector
+    from loudpy.model.model import Model
+    from loudpy.scene.scene import Scene
 
 SELECTED = "#D55E00"           # Okabe–Ito vermillion
 OTHER = "0.85"
@@ -99,7 +110,9 @@ def _mesh_faces(mesh):
 
 
 @style.styled
-def selection(model, selector, kind: str | None = None, ax=None, title=None, mesh: str | None = None):
+def selection(model: Model | Scene | Mesh, selector: str | Sequence[str] | Selector | Combinable,
+              kind: str | None = None, ax: Axes | None = None, title: str | None = None,
+              mesh: str | None = None) -> Axes:
     """
     Draw what `selector` selects. model: a meshed lp.Model (2D: selector = any selector or item; kind
     "domain", "boundary" or None for both), an lp.Scene (selector: surface group name(s) of its meshes —
@@ -112,13 +125,14 @@ def selection(model, selector, kind: str | None = None, ax=None, title=None, mes
         return _surfaces_3d(nodes, faces, selector, ax, title)
     if hasattr(model, "band_meshes") and hasattr(model, "cabinet"):    # an lp.Scene (plot sits above the scene)
         from loudpy.geometry.meshing3d import read_p2_mesh
-        if model.folder is None:
+        scene = cast("Scene", model)                                    # (what has band meshes and a cabinet)
+        if scene.folder is None:
             from loudpy.errors import StateError
             raise StateError("lp.plot.selection: mesh the scene first (scene.mesh(folder))")
-        if (mesh in (None, "cavity")) and model.cavity_mesh is not None:
-            path = model.cavity_mesh
+        if (mesh in (None, "cavity")) and scene.cavity_mesh is not None:
+            path = scene.cavity_mesh
         else:
-            path = model.band_meshes[int(mesh or 0)]["path"]
+            path = scene.band_meshes[int(mesh or 0)]["path"]
         names = ["walls", "interface_driver", "interface_driver_*", "interface_front", "interface_front_*",
                  "dtn", "ground", "openings"]
         nodes, _, faces = read_p2_mesh(path, names)

@@ -11,8 +11,14 @@ change (every setting of a preset is a PlotSpec setting).
 """
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from loudpy.plot.catalog import MISSING, ResultCache, fields, quantities
 from loudpy.plot.where import default, dim_of, is_scene, kinds, places
+
+if TYPE_CHECKING:
+    from loudpy.results.results import Results
+    from loudpy.results.sweep import SweepResults
 
 
 def _candidates(res) -> list[tuple[str, dict]]:
@@ -125,14 +131,15 @@ def _candidates(res) -> list[tuple[str, dict]]:
 _KEPT = ResultCache(32)                                               # once per result (weak: results not kept)
 
 
-def presets(res) -> dict[str, dict]:
+def presets(res: Results | SweepResults) -> dict[str, dict]:
     """The ready-made plots that resolve on these results (module docstring): {title: spec dict}. Computed once per
     result (a plane's map is offered from what the results hold, not evaluated here)."""
     from loudpy.plot.spec import PlotSpec
+    from loudpy.results.sweep import SweepResults
     hit = _KEPT.get(res)
     if hit is not MISSING:
         return dict(hit)
-    run = res.results[0] if getattr(res, "is_sweep", False) and len(res) else res
+    run = res.results[0] if isinstance(res, SweepResults) and len(res) else res
     out = {}
     for title, spec in _candidates(run):
         if (spec.get("where") or {}).get("kind") != "plane":

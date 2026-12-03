@@ -16,10 +16,14 @@ plane (e.g. keep the inside of the cabinet and the front only).
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 import numpy as np
 
 from loudpy.plot import style, view3d
+
+if TYPE_CHECKING:
+    from numpy.typing import ArrayLike
 
 
 @dataclass
@@ -34,7 +38,7 @@ class Camera:
     cut: bool = True
 
 
-def default_cameras(bounds, drivers=(), view_angle: float = 25.0) -> dict:
+def default_cameras(bounds: ArrayLike, drivers: ArrayLike = (), view_angle: float = 25.0) -> dict[str, Camera]:
     """
     Six default cameras of a scene of `bounds` ((2, 3) lower / upper corners) with drivers at `drivers` (points),
     in the scene frame (y up, drivers facing +z, a cut plane x = driver x seen from −x):

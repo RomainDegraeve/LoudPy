@@ -11,10 +11,16 @@ each modal basis reaches it.
 """
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from loudpy.errors import ModelError
 
+if TYPE_CHECKING:
+    from loudpy.study.base import Study
+    from loudpy.study.frequency import PerWavelength
 
-def how_solved(study, f_max: float | None = None, remesh=None) -> list[dict]:
+
+def how_solved(study: Study, f_max: float | None = None, remesh: PerWavelength | None = None) -> list[dict]:
     """The rows of how `study` (lp.Modes, lp.FrequencyResponse, lp.Transient; on a 2D model or a 3D scene) is solved
     (module docstring); remesh: the lp.PerWavelength rule its solve() is given (a 2D model's air meshed per band)."""
     rows: list[dict] = []

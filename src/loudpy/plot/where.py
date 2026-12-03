@@ -18,9 +18,14 @@ selection it stands for. The same for every kind of result: 2D (r, z) and 3D sce
 """
 from __future__ import annotations
 
+from typing import TYPE_CHECKING, TypeIs
+
 import numpy as np
 
 from loudpy.errors import ResultsError
+
+if TYPE_CHECKING:
+    from loudpy.results.scene import SceneResults
 
 KINDS = ("point", "line", "arc", "plane", "on")
 LABELS = {"point": "a point", "line": "along a line", "arc": "on an arc (angle)", "plane": "on a plane (a map)",
@@ -54,7 +59,7 @@ def where(spec_where: dict | None, dim: int):
 
 
 # ── what the results hold ────────────────────────────────────────────────────
-def is_scene(res) -> bool:
+def is_scene(res: object) -> TypeIs[SceneResults]:
     """A 3D scene's results (drivers, cavity, exterior air)."""
     from loudpy.results.scene import SceneResults
     return isinstance(res, SceneResults)

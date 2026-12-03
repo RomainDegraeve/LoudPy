@@ -6,12 +6,19 @@ one table (a sheet per place and point set).
 """
 from __future__ import annotations
 
+from collections.abc import Mapping
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
 from loudpy.errors import ResultsError
+from loudpy.results.sweep import SweepResults
 from loudpy.results.table import Column, Entries, Sheet, Table, entries_of, field_series
+
+if TYPE_CHECKING:
+    from loudpy.exports.spec import ExportSpec
+    from loudpy.results.results import Results
 
 ENTRY_SELECTORS = ("index", "every", "order")
 
@@ -23,7 +30,7 @@ def item_label(item: dict) -> str:
     return " ".join(x for x in (what, item.get("component", ""), item.get("transform", "")) if x)
 
 
-def place_label(place) -> str:
+def place_label(place: Mapping[str, Any] | None) -> str:
     """A place as said: "cone + dustcap (mean)", "point (0, 0.5)", "arc r=1" — "" for an item's own."""
     w = dict(place or {})
     kind = w.get("kind")
@@ -240,12 +247,11 @@ def _modes_about(run) -> dict:
     return out
 
 
-def gather(res, spec) -> list:
+def gather(res: Results | SweepResults, spec: ExportSpec) -> list[Table]:
     """[Table] of an ExportSpec on results (loudpy.exports.spec)."""
     if not spec.items:
         raise ResultsError("an export of nothing: give it items (a quantity, a field)")
-    sweep = getattr(res, "is_sweep", False)
-    results = list(res.results) if sweep else [res]
+    results = list(res.results) if isinstance(res, SweepResults) else [res]
     places = spec.places or [None]
     tables, skipped = [], []
     for item in spec.items:
@@ -256,7 +262,7 @@ def gather(res, spec) -> list:
                 where = place_label(place) or "its own place"
                 skipped.append(f"{item_label(item)} on {where}: {e}")
                 continue
-            tables.append(runs(per_run, list(res.runs)) if sweep else per_run[0])
+            tables.append(runs(per_run, list(res.runs)) if isinstance(res, SweepResults) else per_run[0])
     if not tables:
         raise ResultsError("nothing to export: " + "; ".join(skipped))
     about = {"result": Path(str(getattr(res, "source", "") or "")).name, "kind": getattr(results[0], "kind", ""),

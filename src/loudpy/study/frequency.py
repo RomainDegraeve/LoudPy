@@ -75,7 +75,7 @@ class PerWavelength:
         if self.size_at not in ("top", "start"):
             raise ModelError(f"PerWavelength.size_at: 'top' or 'start', got {self.size_at!r}")
 
-    def split(self, freqs) -> list[np.ndarray]:
+    def split(self, freqs: ArrayLike) -> list[np.ndarray]:
         """The frequencies grouped by band (in the given order)."""
         freqs = np.asarray(freqs, float)
         if self.every:
@@ -102,7 +102,7 @@ class PerWavelength:
                 return float(edges[k])                          # the next band's start
         return float(np.max(band))
 
-    def plan(self, model, freqs) -> list[dict]:
+    def plan(self, model: Model, freqs: ArrayLike) -> list[dict]:
         """
         The meshes of a sweep of `model` at `freqs`: one per band, [{"freqs", "start", "top", "wavelength" (at the
         top: the air's elements), "pml_wavelength" (at the start: the PML's thickness), "path"}].
@@ -111,7 +111,7 @@ class PerWavelength:
         if not air:
             raise ModelError("PerWavelength sizes the air mesh: the model has no lp.Air region")
         c = float(self.c or model.materials.resolve(air[0].material).c)  # type: ignore[arg-type]
-        folder = Path(self.folder) if self.folder else Path(model.geometry).parent
+        folder = Path(self.folder) if self.folder else model.source.file.parent    # (a builder: no file, said)
         out = []
         for band in self.split(np.atleast_1d(np.asarray(freqs, float))):
             f0, top = float(band[0]), self._top(band)
@@ -119,7 +119,7 @@ class PerWavelength:
                             path=folder / f"mesh_{f0:.0f}Hz.msh"))
         return out
 
-    def band_model(self, model, band: dict):
+    def band_model(self, model: Model, band: dict) -> Model:
         """A copy of `model` (parameters resolved) with the air and PML sized for one band of plan()."""
         cap = self.air_max_size
         twin = model.resolved()
@@ -132,7 +132,7 @@ class PerWavelength:
                 r.mesh_size = min(band["wavelength"] / self.air_elements, cap if cap is not None else r.mesh_size)
         return twin
 
-    def mesh_files(self, model, freqs) -> list[dict]:
+    def mesh_files(self, model: Model, freqs: ArrayLike) -> list[dict]:
         """
         The band meshes a sweep at `freqs` uses, as Scene.mesh_files gives them: [{"what", "title", "path", "state",
         "band"}], state "built", "out of date" (made with other settings: built again) or "missing". Nothing is

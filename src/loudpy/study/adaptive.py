@@ -36,10 +36,12 @@ import contextlib
 import copy
 import itertools
 import json
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
+from numpy.typing import ArrayLike
 
 from loudpy.errors import ModelError, StateError
 
@@ -315,7 +317,8 @@ class Convergence:
     Complex quantities: tabulated, not fitted (give abs / angle / real parts as the quantity).
     """
 
-    def __init__(self, factors, n_dofs, values, mesh_order, results) -> None:
+    def __init__(self, factors: ArrayLike, n_dofs: ArrayLike, values: ArrayLike, mesh_order: int,
+                 results: list[Results]) -> None:
         self.factors = np.asarray(factors, float)
         self.n_dofs = np.asarray(n_dofs, int)
         self.h = self.n_dofs.astype(float) ** -0.5
@@ -351,7 +354,9 @@ class Convergence:
         return "\n".join(lines)
 
 
-def convergence(study, factors=(1.0, 0.7, 0.5), quantity=None, *args, folder=None, **kwargs) -> Convergence:
+def convergence(study: Study, factors: Sequence[float] = (1.0, 0.7, 0.5),
+                quantity: Callable[[Results], ArrayLike] | None = None, *args: Any, folder: str | Path | None = None,
+                **kwargs: Any) -> Convergence:
     """
     Solves `study` on meshes with all sizes × each factor and tabulates quantity(results) (module docstring).
     Extra arguments go to study.solve. quantity default: the mode frequencies (lp.Modes, the number of modes
@@ -365,8 +370,11 @@ def convergence(study, factors=(1.0, 0.7, 0.5), quantity=None, *args, folder=Non
     if quantity is None and not isinstance(study, Modes):
         raise ModelError("lp.convergence needs quantity=(results → values) for this study")
     base = study.model
-    folder = Path(folder) if folder is not None else base._mesh_path.parent
-    stem = base._mesh_path.stem
+    mesh = base._mesh_path
+    if mesh is None:                                                  # (_check_study refused it already)
+        raise StateError("mesh the model first: model.mesh(path)")
+    folder = Path(folder) if folder is not None else mesh.parent
+    stem = mesh.stem
     values, n_dofs, results = [], [], []
     for f in factors:
         m = _scaled(base, f)

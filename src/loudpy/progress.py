@@ -14,7 +14,7 @@ reports to that thread's own (contextvars), so two runs at once do not mix their
 from __future__ import annotations
 
 import contextvars
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 
 _callback: contextvars.ContextVar = contextvars.ContextVar("loudpy_progress", default=None)
@@ -36,7 +36,7 @@ def step(what: str, i: int, n: int = 0) -> None:
 
 
 @contextmanager
-def part(k: int, n_parts: int, label: str = ""):
+def part(k: int, n_parts: int, label: str = "") -> Iterator[None]:
     """Steps reported inside count as part k (0-based) of n_parts: step i of n becomes step k·n + i of n_parts·n,
     `label` put before what is reported (the azimuthal orders of a modes search: one count over all of them)."""
     outer = _callback.get()

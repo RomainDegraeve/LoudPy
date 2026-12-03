@@ -18,6 +18,10 @@ import datetime as _dt
 import hashlib
 import json
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from loudpy.results.data import PathLike
 
 INFO = "info"
 
@@ -121,7 +125,7 @@ def _stats(path: Path) -> dict:
     return {"nodes": int(len(tags)), "elements": elements, "groups": groups, "bounds": bounds}
 
 
-def mesh_info(path) -> dict:
+def mesh_info(path: PathLike) -> dict:
     """
     What a mesh file is and holds: {"nodes", "elements": {gmsh element type: count}, "groups": {dimension: [names]},
     "bounds": [min xyz, max xyz], "bytes", "built" (the file's date), "role" (what it is for), and what was noted

@@ -28,10 +28,12 @@ from __future__ import annotations
 import functools
 import inspect
 import math
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
+from numpy.typing import ArrayLike
 
 from loudpy.errors import ModelError
 from loudpy.model.motors import (  # noqa: F401
@@ -44,6 +46,9 @@ from loudpy.model.motors import (  # noqa: F401
     motor_to_dict,  # (the coil models: a drive's, re-exported here)
     unplain,
 )
+
+if TYPE_CHECKING:
+    from loudpy.results.data import Data
 
 GROUND = "0"
 
@@ -66,7 +71,7 @@ class Transfer:
         """Whether a stage's values are parameters (lp.P) not given yet: with_parameters makes it."""
         return any(_uses_parameters(p.get("params")) for p in self.parts)
 
-    def with_parameters(self, params) -> Transfer:
+    def with_parameters(self, params: Mapping[str, float]) -> Transfer:
         """This transfer function with its stages' parameters (lp.P) given their values (params: a mapping)."""
         if not self.deferred:
             return self
@@ -89,7 +94,7 @@ class Transfer:
         return Transfer(self.num + other.num, self.den + other.den, self.gain * other.gain, self.delay + other.delay,
                         self.parts + other.parts)
 
-    def response(self, freqs) -> np.ndarray:
+    def response(self, freqs: ArrayLike) -> np.ndarray:
         """H(jω) at the frequencies [Hz]."""
         return np.array([self(2j * np.pi * f) for f in np.atleast_1d(freqs)])
 
@@ -158,7 +163,7 @@ def delay(t: float) -> Transfer:
 
 
 @_deferrable
-def biquad(num, den) -> Transfer:
+def biquad(num: Sequence[float], den: Sequence[float]) -> Transfer:
     """A section num(s)/den(s), coefficients from the highest power of s down."""
     num, den = list(map(float, num)), list(map(float, den))
     return _stage(Transfer([num], [den]), "biquad", num=num, den=den)
@@ -309,11 +314,11 @@ def _nodes(p) -> tuple:
 class Circuit:
     """The electrical side of a loudspeaker (module docstring): parts on named nodes, "0" the ground."""
 
-    def __init__(self, *parts) -> None:
+    def __init__(self, *parts: object) -> None:
         self.parts: list = []
         self.add(*parts)
 
-    def add(self, *parts) -> Circuit:
+    def add(self, *parts: object) -> Circuit:
         """Add parts (or lists of parts); each name once, a coil with a known model."""
         for p in parts:
             if isinstance(p, (list, tuple)):
@@ -393,7 +398,7 @@ class Circuit:
         raise ModelError(f"{name!r} is neither a node nor a part with its own current (nodes {nodes}, branch parts "
                          f"{branches})")
 
-    def check(self, freqs=None) -> None:
+    def check(self, freqs: ArrayLike | None = None) -> None:
         """
         Refuses a circuit that cannot be solved, saying why: no source; a node joined to one part only; two parts
         setting the voltage of one node (sources and filter outputs are ideal: each fixes its node's voltage, two on a
@@ -490,7 +495,7 @@ class Circuit:
         """The parameters (lp.P) its values refer to."""
         return sorted(set().union(*(_parameter_names(p) for p in self.parts))) if self.parts else []
 
-    def with_parameters(self, params) -> Circuit:
+    def with_parameters(self, params: Mapping[str, float]) -> Circuit:
         """This circuit with its parameters (lp.P: in part values, filter stages, coil models) given their values
         (params: the model's or the scene's lp.Parameters, or a mapping)."""
         import dataclasses
@@ -506,7 +511,7 @@ class Circuit:
         return Circuit(*parts)
 
     # ── modified nodal analysis ─────────────────────────────────────────────────────────────────────────────────
-    def matrix(self, s) -> np.ndarray:
+    def matrix(self, s: complex) -> np.ndarray:
         """The MNA matrix at s (its coils blocked: their back-EMF is the coupling to the mechanics)."""
         n = self.size
         A = np.zeros((n, n), complex)
@@ -558,7 +563,7 @@ class Circuit:
                 A[k, k] += p.model.impedance(s)
         return A
 
-    def rhs(self, s=None) -> np.ndarray:
+    def rhs(self, s: complex | None = None) -> np.ndarray:
         """The sources' voltages in their rows."""
         b = np.zeros(self.size, complex)
         for p in self.parts:
@@ -620,7 +625,7 @@ class Circuit:
         return cls(*parts)
 
     # ── alone (no mechanics: blocked coils) ─────────────────────────────────────────────────────────────────────
-    def solve(self, freqs) -> CircuitResponse:
+    def solve(self, freqs: ArrayLike) -> CircuitResponse:
         """The circuit alone at the frequencies [Hz], its coils blocked (no back-EMF): the filters, the loads."""
         self.check()
         freqs = np.atleast_1d(np.asarray(freqs, float))
@@ -631,7 +636,7 @@ class Circuit:
 class CircuitResponse:
     """The node voltages and branch currents of a circuit over frequency (alone, or from a coupled study)."""
 
-    def __init__(self, circuit: Circuit, freqs, x) -> None:
+    def __init__(self, circuit: Circuit, freqs: ArrayLike, x: ArrayLike) -> None:
         self.circuit, self.frequencies, self.x = circuit, np.asarray(freqs, float), np.asarray(x, complex)
 
     def _data(self, values, quantity, **meta):
@@ -641,11 +646,11 @@ class CircuitResponse:
     def _v(self, node) -> np.ndarray:
         return np.zeros(len(self.frequencies), complex) if node == GROUND else self.x[:, self.circuit.index(node)]
 
-    def voltage(self, node: str, ref: str = GROUND):
+    def voltage(self, node: str, ref: str = GROUND) -> Data:
         """The voltage of a node (to `ref`, default the ground) [V]."""
         return self._data(self._v(node) - self._v(ref), "voltage", at=f"{node} − {ref}")
 
-    def current(self, part: str):
+    def current(self, part: str) -> Data:
         """The current through a part [A] (a source: the current it delivers)."""
         p = self.circuit[part]
         s = 2j * np.pi * self.frequencies
@@ -657,14 +662,14 @@ class CircuitResponse:
             i = s * p.C * (self._v(p.a) - self._v(p.b))
         return self._data(i, "current", at=part)
 
-    def impedance(self, part: str):
+    def impedance(self, part: str) -> Data:
         """The impedance across a part: its voltage drop / its current [Ω] (a coil: its whole input impedance,
         motional part included in a coupled study)."""
         p = self.circuit[part]
         a, b = _nodes(p) if not isinstance(p, Filter) else (p.out, GROUND)
         return self._data((self._v(a) - self._v(b)) / self.current(part).values, "Z", at=part)
 
-    def input_impedance(self, source: str | None = None):
+    def input_impedance(self, source: str | None = None) -> Data:
         """The impedance the amplifier sees at its terminals [Ω] (infinite where it delivers no current, e.g. into an
         ideal filter block's input)."""
         src = [p for p in self.circuit.parts if isinstance(p, Source)]
@@ -674,7 +679,7 @@ class CircuitResponse:
             z = np.where(i != 0, (self._v(p.a) - self._v(p.b)) / np.where(i != 0, i, 1.0), np.inf)
         return self._data(z, "Z", at=p.name)
 
-    def transfer(self, node: str, source: str | None = None):
+    def transfer(self, node: str, source: str | None = None) -> Data:
         """A node's voltage over its source's U (a filter's or a network's transfer function)."""
         src = [p for p in self.circuit.parts if isinstance(p, Source)]
         p = src[0] if source is None else self.circuit[source]

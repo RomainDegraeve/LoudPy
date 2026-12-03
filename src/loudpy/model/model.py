@@ -24,7 +24,9 @@ model.selection() what each label selects, model.select(…) evaluates a selecto
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable, Sequence
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
@@ -41,7 +43,12 @@ from loudpy.model.mesh_controls import MeshSize
 from loudpy.model.parameters import Parameters, resolve
 from loudpy.model.regions import PML, Air, DomainSelection, Region, Solid
 
+if TYPE_CHECKING:
+    from loudpy.geometry.selectors import Selector
+    from loudpy.results.data import PathLike
+
 log = logging.getLogger("loudpy.model")
+type Item = Region | Boundary | DomainSelection | MeshSize      # what a model holds (Model.add)
 
 class Model:
     """An axisymmetric loudspeaker model: a geometry (.geo), regions, boundaries and materials.
@@ -60,9 +67,9 @@ class Model:
             raise ModelError(f"dim must be 2 (axisymmetric) or 3 (scene), got {dim!r}")
         return super().__new__(cls)
 
-    def __init__(self, geometry, materials=None, *, mesh_order: int = 2,
-                 grading: float | None = DEFAULT_MESH_GRADING, parameters: Parameters | None = None,
-                 dim: int = 2) -> None:
+    def __init__(self, geometry: PathLike | Callable[..., Any], materials: MaterialLibrary | PathLike | None = None,
+                 *, mesh_order: int = 2, grading: float | None = DEFAULT_MESH_GRADING,
+                 parameters: Parameters | None = None, dim: int = 2) -> None:
         """
         geometry  : a .geo (curve loops: every closed physical curve group is a domain; or surfaces), a
                     CAD file (.step/.stp/.iges/.igs/.brep) or a builder function builder(occ) → {label:
@@ -98,7 +105,7 @@ class Model:
         self._plan_names: dict = {}            # {region: its mesh group names}
 
     # ── description ────────────────────────────────────────────────────────
-    def add(self, *items) -> Model:
+    def add(self, *items: Item | Sequence[Item]) -> Model:
         """Add regions, boundaries, domain selections (lp.DomainSelection) and mesh controls (lp.MeshSize), or lists
         of them. Returns the model."""
         for it in items:
@@ -153,7 +160,7 @@ class Model:
         m.add([_copy.copy(it) for it in self.items()])
         return m
 
-    def with_parameters(self, **values) -> Model:
+    def with_parameters(self, **values: float) -> Model:
         """A copy of the model (unmeshed) with other parameter values."""
         m = self.copy()
         m.parameters = self.parameters.with_(**values)
@@ -292,7 +299,7 @@ class Model:
         except SelectionError as e:
             raise SelectionError(f"{type(item).__name__}({item.name!r}): {e}") from None
 
-    def select(self, selector, kind: str = "boundary"):
+    def select(self, selector: Selector | str | Item, kind: str = "boundary") -> np.ndarray | list[str]:
         """
         Evaluate a selector (lp.Group, lp.Box, lp.Interface…, a label or an item) on the meshed model:
         kind "boundary" → (n, 3) edges [corner, corner, mid] (node tags), "domain" → mesh group names.
@@ -310,8 +317,8 @@ class Model:
         raise ValueError(f"kind must be 'boundary' or 'domain', got {kind!r}")
 
     # ── meshing ────────────────────────────────────────────────────────────
-    def mesh(self, path=None, *, reuse: bool = True, deterministic: bool = True,
-             show: bool = False, size_field=None) -> Mesh:
+    def mesh(self, path: PathLike | None = None, *, reuse: bool = True, deterministic: bool = True,
+             show: bool = False, size_field: PathLike | None = None) -> Mesh:
         """
         Mesh the model (only the selected domains and boundaries) and write it to `path`
         (default: next to the geometry) with its signature file.
@@ -352,7 +359,7 @@ class Model:
             x0, y0, z0, x1, y1, z1 = gmsh.model.getBoundingBox(-1, -1)
         return float(np.linalg.norm([x1 - x0, y1 - y0, z1 - z0]))
 
-    def preview_mesh(self, path=None, elements: int = 60) -> Mesh:
+    def preview_mesh(self, path: PathLike | None = None, elements: int = 60) -> Mesh:
         """
         A display mesh of the geometry alone (no region needed): every domain group meshed, elements of about
         1/`elements` of the geometry's diagonal (thin parts keep a few elements across), on a copy of the model
@@ -387,7 +394,7 @@ class Model:
             twin.add(*[Clamped(f"curve:{g}", on=g) for g in self.groups("boundary") if g not in domains])
         return twin
 
-    def to_script(self, folder=None, title: str | None = None) -> str:
+    def to_script(self, folder: PathLike | None = None, title: str | None = None) -> str:
         """The model as Python code that builds it again (loudpy.scripts); folder: where the script will be
         (paths written relative to it), title: its first docstring line."""
         from loudpy import hooks  # (loudpy.scripts: the document layer)
@@ -410,7 +417,7 @@ class Model:
             out.append("geometry")
         return out
 
-    def mesh_reusable(self, path, deterministic: bool = True, size_field=None) -> bool:
+    def mesh_reusable(self, path: PathLike, deterministic: bool = True, size_field: PathLike | None = None) -> bool:
         """True when the saved mesh `path` was built from this model's geometry and mesh settings (model.mesh(path)
         would load it instead of meshing), e.g. a parameter that changes no mesh input."""
         if not Path(path).exists():

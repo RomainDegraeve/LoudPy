@@ -18,14 +18,26 @@ select the wet edges of the meridian mesh.
 """
 from __future__ import annotations
 
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
+from numpy.typing import ArrayLike
 
 from loudpy.errors import ModelError
 from loudpy.geometry.frame import Frame, as_frame
+
+if TYPE_CHECKING:
+    from loudpy.geometry.selectors import SelectorLike
+    from loudpy.geometry.sources import GeometrySource
+    from loudpy.model.model import Model
+    from loudpy.physics.modal import DriverModes
+    from loudpy.results.data import PathLike
+    from loudpy.scene.mount import Mount
+
+type GeometryLike = str | Path | Callable[..., object] | Model | GeometrySource   # a path, a builder, an lp.Model
 
 
 @dataclass(frozen=True, eq=False)
@@ -48,9 +60,11 @@ class Profile:
     start: tuple | None
     end: tuple | None
 
-    def __init__(self, on, start=None, end=None) -> None:
-        from loudpy.geometry.selectors import Selector, as_selector
-        if not isinstance(on, (Selector, str)) and np.ndim(on) == 1 and all(np.ndim(c) == 0 for c in on):
+    def __init__(self, on: SelectorLike | Sequence[int] | np.ndarray, start: Sequence[float] | None = None,
+                 end: Sequence[float] | None = None) -> None:
+        from loudpy.geometry.selectors import Combinable, Selector, as_selector
+        if not isinstance(on, (Selector, Combinable, str)) and np.ndim(on) == 1 and \
+                all(np.ndim(c) == 0 for c in on):
             on = tuple(int(c) for c in on)                       # curve tags
             if start is None:
                 raise ModelError("lp.Profile with curve tags needs start=")
@@ -65,7 +79,7 @@ class Profile:
         """The gmsh curve tags given (former form), else None."""
         return self.on if isinstance(self.on, tuple) else None
 
-    def resolve(self, geometry) -> tuple[list[int], tuple | None]:
+    def resolve(self, geometry: GeometryLike) -> tuple[list[int], tuple | None]:
         """(curve tags in chain order, start point) on `geometry` (a path, a builder or an lp.Model)."""
         if self.curves is not None:
             return list(self.curves), self.start
@@ -82,7 +96,7 @@ class Profile:
             raise ModelError(f"lp.Profile({self.on!r}) selects no curve of {index.name}")
         return _chain(index, sorted(tags), self.start, self.end, ctx.scale, repr(self.on))
 
-    def sample(self, geometry, n_per_curve: int = 40) -> list[np.ndarray]:
+    def sample(self, geometry: GeometryLike, n_per_curve: int = 40) -> list[np.ndarray]:
         """The profile as chained (n, 2) polylines, one per curve (n_per_curve points each)."""
         from loudpy.geometry.meshing3d import sample_profile
         curves, start = self.resolve(geometry)
@@ -187,7 +201,8 @@ def _chain(index, tags, start, end, scale, what) -> tuple[list[int], tuple]:
 
 class Driver:
     """An axisymmetric driver described by its modes (lp.Driver.from_modes), placed in 3D scenes with .place()."""
-    def __init__(self, modes, rear, front, coil_nodes, name: str = "driver", source=None, motor=None,
+    def __init__(self, modes: DriverModes, rear: list[np.ndarray], front: list[np.ndarray] | None,
+                 coil_nodes: ArrayLike, name: str = "driver", source: dict | None = None, motor: object = None,
                  mesh_size: float | None = None) -> None:
         """
         modes      : DriverModes (meridian mesh, real mass-normalised modes, both families)
@@ -207,9 +222,9 @@ class Driver:
         self.mesh_size = check(mesh_size, "mesh_size", f"driver {name!r}: mesh_size")
 
     @classmethod
-    def from_modes(cls, path, orders, f_max=None, *, geometry, rear: Profile, front: Profile | None = None,
-                   coil: str | None = None, name: str | None = None, motor=None,
-                   mesh_size: float | None = None) -> Driver:
+    def from_modes(cls, path: PathLike, orders: Sequence[int], f_max: float | None = None, *,
+                   geometry: GeometryLike, rear: Profile, front: Profile | None = None, coil: str | None = None,
+                   name: str | None = None, motor: object = None, mesh_size: float | None = None) -> Driver:
         """A driver from an eigen result file of its axisymmetric model: the modes of the azimuthal orders
         `orders` (up to f_max), the coil nodes (the boundary of the model's lp.Coil item, or the boundary named
         `coil`) and the wet profiles `rear` / `front` selected on its 2D geometry (a path, a builder or its lp.Model).
@@ -274,7 +289,8 @@ class Driver:
         """Local z of the start of the front profile [m]."""
         return float(self.front[0][0][1]) if self.front else self.z_baffle
 
-    def place(self, name: str, at=(0.0, 0.0), axis=None, ref=None, mount=None) -> PlacedDriver:
+    def place(self, name: str, at: Sequence[float] | np.ndarray = (0.0, 0.0), axis: ArrayLike | None = None,
+              ref: ArrayLike | None = None, mount: Mount | None = None) -> PlacedDriver:
         """This driver in a scene: axis along `axis` (default +z) through `at` (origin of meridian z); or mounted on a
         panel of the cabinet (mount=lp.Mount: panel, position, tilt, flush / surface / recessed / rear), its frame
         then set by the cabinet."""
@@ -298,7 +314,7 @@ class PlacedDriver:
     name: str
     driver: Driver
     frame: Frame
-    mount: object = None
+    mount: Mount | None = None
 
     def outline_points(self, n_theta: int = 16) -> np.ndarray:
         """Points of the revolved front (or rear) profile in global coordinates (hemisphere sizing)."""

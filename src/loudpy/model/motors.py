@@ -9,7 +9,9 @@ The coil models — a driver's motor: the blocked coil's impedance Z(s) and its 
 """
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
+from typing import Any
 
 from loudpy.errors import ModelError
 
@@ -23,7 +25,7 @@ class Semi:
     Le: float = 0.0
     n: float = 1.0
 
-    def impedance(self, s):
+    def impedance(self, s: complex) -> complex:
         """The blocked coil's impedance at s = jω [Ω]."""
         return self.Re + s ** self.n * self.Le
 
@@ -36,7 +38,7 @@ class Leach:
     K: float = 0.0
     n: float = 0.7
 
-    def impedance(self, s):
+    def impedance(self, s: complex) -> complex:
         """The blocked coil's impedance at s = jω [Ω]."""
         return self.Re + self.K * s ** self.n
 
@@ -50,7 +52,7 @@ class LR2:
     R2: float = 0.0
     L2: float = 0.0
 
-    def impedance(self, s):
+    def impedance(self, s: complex) -> complex:
         """The blocked coil's impedance at s = jω [Ω]."""
         par = 0.0 if self.R2 == 0 or self.L2 == 0 else self.R2 * s * self.L2 / (self.R2 + s * self.L2)
         return self.Re + s * self.Le + par
@@ -66,16 +68,17 @@ class Wright:
     Kxm: float = 0.0
     Exm: float = 1.0
 
-    def impedance(self, s):
+    def impedance(self, s: complex) -> complex:
         """The blocked coil's impedance at s = jω [Ω]."""
         w = abs(complex(s).imag)
         return self.Re + self.Krm * w ** self.Erm + 1j * self.Kxm * w ** self.Exm
 
 
 COIL_MODELS = (Semi, Leach, LR2, Wright)
+type CoilModel = Semi | Leach | LR2 | Wright      # a driver's motor
 
 
-def unplain(v):
+def unplain(v: Any) -> Any:
     """A plain value back: {"P": …} a parameter reference (lists too)."""
     from loudpy.model.parameters import P
     if isinstance(v, dict) and "P" in v:
@@ -85,7 +88,7 @@ def unplain(v):
     return v
 
 
-def motor_to_dict(m) -> dict | None:
+def motor_to_dict(m: CoilModel | None) -> dict | None:
     """A coil model (a driver's motor) as plain data: {"type": "Semi", "Re": …, …}; None stays None."""
     if m is None:
         return None
@@ -93,7 +96,7 @@ def motor_to_dict(m) -> dict | None:
     return {"type": type(m).__name__, **{k: plain(getattr(m, k)) for k in m.__dataclass_fields__}}
 
 
-def motor_from_dict(d):
+def motor_from_dict(d: Mapping[str, Any] | CoilModel | None) -> CoilModel | None:
     """The coil model of motor_to_dict (also a result file's description of it); None stays None."""
     if d is None or isinstance(d, COIL_MODELS):
         return d

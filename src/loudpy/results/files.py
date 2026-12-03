@@ -21,8 +21,12 @@ from __future__ import annotations
 
 import time
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 from loudpy.errors import ResultsError
+
+if TYPE_CHECKING:
+    from loudpy.results.data import PathLike
 
 RESULTS = "results"
 SUFFIX = ".h5"
@@ -41,7 +45,9 @@ def simulation_of(folder) -> str:
     return doc.name if doc is not None else Path(folder).resolve().name
 
 
-def result_path(folder, name: str, study=None, simulation: str | None = None, stamp: str | None = None) -> Path:
+# (study: any study object — a Study, a Sweep …: its stamp is an attribute set on it, which none of them declares)
+def result_path(folder: PathLike, name: str, study: Any = None, simulation: str | None = None,
+                stamp: str | None = None) -> Path:
     """The file a new result of the study `name` goes to: <folder>/results/<simulation>/<name>_<stamp>.h5 (a free
     name: a second result in the same second gets _2 …). Not written; the folder is made. study: the study object
     that will write it (a scene solve(store=…)): stamped with what made it (Results.provenance).

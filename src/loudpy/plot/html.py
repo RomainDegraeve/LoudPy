@@ -17,11 +17,14 @@ from __future__ import annotations
 import base64
 import json
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
 from loudpy.errors import ResultsError
+
+if TYPE_CHECKING:
+    from loudpy.results.data import Field, PathLike
 
 
 def _surface(mesh):
@@ -50,8 +53,9 @@ def _b64(a, dtype):
     return base64.b64encode(np.ascontiguousarray(a, dtype=dtype).tobytes()).decode("ascii")
 
 
-def html(fields, path, show: str | None = None, mirror: bool = False, title: str | None = None,
-         cmap=None, vmin=None, vmax=None, range_db: float | None = 50.0) -> Path:
+def html(fields: Field | list[Field] | tuple[Field, ...], path: PathLike, show: str | None = None,
+         mirror: bool = False, title: str | None = None, cmap: str | None = None, vmin: float | None = None,
+         vmax: float | None = None, range_db: float | None = 50.0) -> Path:
     """
     Write an interactive viewer of a Field (or a list of Fields on the same mesh: frames) to `path` (.html).
     show: what to colour, as in Field.plot ("spl", "abs", "real", "imag", "phase", a component); mirror: 2D

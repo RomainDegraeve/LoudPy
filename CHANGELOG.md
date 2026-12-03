@@ -20,8 +20,8 @@ versions follow [Semantic Versioning](https://semver.org/) (0.x: the API may sti
   solve. `solvers.eigen.multishift(..., band=)` returns `(s, phi, problems)`; `solve_gep` / `solve_qep` take
   `maxiter` and `partial`; `lp.study.modes.piles(parts)`.
 - **Development: types where they matter, the interface checked like the kernel, a faster full check.** The public
-  API (lp.*: functions, classes' constructors, public methods and properties) is being annotated — 741 annotations
-  missing, now 583, a count that may only go down (tests/test_typing.py); every kernel module whose functions are all
+  API (lp.*: functions, classes' constructors, public methods and properties) is fully annotated — 741 annotations
+  were missing, now 0, and tests/test_typing.py keeps it so; every kernel module whose functions are all
   annotated is checked by mypy with `disallow_untyped_defs` (the list in pyproject.toml only grows: a module that
   becomes typed must join it). Return types added across the kernel (`-> None`, dunder methods): 45 type errors the
   newly checked bodies showed, fixed — a scene's meshing reads its settings through one check
@@ -30,7 +30,11 @@ versions follow [Semantic Versioning](https://semver.org/) (0.x: the API may sti
   `tools/check.sh` on a tree with the interface: its counts held by its own ratchets, `--full` runs its browser
   tests; `tools/check.sh --land BRANCH` fast-forwards to a branch whose tip passed `--full` (a branch never pushed).
   The parallel suite spreads tests/test_plot_contract.py by parameter over the workers (conftest.SPREAD; its results
-  made on first use), the rest stays one file per worker.
+  made on first use), the rest stays one file per worker. Typing the API showed a few answers that were
+  wrong in kind, now right: `lp.plot.line([])` gives empty axes (was None); a scene's `dtn()` before meshing says
+  so (StateError; was an AttributeError on None); `lp.PerWavelength` with a builder geometry and no folder says it
+  needs one (ModelError; was a TypeError); `lp.load` is typed `Results | SweepResults`. Modules now checked strictly
+  too: loudpy.model.motors, loudpy.progress, loudpy.results.sweep, loudpy.signals.
 - **Fix: no silent wrong answers, part 2.** A multishift shift whose Lanczos stalls is said (the fix above). A part
   with `lp.Rayleigh()` whose material has only a loss factor gets
   α, β fitted to η at 100 Hz and 1 kHz — now said by a warning (η at 20 Hz and 10 kHz) and kept in the model's

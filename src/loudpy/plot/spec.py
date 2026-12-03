@@ -33,8 +33,9 @@ from __future__ import annotations
 import contextlib
 import copy
 import dataclasses
+from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
@@ -58,6 +59,13 @@ from loudpy.plot.catalog import (
 from loudpy.plot.where import PARTS, dim_of, is_scene, kinds, places, where  # re-exported
 from loudpy.plot.where import default as default_where
 from loudpy.results.quantities import pretty
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from loudpy.results.data import Data, PathLike
+    from loudpy.results.results import Results
+    from loudpy.results.sweep import SweepResults
 
 _CACHE = ResultCache(24)                                         # the last evaluations (weak: results not kept)
 VIEWS = ("curve", "map", "polar", "table", "field", "view3d", "bode", "nyquist", "balloon")
@@ -280,7 +288,7 @@ class PlotSpec:
         return cls(**copy.deepcopy(d))
 
     # ── resolving: the pipeline ─────────────────────────────────────────────
-    def resolve(self, res) -> Resolved:
+    def resolve(self, res: Results | SweepResults) -> Resolved:
         """The data this spec shows on `res` (a sweep: the run at["run"]) and the controls of every dimension not
         plotted (module docstring); a choice that does not apply is refused with the ones that do."""
         from loudpy.plot.options import check
@@ -329,7 +337,7 @@ class PlotSpec:
         title += f" at {sel.describe()}" if sel is not None else ""
         return Resolved(d, view, controls, title, style, comp, phase)
 
-    def evaluate(self, res):
+    def evaluate(self, res: Results | SweepResults) -> Data:
         """Step 1 and 2 of the pipeline: the quantity at its place, every entry and point and component, transformed
         (lp.Data; for quantity "field" use resolve). The last few evaluations are kept (a slider, a show, a view
         changed: nothing evaluated again)."""
@@ -475,7 +483,7 @@ class PlotSpec:
         return Resolved(f, "field", controls, what, style, comp, phase, deform, structure, cut)
 
     # ── stepping and animations ────────────────────────────────────────────
-    def step(self, res, dim: str, by: int = 1, wrap: bool = True) -> PlotSpec:
+    def step(self, res: Results | SweepResults, dim: str, by: int = 1, wrap: bool = True) -> PlotSpec:
         """The spec with the control `dim` moved by `by` positions (wrapping round, as a player does)."""
         out = self.resolve(res)
         c = out.control(dim)
@@ -487,7 +495,8 @@ class PlotSpec:
         new.at[dim] = {"index": i}
         return new
 
-    def animate(self, res, dim: str, path, fps: float = 6.0, **kwargs):
+    def animate(self, res: Results | SweepResults, dim: str, path: PathLike, fps: float = 6.0,
+                **kwargs: Any) -> PathLike:
         """Play the control `dim` (every value in turn: the frequencies, the times, the runs, the phase …) into an
         animation: .gif (Pillow) or .mp4 (ffmpeg from imageio-ffmpeg); each frame is the spec resolved at that value
         and drawn by Resolved.plot (kwargs: passed to it). Returns the path."""
@@ -723,7 +732,8 @@ def whole(res, spec):
     return d
 
 
-def export_spec(res, spec: dict, folder, name: str | None = None):
+def export_spec(res: Results | SweepResults, spec: dict, folder: PathLike,
+                name: str | None = None) -> Path | list[Path]:
     """Write an export of results to folder: an lp.ExportSpec dict, or a plot kept with "export" (read as one,
     lp.ExportSpec.from_dict); name: the file's name when the export gives none (lp.exports.write_kept). The path
     (several: their list)."""
@@ -769,7 +779,8 @@ print("written", HERE / "{name}.pdf")
 '''
 
 
-def export_figure(res, spec: dict, folder, name: str | None = None, result=None) -> tuple:
+def export_figure(res: Results | SweepResults, spec: dict, folder: PathLike, name: str | None = None,
+                  result: PathLike | None = None) -> tuple[Path, Path]:
     """A plot drawn to folder/<name>.pdf, with folder/<name>.py next to it: a script that draws the same PDF again
     from the result file (loudpy's style, the axes there to restyle: a figure for a paper). result: the result
     file (default: the file the results were read from). (pdf path, script path)."""
@@ -810,7 +821,8 @@ def export_figure(res, spec: dict, folder, name: str | None = None, result=None)
     return pdf, script
 
 
-def save_plots(res, specs, folder, fmt: str = "png", exports=None) -> list:
+def save_plots(res: Results | SweepResults, specs: Iterable[dict], folder: PathLike, fmt: str = "png",
+               exports: PathLike | None = None) -> list[Path | list[Path]]:
     """Draw plots (PlotSpec dicts, e.g. a study's kept plots) of results and save each to folder/<name>.<fmt>
     (its name, else its quantity and position); an export (an lp.ExportSpec dict, or a plot with "export") is
     written instead, in `exports` (default: folder; export_spec). The paths. A plot that cannot be drawn on these

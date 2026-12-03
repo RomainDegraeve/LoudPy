@@ -30,15 +30,22 @@ Shape: how a Table is written.
 from __future__ import annotations
 
 import dataclasses
-from collections.abc import Callable
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
 from loudpy.errors import ResultsError
 from loudpy.results.quantities import P_REF, VALUES, Quantity, db, spl
 from loudpy.results.quantities import quantity as as_quantity
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from numpy.typing import ArrayLike
+
+    from loudpy.results.data import Data, Field, PathLike
 
 ENTRY_DIMS = ("run", "f", "t", "mode")              # coordinates that are entries; any other one runs over points
 LAYOUTS = ("long", "by point", "by entry")
@@ -253,7 +260,7 @@ class Table:
 
     # ── from what exists ────────────────────────────────────────────────────
     @classmethod
-    def of(cls, obj) -> Table:
+    def of(cls, obj: Table | Data | Field | Sequence[Data] | Sequence[dict]) -> Table:
         """A Table of an lp.Data, an lp.Field, curves (a list of 1D lp.Data over one axis) or rows (a list of
         dicts); a Table as it is."""
         if isinstance(obj, Table):
@@ -271,7 +278,7 @@ class Table:
         raise ResultsError(f"no table of a {type(obj).__name__}")
 
     # ── parts of it ─────────────────────────────────────────────────────────
-    def take(self, index) -> Table:
+    def take(self, index: ArrayLike) -> Table:
         """The entries `index` (in that order) only."""
         idx = np.asarray(index, np.int64).reshape(-1)
         keys = {k: v[idx] for k, v in self.entries.keys.items()}
@@ -290,7 +297,7 @@ class Table:
         return Table(Entries(keys, self.entries.dims) if self.entries.keys else self.entries, sheets,
                      dict(self.meta), list(self.skipped))
 
-    def select(self, sheets=None, columns=None) -> Table:
+    def select(self, sheets: Collection[int] | None = None, columns: Collection[str] | None = None) -> Table:
         """These sheets (indices) and these columns (names) only."""
         out = []
         for i, s in enumerate(self.sheets):
@@ -302,7 +309,7 @@ class Table:
         return Table(self.entries, out, dict(self.meta), list(self.skipped))
 
     # ── writing, reading back ───────────────────────────────────────────────
-    def write(self, path, shape: Shape | None = None, format: str | None = None):
+    def write(self, path: PathLike, shape: Shape | None = None, format: str | None = None) -> Path:
         """Write to a file, its format by name (loudpy.results.formats.FORMATS) or by the path's suffix. The path."""
         from loudpy.results.formats import write
         return write(self, path, shape, format)

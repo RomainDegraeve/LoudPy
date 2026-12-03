@@ -22,8 +22,13 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from loudpy.errors import ResultsError
+
+if TYPE_CHECKING:
+    from loudpy.results.data import PathLike
+    from loudpy.results.table import Table
 
 
 @dataclass(frozen=True)
@@ -116,7 +121,7 @@ def write(table, path, shape=None, name: str | None = None):
     return fmt.write(table, path, shape)
 
 
-def read(path):
+def read(path: PathLike) -> Table:
     """The Table a file holds (one loudpy wrote: its header says what the columns are)."""
     fmt = by_suffix(path)
     if fmt.read is None:

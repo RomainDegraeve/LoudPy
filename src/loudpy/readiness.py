@@ -16,11 +16,16 @@ takes part without a change here.
 """
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
+
+if TYPE_CHECKING:
+    from loudpy.model.model import Model
+    from loudpy.scene.scene import Scene
 
 STATES = ("done", "todo", "warning", "optional")
 
@@ -241,14 +246,15 @@ def _shape(xy: np.ndarray, tol: float) -> str:
     return "arc" if dev.max() <= max(tol, 1e-6 * np.sqrt(R2)) else ""
 
 
-def suggest(model, selection: dict | None = None) -> list[Suggestion]:
+def suggest(model: Model | Scene, selection: dict | None = None) -> list[Suggestion]:
     """Per group of a 2D model's geometry, the item types that fit it, read from the geometry only (the domains on
     each side of its curves, the media of the regions there as their types declare them, whether it lies on the
     axis, its shape) — never from its name. Domain groups: every type that fills domains. selection: the model's
     selection when already known. A scene: []."""
     from loudpy.geometry.sources import GeometryIndex
     from loudpy.model.facts import PLACES, item_types
-    if not hasattr(model, "regions"):
+    from loudpy.model.model import Model
+    if not isinstance(model, Model):                                 # (a scene: no geometry groups)
         return []
     index = GeometryIndex(model.source)
     if selection is None:
@@ -432,7 +438,8 @@ def _studies_step(studies) -> Step:
                 "no study yet (Modes, Frequency response …)", "studies")
 
 
-def readiness(target, studies=None, circuits=None) -> list[Step]:
+def readiness(target: Model | Scene, studies: Sequence[dict[str, Any]] | None = None,
+              circuits: Mapping[str, dict[str, Any]] | None = None) -> list[Step]:
     """The checklist of an lp.Model or an lp.Scene with its studies (document nodes) and circuits."""
     if hasattr(target, "drivers") and not hasattr(target, "regions"):
         return of_scene(target, studies, circuits)

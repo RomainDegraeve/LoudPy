@@ -24,18 +24,24 @@ normalised impedance z = Z / (ρc) (a number, complex allowed, or {f: z}). β = 
 """
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import numpy as np
+from numpy.typing import ArrayLike
 
 from loudpy.errors import ModelError
+
+if TYPE_CHECKING:
+    from loudpy.geometry.gmsh_session import Occ
 
 ROOM_WALLS = ("floor", "ceiling", "left", "right", "back", "front")
 ALPHA_MAX = 0.95                     # the largest random-incidence α of a locally reacting wall of real impedance
 
 
-def paris(z):
+def paris(z: ArrayLike) -> np.ndarray:
     """Random-incidence absorption coefficient of a locally reacting wall of real normalised impedance z (Paris)."""
     z = np.asarray(z, float)
     return 8.0 / z * (1.0 + 1.0 / (1.0 + z) - 2.0 / z * np.log1p(z))
@@ -91,7 +97,7 @@ class Absorption:
                 if not complex(z).real > 0:
                     raise ModelError(f"lp.Absorption: the impedance's real part is > 0 (a passive wall), got {z!r}")
 
-    def beta(self, f) -> np.ndarray:
+    def beta(self, f: ArrayLike) -> np.ndarray:
         """The wall's normalised admittance β = ρc / Z at the frequencies f [Hz] (interpolated in log f, held beyond
         the table's ends)."""
         f = np.atleast_1d(np.asarray(f, float))
@@ -107,7 +113,7 @@ class Absorption:
         zi = np.interp(lf, np.log(fz), z.real) + 1j * np.interp(lf, np.log(fz), z.imag)
         return 1.0 / zi
 
-    def alpha_at(self, f) -> np.ndarray:
+    def alpha_at(self, f: ArrayLike) -> np.ndarray:
         """The random-incidence absorption coefficient at f (of a real impedance: Paris' formula)."""
         b = self.beta(f)
         return np.array([0.0 if x == 0 else float(paris(1.0 / x.real)) for x in b])
@@ -173,7 +179,7 @@ class Box:
         W, H, D = float(self.width), float(self.height), float(self.depth)
         return 2.0 * (W * H + W * D + H * D)
 
-    def solid(self, occ) -> tuple[int, list, object]:
+    def solid(self, occ: Occ) -> tuple[int, list[int], Callable[[int], str | None]]:
         """The room's air in the current gmsh OCC model, its obstacles (none) and wall_of(face tag) → its wall's
         name or None."""
         import gmsh
@@ -182,7 +188,7 @@ class Box:
             return self.wall_at(np.array(gmsh.model.getBoundingBox(2, tag)).reshape(2, 3))
         return occ.addBox(*self.lo, float(self.width), float(self.height), float(self.depth)), [], wall_of
 
-    def wall_at(self, lo_hi, tol: float = 1e-6) -> str | None:
+    def wall_at(self, lo_hi: ArrayLike, tol: float = 1e-6) -> str | None:
         """The wall a face lies on, from its bounding box ((2, 3): lower, upper corner), or None (not a wall)."""
         lo_hi = np.asarray(lo_hi, float)
         for axis, (n_lo, n_hi) in enumerate((("left", "right"), ("floor", "ceiling"), ("back", "front"))):
@@ -194,7 +200,7 @@ class Box:
                     return n_hi
         return None
 
-    def wall_near(self, point, tol: float | None = None) -> str | None:
+    def wall_near(self, point: ArrayLike, tol: float | None = None) -> str | None:
         """The wall a point lies on (within tol of it, default 1e-3 of the room's size), or None (a click)."""
         x = np.asarray(point, float)
         tol = tol if tol is not None else 1e-3 * float(np.linalg.norm(self.hi - self.lo))
@@ -280,7 +286,7 @@ class Step:
             return [dict(index=i, area=float(occ.getMass(2, t)), centre=[float(x) for x in occ.getCenterOfMass(2, t)])
                     for i, (_, t) in enumerate(g.model.getBoundary([(3, room)], oriented=False))]
 
-    def solid(self, occ) -> tuple[int, list, object]:
+    def solid(self, occ: Occ) -> tuple[int, list[int], Callable[[int], str | None]]:
         """The room's air, its obstacles (volume tags) and wall_of(face tag) → "face_<i>" or None (the face of the
         room solid a meshed face lies on: points sampled on the original faces)."""
         import gmsh
@@ -297,7 +303,7 @@ class Step:
             return f"face_{i}" if d[i] < tol else None
         return room, obstacles, wall_of
 
-    def wall_near(self, point, tol: float | None = None) -> str | None:
+    def wall_near(self, point: ArrayLike, tol: float | None = None) -> str | None:
         """The face of the room a point lies on ("face_<i>", within tol of it, default 1e-3 of the room's size), or
         None (a click)."""
         from loudpy.geometry import gmsh_session

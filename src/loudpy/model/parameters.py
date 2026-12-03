@@ -70,7 +70,7 @@ class P:
 class Parameters(Mapping):
     """Named real values (SI units). Immutable: with_(**changes) gives a new set."""
 
-    def __init__(self, **values) -> None:
+    def __init__(self, **values: float) -> None:
         def ok(v):
             try:
                 return np.isfinite(float(v)) and not isinstance(v, (str, bytes, bool))
@@ -90,7 +90,7 @@ class Parameters(Mapping):
     def __len__(self) -> int:
         return len(self._values)
 
-    def with_(self, **changes) -> Parameters:
+    def with_(self, **changes: float) -> Parameters:
         """A copy with some values changed (only existing names)."""
         unknown = set(changes) - set(self._values)
         if unknown:

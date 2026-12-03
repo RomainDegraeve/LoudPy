@@ -29,13 +29,24 @@ Datasets:
 """
 from __future__ import annotations
 
+from collections.abc import Iterable, Sequence
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
 from loudpy.geometry.mesh import SUB_TET10 as _SUB_TET  # gmsh TET10 → 8 tetrahedra
 from loudpy.plot import style
 from loudpy.results.quantities import quantity as as_quantity
+
+if TYPE_CHECKING:
+    import pyvista as pv
+    from matplotlib.axes import Axes
+    from matplotlib.colors import Colormap
+    from numpy.typing import ArrayLike
+
+    from loudpy.results.data import PathLike
+    from loudpy.results.quantities import Quantity
 
 _SUB_TRI = np.array([[0, 3, 5], [3, 1, 4], [5, 4, 2], [3, 4, 5]])                    # gmsh TRI6 → 4 triangles
 
@@ -169,15 +180,16 @@ def dashed(a, b, dash: float = 0.008):
 class View3D:
     """An off-screen 3D scene drawn into matplotlib axes (see the module docstring)."""
 
-    def __init__(self, size=(900, 700), background: str = "white", smooth: bool = True) -> None:
+    def __init__(self, size: Sequence[int] = (900, 700), background: str = "white", smooth: bool = True) -> None:
         self.size, self.background, self.smooth = tuple(size), background, smooth
         self.items: list = []
         self.bars: list = []
         self.cam: tuple | None = None
         self.labels: list = []                                       # [(points (n, 3), texts)]: names drawn
 
-    def add(self, dataset, scalars: str | None = None, quantity=None, cmap=None, clim=None, colorbar: bool | str = True,
-            label: str | None = None, **kwargs) -> View3D:
+    def add(self, dataset: pv.DataSet, scalars: str | None = None, quantity: str | Quantity | None = None,
+            cmap: str | Colormap | None = None, clim: Sequence[float] | None = None, colorbar: bool | str = True,
+            label: str | None = None, **kwargs: Any) -> View3D:
         """
         Add a pyvista dataset. scalars: point-data name (default: its active scalars); quantity: the
         quantity of the values (name or Quantity) for the colormap and the colour-bar label; clim:
@@ -201,7 +213,7 @@ class View3D:
         self.items.append((dataset, dict(scalars=scalars, cmap=cmap, clim=clim, **kwargs), bar))
         return self
 
-    def label(self, points, texts) -> View3D:
+    def label(self, points: ArrayLike, texts: Iterable[object]) -> View3D:
         """Names drawn at points (n, 3) (always visible, on a light box): the panels of walls, parts …"""
         pts = np.atleast_2d(np.asarray(points, float))
         texts = [str(x) for x in texts]
@@ -211,7 +223,8 @@ class View3D:
             self.labels.append((pts, texts))
         return self
 
-    def camera(self, position, focus=(0.0, 0.0, 0.0), up=(0.0, 0.0, 1.0), view_angle: float | None = None,
+    def camera(self, position: Sequence[float], focus: Sequence[float] = (0.0, 0.0, 0.0),
+               up: Sequence[float] = (0.0, 0.0, 1.0), view_angle: float | None = None,
                parallel: float | None = None, zoom: float | None = None) -> View3D:
         """Camera position, focal point, view-up vector, view angle [°] (perspective) or parallel
         projection with `parallel` = half the visible height [m]; zoom: keep the direction but fit the
@@ -224,7 +237,7 @@ class View3D:
         self.cam = ("preset", plane, azimuth, elevation, zoom)
         return self
 
-    def plotter(self, off_screen: bool = True, scalar_bars: bool = False):
+    def plotter(self, off_screen: bool = True, scalar_bars: bool = False) -> pv.Plotter:
         """The pyvista Plotter of this scene (datasets, camera); scalar_bars: pyvista's own bars (labelled as the
         colour bars of the figure) for interactive windows."""
         import pyvista as pv
@@ -287,12 +300,12 @@ class View3D:
             pl.add_text(title, font_size=10, color="black")
         pl.show(title=title or "loudpy")
 
-    def to_pyvista(self):
+    def to_pyvista(self) -> pv.MultiBlock:
         """The datasets of the scene as one pyvista MultiBlock (with their point data)."""
         import pyvista as pv
         return pv.MultiBlock([ds for ds, *_ in self.items])
 
-    def save(self, path, title: str | None = None, scale: int = 2, dpi: int = 300) -> Path:
+    def save(self, path: PathLike, title: str | None = None, scale: int = 2, dpi: int = 300) -> Path:
         """
         Save the scene by extension:
             .png .jpg .tif .pdf .svg   the figure: image (rendered at `scale` × size) + colour bars + title
@@ -331,7 +344,7 @@ class View3D:
         raise ValueError(f"View3D.save: unknown extension {ext!r} (.png .jpg .pdf .svg .html .gltf .glb .vtm)")
 
     @style.styled
-    def show(self, ax=None, title: str | None = None, colorbars: bool = True, scale: int = 1):
+    def show(self, ax: Axes | None = None, title: str | None = None, colorbars: bool = True, scale: int = 1) -> Axes:
         """Draw the image (and its colour bars) into `ax` (a new figure without it); returns the axes.
         colorbars=False: no bars here (draw them once for several panels with colorbars(fig, axes, view.bars))."""
         if ax is None:

@@ -642,7 +642,7 @@ class Field:
         return hooks.call("plot.field", self, show=show, ax=ax, **kwargs)
 
 
-def load_data(path) -> Data:
+def load_data(path: PathLike) -> Data:
     """An lp.Data back from a file written by Data.export: .nc (netCDF) or .npz."""
     p = Path(path)
     if p.suffix.lower() in (".nc", ".cdf", ".netcdf"):

@@ -17,13 +17,20 @@ sorted by their first coordinate (frequency or time) unless an explicit list is 
 from __future__ import annotations
 
 import glob as _glob
+from collections.abc import Sequence
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import h5py
 
 from loudpy.errors import ResultsFormatError
 from loudpy.results import legacy, schema
 from loudpy.results.results import KINDS
+
+if TYPE_CHECKING:
+    from loudpy.results.data import PathLike
+    from loudpy.results.results import Results
+    from loudpy.results.sweep import SweepResults
 
 
 def _read_one(path):
@@ -86,7 +93,8 @@ def rename_groups(res, mapping: dict):
     return res
 
 
-def load(source, rename: dict | None = None, study: str | None = None):
+def load(source: PathLike | Sequence[PathLike], rename: dict | None = None,
+         study: str | None = None) -> Results | SweepResults:
     """Results from a file, a folder, a glob or a list of files (see the module docstring); study: a simulation
     folder's newest result of that study (results/<simulation>/<study>_<stamp>.h5, loudpy.results.files);
     rename: {old: new} group and item names (see rename_groups())."""

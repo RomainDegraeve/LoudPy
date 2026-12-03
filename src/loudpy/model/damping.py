@@ -14,6 +14,7 @@ import math
 from dataclasses import dataclass
 
 import numpy as np
+from numpy.typing import ArrayLike
 
 FIT_BAND = (100.0, 1000.0)              # Hz: where a Rayleigh damping fitted to a loss factor gives it (the library's)
 
@@ -46,7 +47,7 @@ class Rayleigh:
         w1, w2 = 2 * math.pi * f1, 2 * math.pi * f2
         return cls(alpha=eta * w1 * w2 / (w1 + w2), beta=eta / (w1 + w2))
 
-    def loss_factor(self, f):
+    def loss_factor(self, f: ArrayLike) -> np.ndarray:
         """Equivalent loss factor η(f) = α/ω + βω of this damping at the frequencies f [Hz]."""
         w = 2 * math.pi * np.asarray(f, float)
         return (self.alpha or 0.0) / w + (self.beta or 0.0) * w

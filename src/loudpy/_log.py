@@ -29,7 +29,7 @@ class _Console(logging.StreamHandler):
         super().emit(record)
 
 
-def set_verbosity(level="info") -> None:
+def set_verbosity(level: str | int = "info") -> None:
     """Print loudpy's messages from this level on: "debug", "info", "warning", "error" (or a logging level).
     Adds one console handler to the "loudpy" logger (once)."""
     global _handler

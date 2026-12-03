@@ -11,10 +11,25 @@ Plots of fields on meshes (loudpy.results.Field) and of mode sets.
 """
 from __future__ import annotations
 
+from collections.abc import Iterable, Sequence
+from typing import TYPE_CHECKING, Any
+
 import numpy as np
 
 from loudpy.plot import style
 from loudpy.results.quantities import Quantity, quantity
+
+if TYPE_CHECKING:
+    from matplotlib.axes import Axes
+    from matplotlib.colors import Colormap
+    from matplotlib.figure import Figure
+    from matplotlib.typing import ColorType
+    from numpy.typing import ArrayLike
+
+    from loudpy.results.data import Field
+    from loudpy.results.results import ModeResults
+
+type Limits = tuple[float | None, float | None]                     # (low, high) of an axis; None: automatic
 
 
 # ── helpers ──────────────────────────────────────────────────────────────────
@@ -88,11 +103,12 @@ def scalar_values(f, show, component=None, phase=None):
 
 # ── one field ────────────────────────────────────────────────────────────────
 @style.styled
-def field(f, show: str | None = None, ax=None, deformed=None, scale: float | None = None, factor: float | None = None,
-          mirror: bool = False,
-          outline: bool = True, mesh: bool = False, cmap=None, vmin=None, vmax=None, range_db: float | None = 50.0,
-          xlim=None, ylim=None, title=None, colorbar: bool = True, component: str | None = None,
-          phase: float | None = None, points=None, arrows: bool = False, **kwargs):
+def field(f: Field, show: str | None = None, ax: Axes | None = None, deformed: bool | Field | None = None,
+          scale: float | None = None, factor: float | None = None, mirror: bool = False,
+          outline: bool = True, mesh: bool = False, cmap: str | Colormap | None = None, vmin: float | None = None,
+          vmax: float | None = None, range_db: float | None = 50.0, xlim: Limits | None = None,
+          ylim: Limits | None = None, title: str | None = None, colorbar: bool = True, component: str | None = None,
+          phase: float | None = None, points: ArrayLike | None = None, arrows: bool = False, **kwargs: Any) -> Axes:
     """
     A Field on its mesh; returns the axes.
 
@@ -142,8 +158,8 @@ def field(f, show: str | None = None, ax=None, deformed=None, scale: float | Non
     tri = f.mesh.triangles(refine=True)
     sides = [1.0, -1.0] if mirror else [1.0]
     for sgn in sides:
-        tp = ax.tripcolor(sgn * xy[:, 0], xy[:, 1], tri, vals, shading="gouraud", cmap=cmap, vmin=vmin, vmax=vmax,
-                          rasterized=True, **kwargs)
+        tp = ax.tripcolor(sgn * xy[:, 0], xy[:, 1], vals, triangles=tri, shading="gouraud", cmap=cmap, vmin=vmin,
+                          vmax=vmax, rasterized=True, **kwargs)
         if mesh:
             ax.triplot(sgn * xy[:, 0], xy[:, 1], tri, color="k", lw=0.15, alpha=0.4)
         if outline:
@@ -161,9 +177,9 @@ def field(f, show: str | None = None, ax=None, deformed=None, scale: float | Non
     ax.set_xlabel(style.LABELS["r"])
     ax.set_ylabel(style.LABELS["z"])
     if xlim is not None:
-        ax.set_xlim(xlim)
+        ax.set_xlim(*xlim)
     if ylim is not None:
-        ax.set_ylim(ylim)
+        ax.set_ylim(*ylim)
     if colorbar:
         ax.figure.colorbar(tp, ax=ax, label=q.axis_label(), pad=0.02, shrink=0.9)
     ax.set_title(field_title(f) if title is None else title)
@@ -183,7 +199,8 @@ def _arrows(ax, f, xy, sgn=1.0, phase=None, n_max: int = 400) -> None:
 
 
 @style.styled
-def boundary(f, tags, scale: float | None = None, ax=None, title=None):
+def boundary(f: Field, tags: ArrayLike, scale: float | None = None, ax: Axes | None = None,
+             title: str | None = None) -> Axes:
     """Rest and deformed positions of the nodes `tags` (e.g. res.boundary(name)) of a displacement field."""
     if ax is None:
         _, ax = style.figure("wide")
@@ -211,8 +228,8 @@ def _one_set(modes):
 
 
 @style.styled
-def modes(modes, indices=None, n: int | None = None, ncols: int = 4, scale: float = 0.05, show: str = "abs",
-          name: str = "u", size=None):
+def modes(modes: ModeResults, indices: Iterable[int] | None = None, n: int | None = None, ncols: int = 4,
+          scale: float = 0.05, show: str = "abs", name: str = "u", size: tuple[float, float] | None = None) -> Figure:
     """
     Grid of mode shapes of one mode set (e.g. modes.order(0)): each mode on the deformed structure,
     coloured by its normalised |u|; titles with frequency and damping ratio. Returns the figure.
@@ -246,7 +263,9 @@ def modes(modes, indices=None, n: int | None = None, ncols: int = 4, scale: floa
 
 
 @style.styled
-def coupled_modes(modes, indices, labels=None, range_db: float = 60.0, scale: float = 0.05, xlim=None, ylim=None):
+def coupled_modes(modes: ModeResults, indices: Iterable[int], labels: Sequence[str] | None = None,
+                  range_db: float = 60.0, scale: float = 0.05, xlim: Limits | None = None,
+                  ylim: Limits | None = None) -> Figure:
     """
     Coupled structure + air modes of one set (modes.set("fsi")): per mode, the relative pressure
     level in the air (dB re its 99th percentile) with the deformed structure drawn on top.
@@ -288,7 +307,8 @@ def coupled_modes(modes, indices, labels=None, range_db: float = 60.0, scale: fl
 
 
 @style.styled
-def mode_chart(modes, y: str = "zeta", ax=None, color=None, label=None, **kwargs):
+def mode_chart(modes: ModeResults, y: str = "zeta", ax: Axes | None = None, color: ColorType | None = None,
+               label: str | None = None, **kwargs: Any) -> Axes:
     """
     Modes as points: frequency (log axis) against the damping ratio (y="zeta") or the azimuthal
     order (y="order", coloured by ζ); one colour per mode set otherwise. Returns the axes.

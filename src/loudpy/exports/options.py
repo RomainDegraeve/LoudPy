@@ -9,20 +9,26 @@ export they offer (what the tests write and read back).
 """
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import numpy as np
 
 from loudpy.errors import ResultsError
 from loudpy.exports.gather import gather, item_label
 from loudpy.exports.spec import EXPORT_VALUES, SPLITS, ExportSpec
 from loudpy.results.formats import FORMATS
+from loudpy.results.sweep import SweepResults
 from loudpy.results.table import INCLUDE, LAYOUTS, VALUES, Shape, entries_of
+
+if TYPE_CHECKING:
+    from loudpy.results.results import Results
 
 
 def _spec(spec) -> ExportSpec:
     return spec if isinstance(spec, ExportSpec) else ExportSpec.from_dict(spec)
 
 
-def options(res, spec) -> dict:
+def options(res: Results | SweepResults, spec: ExportSpec | dict) -> dict:
     """
     For every setting of an export, the choices that work with the others on these results:
         quantity      what an item can be (the plots' quantities, and "field")
@@ -38,7 +44,7 @@ def options(res, spec) -> dict:
     from loudpy.plot.spec import orders_of
     from loudpy.plot.where import kinds, places
     s = _spec(spec)
-    run = res.results[0] if getattr(res, "is_sweep", False) and len(res) else res
+    run = res.results[0] if isinstance(res, SweepResults) and len(res) else res
     out: dict = {"quantity": quantities(run) + ["entries"], "values": list(EXPORT_VALUES), "include": list(INCLUDE),
                  "split": list(SPLITS)}
     out["items"] = []
@@ -62,7 +68,7 @@ def options(res, spec) -> dict:
             out["places"] = places(run, q.reads)
     e = entries_of(run)
     out["entries"] = {k: np.asarray(v).tolist() for k, v in e.keys.items()}
-    if getattr(res, "is_sweep", False):
+    if isinstance(res, SweepResults):
         out["entries"]["run"] = list(range(len(res)))
     if len(orders_of(run)) > 1:
         out["orders"] = orders_of(run)
@@ -103,7 +109,7 @@ def _why(fmt, tables, shape):
     return None
 
 
-def preview(res, spec, rows: int = 20) -> tuple:
+def preview(res: Results | SweepResults, spec: ExportSpec | dict, rows: int = 20) -> tuple:
     """(column names, the first rows as text) of an export as a table format writes it (its first table)."""
     from loudpy.results.formats.text import layout, number_text
     s = _spec(spec)
@@ -125,7 +131,7 @@ def preview(res, spec, rows: int = 20) -> tuple:
     return names, out
 
 
-def every_export(res, places_per_kind: int = 1) -> list:
+def every_export(res: Results | SweepResults, places_per_kind: int = 1) -> list:
     """An ExportSpec of each kind these results offer: each quantity at each kind of place (the plots' own:
     loudpy.plot.spec.every_spec) written in turn in each format, layout and way of writing complex values; every
     field at every entry; two items on two places; a split export."""
@@ -142,7 +148,7 @@ def every_export(res, places_per_kind: int = 1) -> list:
         item = {k: p[k] for k in ("quantity", "component") if p.get(k)}
         specs.append({"items": [item], "places": [p["where"]] if p.get("where") else []})
     from loudpy.plot.catalog import fields
-    run = res.results[0] if getattr(res, "is_sweep", False) and len(res) else res
+    run = res.results[0] if isinstance(res, SweepResults) and len(res) else res
     for f in fields(run):
         specs.append({"items": [{"quantity": "field", "field": f}]})
     specs.append({"items": [{"quantity": "entries"}]})                 # (a mode table, the frequencies, the runs)

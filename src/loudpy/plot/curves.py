@@ -12,16 +12,32 @@ modulus; moduli of physical amplitudes (displacement, pressure, impedance …) o
 """
 from __future__ import annotations
 
+from collections.abc import Sequence
+from typing import TYPE_CHECKING, Any, Literal, cast
+
 import numpy as np
 
 from loudpy.plot import style
 from loudpy.results.quantities import quantity
 
+if TYPE_CHECKING:
+    from matplotlib.axes import Axes
+    from matplotlib.cm import ScalarMappable
+    from matplotlib.colors import Colormap
+    from matplotlib.projections.polar import PolarAxes
+    from numpy.typing import ArrayLike
+
+    from loudpy.results.data import Data
+    from loudpy.results.results import FrequencyResults
+    from loudpy.results.selection import Vector
+
+type Zero = Literal["N", "NW", "W", "SW", "S", "SE", "E", "NE"]     # where 0° is on a polar diagram
+
 MAX_LINES = 12
 REL_RANGE = (-40.0, 6.0)                  # default colour / radial range of relative levels [dB]
 
 
-def _new_axes(ax, size="wide", **kw):
+def _new_axes(ax: Axes | None, size: str = "wide", **kw: Any) -> Axes:
     if ax is None:
         _, ax = style.figure(size, **kw)
     return ax
@@ -78,13 +94,16 @@ def x_axis(ax, dim, x, logx) -> None:
 
 
 @style.styled
-def line(d, ax=None, label=None, logx=None, logy=None, title=None, legend=None, **kwargs):
+def line(d: Data | list[Data] | tuple[Data, ...], ax: Axes | None = None, label: str | None = None,
+         logx: bool | None = None, logy: bool | None = None, title: str | None = None, legend: bool | None = None,
+         **kwargs: Any) -> Axes:
     """
     Curves of Data (or a list of Data on the same axes); returns the axes. 2D data draw one
     curve per value of their second coordinate (at most MAX_LINES; use .sel() first otherwise).
     label: legend of a 1D curve (default: the data label); kwargs go to matplotlib's plot.
     """
     if isinstance(d, (list, tuple)):
+        ax = _new_axes(ax)
         for k in d:
             ax = line(k, ax=ax, logx=logx, logy=logy, legend=False, **kwargs)
         if any(k.label for k in d):
@@ -121,8 +140,9 @@ def line(d, ax=None, label=None, logx=None, logy=None, title=None, legend=None, 
 
 
 @style.styled
-def map(d, ax=None, levels=None, vmin=None, vmax=None, cmap=None, logx=None, colorbar=True, title=None,
-        contours=None, **kwargs):
+def map(d: Data, ax: Axes | None = None, levels: int | ArrayLike | None = None, vmin: float | None = None,
+        vmax: float | None = None, cmap: str | Colormap | None = None, logx: bool | None = None,
+        colorbar: bool = True, title: str | None = None, contours: ArrayLike | None = None, **kwargs: Any) -> Axes:
     """
     2D data as a colour map (first coordinate on x, second on y); returns the axes.
     levels: filled contour levels (contourf) instead of a smooth map; contours: line levels drawn
@@ -138,6 +158,7 @@ def map(d, ax=None, levels=None, vmin=None, vmax=None, cmap=None, logx=None, col
     if s.quantity.unit == "dB" and vmin is None and vmax is None:          # relative levels: −40 … +6 dB
         vmin, vmax = REL_RANGE
     Z = s.values.T
+    cs: ScalarMappable                                                       # (filled contours, or a smooth map)
     if levels is not None:
         cs = ax.contourf(x, y, Z, levels=levels, cmap=cmap, vmin=vmin, vmax=vmax, extend="both", **kwargs)
         extend = None
@@ -156,8 +177,8 @@ def map(d, ax=None, levels=None, vmin=None, vmax=None, cmap=None, logx=None, col
         ax.set_yticks(ticks, [signed_angle(t) for t in ticks])
     ax.grid(False, which="both")
     if colorbar:
-        ax.figure.colorbar(cs, ax=ax, label=s.quantity.axis_label(), pad=0.015,
-                           **({"extend": extend} if extend else {}))
+        bar: dict[str, Any] = {"extend": extend} if extend else {}
+        ax.figure.colorbar(cs, ax=ax, label=s.quantity.axis_label(), pad=0.015, **bar)
     if title:
         ax.set_title(title)
     return ax
@@ -176,7 +197,8 @@ def _angle_ticks(a) -> np.ndarray:
 
 
 @style.styled
-def polar(d, ax=None, rlim=None, title=None, zero="N", clockwise=True, legend: bool = True, **kwargs):
+def polar(d: Data, ax: PolarAxes | None = None, rlim: tuple[float, float] | None = None, title: str | None = None,
+          zero: Zero = "N", clockwise: bool = True, legend: bool = True, **kwargs: Any) -> PolarAxes:
     """
     Data over "angle" [°] on a polar diagram (2D: one curve per value of the other coordinate, e.g.
     d.sel(f=[100, 1000, 5000])); legend=False for an overlay. Angles on both sides of the axis (−θ … θ, e.g.
@@ -221,7 +243,7 @@ def polar(d, ax=None, rlim=None, title=None, zero="N", clockwise=True, legend: b
 
 
 @style.styled
-def data(d, ax=None, kind=None, **kwargs):
+def data(d: Data, ax: Axes | None = None, kind: str | None = None, **kwargs: Any) -> Axes:
     """Plot Data with the natural kind: polar / map / line (see Data.plot)."""
     if kind is None:
         if d.ndim == 2:
@@ -235,13 +257,15 @@ def data(d, ax=None, kind=None, **kwargs):
     if kind == "map":
         return map(d, ax=ax, **kwargs)
     if kind == "polar":
-        return polar(d, ax=ax, **kwargs)
+        return polar(d, ax=cast("PolarAxes | None", ax), **kwargs)      # (kind "polar": the caller's polar axes)
     raise ValueError(f"unknown kind {kind!r}: 'line', 'map' or 'polar'")
 
 
 @style.styled
-def directivity(res, f, radius: float | None = None, angles=None, center=None, axis="z", toward="x",
-                normalize: bool = True, mirror: bool | None = None, ax=None, **kwargs):
+def directivity(res: FrequencyResults, f: float | Sequence[float], radius: float | None = None,
+                angles: ArrayLike | None = None, center: Vector | None = None, axis: str = "z", toward: str = "x",
+                normalize: bool = True, mirror: bool | None = None, ax: PolarAxes | None = None,
+                **kwargs: Any) -> PolarAxes:
     """
     Polar SPL at the frequencies f on an arc of `radius` around `center`, angles [°] from `axis`. 2D results
     (res.directivity): centre on the baffle and radius read from the mesh by default, mirrored to −θ … θ (both sides

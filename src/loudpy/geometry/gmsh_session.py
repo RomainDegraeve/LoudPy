@@ -9,6 +9,9 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from pathlib import Path
+from typing import Any
+
+type Occ = Any          # gmsh's OCC kernel, gmsh.model.occ (as the builders receive it): gmsh ships no types
 
 
 def gmsh_module():

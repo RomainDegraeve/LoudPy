@@ -15,12 +15,20 @@ parameter values attached; it plots and exports like any lp.Data (.export("x.nc"
 """
 from __future__ import annotations
 
+from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast
 
 import numpy as np
 
 from loudpy.errors import ResultsError
+
+if TYPE_CHECKING:
+    import pandas as pd
+    from numpy.typing import ArrayLike
+
+    from loudpy.results.data import Data, PathLike
+    from loudpy.results.results import Results
 
 __all__ = ["SweepResults"]
 
@@ -30,8 +38,9 @@ class SweepResults:
     is_sweep = True
     kind = "sweep"
 
-    def __init__(self, parameter, values=None, results: list | None = None, source=None, combine: str = "single",
-                 runs: list | None = None) -> None:
+    def __init__(self, parameter: str | Sequence[str], values: ArrayLike | None = None,
+                 results: Sequence[Results] | None = None, source: str | None = None, combine: str = "single",
+                 runs: Sequence[dict[str, float]] | None = None) -> None:
         """SweepResults(name, values, results) (one parameter), or SweepResults(names, None, results,
         combine=…, runs=[{name: value}, …])."""
         self.results = list(results or [])
@@ -42,7 +51,8 @@ class SweepResults:
             self.combine = combine
         else:
             self.names = [str(parameter)]
-            self.runs = [{self.names[0]: float(v)} for v in np.atleast_1d(values)]
+            given = cast("ArrayLike", values)                         # (one parameter: its values are given)
+            self.runs = [{self.names[0]: float(v)} for v in np.atleast_1d(given)]
             self.combine = "single"
         if len(self.runs) != len(self.results):
             raise ResultsError(f"{len(self.runs)} runs for {len(self.results)} results")
@@ -66,7 +76,7 @@ class SweepResults:
             return {}
         return {k: np.unique([r[k] for r in self.runs]) for k in self.names}
 
-    def table(self):
+    def table(self) -> pd.DataFrame:
         """The runs as a pandas DataFrame (one row per run, one column per parameter)."""
         import pandas as pd
         return pd.DataFrame(self.runs, index=pd.RangeIndex(len(self.runs), name="run"))
@@ -75,24 +85,24 @@ class SweepResults:
     def __len__(self) -> int:
         return len(self.results)
 
-    def __getitem__(self, i):
+    def __getitem__(self, i: int) -> Results:
         return self.results[i]
 
-    def __iter__(self):
+    def __iter__(self) -> Iterator[Results]:
         return iter(self.results)
 
-    def at(self, **values):
+    def at(self, **values: float) -> Results:
         """The result of the run with these parameter values (exact match)."""
         for r, res in zip(self.runs, self.results):
             if all(np.isclose(r[k], float(v), rtol=1e-12, atol=0) for k, v in values.items()):
                 return res
         raise ResultsError(f"no run with {values} (runs: {self.runs})")
 
-    def stack(self, fn) -> np.ndarray:
+    def stack(self, fn: Callable[[Results], ArrayLike]) -> np.ndarray:
         """np.stack of fn(result) over the runs (plain arrays; evaluate() gives labelled data)."""
         return np.stack([np.asarray(fn(r)) for r in self.results])
 
-    def evaluate(self, fn, name: str | None = None):
+    def evaluate(self, fn: Callable[[Results], Data | ArrayLike], name: str | None = None) -> Data:
         """
         lp.Data of fn(result) over the runs. fn returns an lp.Data (its axes are kept after the parameter
         axes), an array or a number (quantity `name`). A grid sweep gives one axis per parameter; zipped runs
@@ -103,7 +113,7 @@ class SweepResults:
         first = outs[0]
         q: Any
         if isinstance(first, Data):
-            inner = [np.asarray(o.values) for o in outs]
+            inner = [np.asarray(cast("Data", o).values) for o in outs]     # (every run gives what the first gives)
             inner_coords, q, meta = dict(first.coords), first.quantity, dict(first.meta)
         else:
             inner = [np.asarray(o) for o in outs]
@@ -135,7 +145,7 @@ class SweepResults:
         return self.results[0].provenance if self.results else {}
 
     # ── files ───────────────────────────────────────────────────────────────
-    def save(self, path, name: str | None = None, simulation: str | None = None):
+    def save(self, path: PathLike, name: str | None = None, simulation: str | None = None) -> Path:
         """One result file with every run (format 3, read back by lp.load as a SweepResults): the file `path`, or
         with name= the study's name into the simulation folder `path` (Results.save). Returns the path."""
         if name is not None:

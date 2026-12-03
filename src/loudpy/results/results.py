@@ -45,11 +45,12 @@ from loudpy.results.selection import as_selection, shaped
 
 if TYPE_CHECKING:
     import pandas as pd
+    from numpy.typing import ArrayLike
 
     from loudpy.circuit import Circuit, CircuitResponse
     from loudpy.model.drives import Force, Voltage
     from loudpy.results.description import ModelDescription
-    from loudpy.results.selection import At
+    from loudpy.results.selection import At, Vector
 
 PHYSICS_OF = {"u": "solid", "v": "solid", "a": "solid", "p": "air"}
 ELECTRIC_EXTRA = ("weights", "e", "I_coil", "U", "Ze", "Bl", "Re", "Le", "n", "I")    # set by the drive (redrive)
@@ -126,7 +127,7 @@ class Results:
     real = False                                   # values are real (transients), not complex amplitudes
 
     def __init__(self, blocks: list[Block], meta: dict | None = None, boundaries: dict | None = None,
-                 source=None) -> None:
+                 source: str | list[str] | None = None) -> None:
         self.blocks = list(blocks)
         self.meta = dict(meta or {})
         self.boundaries = dict(boundaries or {})     # name → {"node_tags", "edges"}
@@ -442,7 +443,7 @@ class FrequencyResults(Results):
         """One field on its mesh at the frequency nearest f (or at a global entry index)."""
         return super().field(name, index, f)
 
-    def far_field(self, at, radius: float, center=(0.0, 0.0), baffle: float | None = None,
+    def far_field(self, at: At, radius: float, center: Vector = (0.0, 0.0), baffle: float | None = None,
                   c: float | None = None) -> Data:
         """
         Pressure [Pa] at `at` (points (r, z), lp.Arc …) outside a sphere enclosing the loudspeaker, radiated
@@ -476,7 +477,8 @@ class FrequencyResults(Results):
         from loudpy.results.directivity import baffle
         return baffle(self)
 
-    def directivity(self, radius: float | None = None, angles=None, center=None, mirror: bool = True) -> Data:
+    def directivity(self, radius: float | None = None, angles: ArrayLike | None = None, center: Vector | None = None,
+                    mirror: bool = True) -> Data:
         """
         SPL [dB] over (f, angle) on an arc of `radius` [m] around `center` on the axis, angles [°] from the z axis;
         defaults read from the mesh: the centre on the baffle's front face (else the origin), the radius 0.8 × the
@@ -491,7 +493,7 @@ class FrequencyResults(Results):
         from loudpy.results.values import volume_velocity
         return volume_velocity(self, on)
 
-    def radiated_power(self, on: str | None = None, radius: float | None = None, center=(0.0, 0.0),
+    def radiated_power(self, on: str | None = None, radius: float | None = None, center: Vector = (0.0, 0.0),
                        baffle: float | None = None) -> Data:
         """Acoustic power [W] through the boundary `on` (from u and p) or through a sphere in the air (radius,
         centre on the axis, optional baffle; from p and ∇p) — loudpy.results.values."""

@@ -8,9 +8,18 @@ The 2D mesher (meshing2d) and the 3D builders (meshing3d) both produce it.
 """
 from __future__ import annotations
 
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Literal, overload
 
 import numpy as np
+from numpy.typing import ArrayLike
+
+if TYPE_CHECKING:
+    import pyvista as pv
+    import scipy.sparse as sp
+
+    from loudpy.geometry.meshing2d import MeshPart, NodeSet
 
 CELL_TYPES = {"line2": (1, 2), "line3": (1, 3), "line4": (1, 4), "tri3": (2, 3), "tri6": (2, 6),
               "tri10": (2, 10), "quad4": (2, 4), "quad9": (2, 9), "tet4": (3, 4), "tet10": (3, 10),
@@ -71,14 +80,14 @@ class Mesh:
         """Names of the groups (of one dimension when dim is given)."""
         return [n for n, g in self.groups.items() if dim is None or g.dim == dim]
 
-    def rows_of(self, tags, missing: str = "raise") -> np.ndarray:
+    def rows_of(self, tags: ArrayLike, missing: str = "raise") -> np.ndarray:
         """
         Row indices (into node_tags / coords) of node tags, same shape. A tag that is not a node of this mesh raises
         MeshError (listing a few of them); missing="ignore" gives −1 for them instead (when the caller means it).
         """
         return self._rows(tags, missing)
 
-    def grid(self):
+    def grid(self) -> pv.UnstructuredGrid:
         """The mesh as a pyvista UnstructuredGrid of linear cells through every node — a TET10 as 8 tetrahedra, a P2
         triangle as 4 —, the volume cells when it has some, else its surfaces; 2D coordinates at z = 0. No data: VTK
         files and views add theirs (point data in the order of the nodes)."""
@@ -92,7 +101,7 @@ class Mesh:
             return pv.UnstructuredGrid({pv.CellType.TETRA: rows}, pts)
         return pv.UnstructuredGrid({pv.CellType.TRIANGLE: self.triangles(refine=True)}, pts)
 
-    def triangles(self, groups=None, refine: bool = False) -> np.ndarray:
+    def triangles(self, groups: Sequence[str] | None = None, refine: bool = False) -> np.ndarray:
         """
         (n, 3) linear triangles (row indices) of the 2D groups (all, or the named ones), for plotting
         and interpolation: the corner triangles, or with refine=True the 4 sub-triangles of each
@@ -112,7 +121,20 @@ class Mesh:
             out.append(self.rows_of(cells[:, :3]))
         return np.vstack(out)
 
-    def interpolation(self, points, gradient: bool = False, outside: str = "nearest"):
+    @overload
+    def interpolation(self, points: ArrayLike, gradient: Literal[False] = False,
+                      outside: str = "nearest") -> sp.csr_matrix: ...
+
+    @overload
+    def interpolation(self, points: ArrayLike, gradient: Literal[True],
+                      outside: str = "nearest") -> tuple[sp.csr_matrix, list[sp.csr_matrix]]: ...
+
+    @overload
+    def interpolation(self, points: ArrayLike, gradient: bool,
+                      outside: str = "nearest") -> sp.csr_matrix | tuple[sp.csr_matrix, list[sp.csr_matrix]]: ...
+
+    def interpolation(self, points: ArrayLike, gradient: bool = False,
+                      outside: str = "nearest") -> sp.csr_matrix | tuple[sp.csr_matrix, list[sp.csr_matrix]]:
         """
         Sparse (n_points, n_nodes) matrix W with values(points) = W @ nodal values, exact for the mesh's own
         elements: each point is located in a cell of the mesh's dimension (KD-tree on the cell centres, then
@@ -200,11 +222,11 @@ class Mesh:
             rows[~found] = -1
         return rows.reshape(tags.shape)
 
-    def nearest(self, point) -> int:
+    def nearest(self, point: ArrayLike) -> int:
         """Row of the node nearest to `point`."""
         return int(np.argmin(np.linalg.norm(self.coords - np.asarray(point, float)[:self.dim], axis=1)))
 
-    def coords_of(self, tags) -> np.ndarray:
+    def coords_of(self, tags: ArrayLike) -> np.ndarray:
         """Coordinates of node tags (MeshError for a tag not in the mesh)."""
         return self.coords[self._rows(tags).ravel()].reshape(np.shape(tags) + (self.dim,))
 
@@ -220,7 +242,8 @@ class Mesh:
 
     # ── builders ───────────────────────────────────────────────────────────
     @classmethod
-    def from_axisymmetric(cls, domains, boundaries, nodes, path=None) -> Mesh:
+    def from_axisymmetric(cls, domains: Iterable[MeshPart], boundaries: Iterable[MeshPart], nodes: NodeSet,
+                          path: str | None = None) -> Mesh:
         """From the 2D mesher output (TR6_Surfs domains, L3_Edges boundaries, Nodes)."""
         from loudpy.fem.reference import cell_type_name
         groups = {}
