@@ -178,6 +178,37 @@ def test_speaker_from_the_step_sketch(tmp_path, mesh_dir):
     assert len(got) == 6 and all(same_layer(a, b) for a, b in zip(got, exp))
 
 
+
+def test_a_geo_merging_a_step_is_in_metres_whatever_the_process_read_before(tmp_path):
+    """A .geo that merges a STEP (declared in mm) is read in metres, like the STEP itself: in a new process (a
+    compute's) and after that process read a STEP. OpenCASCADE keeps a unit state across reads: the interface (it had
+    read a STEP) drew such a .geo in metres, the compute's new process read it in millimetres, and every region
+    clicked in the interface (lp.Near, in metres) fell outside every surface, onto the nearest one (SelectionError:
+    "surface 2 is selected by both ...")."""
+    import os
+    import shutil
+    import subprocess
+    import sys
+    import textwrap
+    from pathlib import Path
+    shutil.copy(STEP, tmp_path / "sketch.step")
+    (tmp_path / "sketch.geo").write_text('SetFactory("OpenCASCADE");\nMerge "sketch.step";\n')
+    script = textwrap.dedent(f"""
+        import numpy as np
+        from loudpy.geometry.sources import GeometryIndex
+        def extent(path):
+            return max(float(np.abs(c).max()) for c in GeometryIndex(path).curves.values())
+        geo, step = {str(tmp_path / "sketch.geo")!r}, {str(tmp_path / "sketch.step")!r}
+        print(extent(geo), extent(step), extent(geo))
+    """)
+    env = {**os.environ, "PYTHONPATH": str(Path(lp.__file__).parents[1])}      # (this tree's loudpy)
+    out = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=300, env=env,
+                         check=False)
+    assert out.returncode == 0, out.stderr[-2000:]
+    first, step, again = map(float, out.stdout.split()[-3:])
+    assert step < 1.0                                                  # the STEP itself: metres
+    assert first == pytest.approx(step, rel=1e-9) and again == pytest.approx(step, rel=1e-9)
+
 # ── driver wet profiles: curves selected on the geometry ─────────────────────
 def test_profiles_from_selectors():
     """The wet profiles of the 3D scenes, selected instead of listed by gmsh curve tags: the same curves in

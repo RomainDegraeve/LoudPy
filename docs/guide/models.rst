@@ -31,7 +31,8 @@ metres:
 ``"speaker.geo"``                 a gmsh ``.geo``. Without surfaces (the curve-loop convention), every
                                   **closed physical curve group** is a domain, made a surface by the
                                   mesher; with surfaces (``Plane Surface``, ``Physical Surface`` …), its
-                                  physical surface groups are the domains.
+                                  physical surface groups are the domains. A CAD file it merges
+                                  (``Merge "part.step";``) is read in metres, as below.
 ``"section.step"`` / ``.iges``    a CAD file: its faces are the domains; a **sketch** (curves only)
                                   gives the closed regions of its curves. STEP / IGES lengths are
                                   converted to metres from the file's unit; ``.brep`` is read as metres.

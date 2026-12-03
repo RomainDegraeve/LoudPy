@@ -5,6 +5,12 @@ versions follow [Semantic Versioning](https://semver.org/) (0.x: the API may sti
 
 ## [Unreleased]
 
+- **Fix: a `.geo` that merges a STEP is read in metres in every process.** It came in millimetres in a new process
+  (a compute's) but in metres in one that had read a STEP before (the interface: OpenCASCADE keeps a unit state
+  across reads), so the regions clicked in the interface (`lp.Near`, in metres) all fell outside every surface and
+  onto the nearest one — "surface 2 is selected by both 'solid3' and 'solid4'" at meshing — and a model selected by
+  names would have been meshed in millimetres. A `.geo` is now opened like a CAD file, with gmsh's target unit set to
+  metres (tests/test_geometry_sources.py reads it in a new process, before and after a STEP).
 - **Every example ships its simulation document; a driver's modes named as another simulation's newest result.**
   `lp.NewestResult(folder, study)`: the newest result of a study in a simulation folder, found each time it is read
   (the file `lp.load(folder, study=…)` reads). `lp.Driver.from_modes(lp.NewestResult("../01_driver_modes", "modes"),

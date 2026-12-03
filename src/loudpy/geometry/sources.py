@@ -149,7 +149,8 @@ class GeometrySource:
         from loudpy.geometry.gmsh_session import in_metres, max_extent, step_correction
         file = self.file
         if file.suffix.lower() == ".geo":
-            self._open_geo(gmsh)
+            with in_metres(gmsh):                                  # (a CAD file it merges: in metres too, in every
+                self._open_geo(gmsh)                               # process — OpenCASCADE's unit state otherwise)
         else:
             with in_metres(gmsh, file.suffix.lower() in CAD_UNITS):
                 gmsh.open(str(file))
