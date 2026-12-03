@@ -22,8 +22,8 @@ reference lp.P, {"complex": [re, im]} for a complex amplitude. Block types are w
 "Solid", "cabinets.Box", "Scene.cavity", "Driver.from_modes", "signals.sine".
 
 Sections (where a block goes): model, materials, regions, boundaries, mesh_controls, damping, drives,
-selectors, profiles, studies, study_options, signals, scene, scene.cabinet, scene.cabinet_parts, scene.drivers,
-scene.placement, scene.air, scene.walls, scene.panels.
+selectors, profiles, studies, study_remesh, study_output, signals, scene, scene.cabinet, scene.cabinet_parts,
+scene.drivers, scene.placement, scene.air, scene.walls, scene.panels.
 """
 from __future__ import annotations
 
@@ -213,7 +213,7 @@ MESH = _p("mesh_size", "number", "m", "largest element size in these domains", "
 RHO = _p("rho", "number", "kg/m³", "density; empty: the material's", "Overrides", optional=True, min=0)
 C = _p("c", "number", "m/s", "speed of sound; empty: the material's", "Overrides", optional=True, min=0)
 OUTPUT = _p("output", "block", help="what the study keeps: fields, every n-th entry, probes", group="Output",
-            optional=True, of="study_options", stage="solve")
+            optional=True, of="study_output", stage="solve")
 GROUND = ("x", "y", "z")
 
 def _open_air(type_, method, what):
@@ -552,7 +552,7 @@ def _study_blocks() -> list[Block]:
             _p("freqs", "frequencies", "Hz", "the frequencies", "Frequencies", stage="solve",
                example={"from": 20.0, "to": 20000.0, "points": 100, "spacing": "log"}),
             _p("remesh", "block", help="air and PML meshes per frequency band (PerWavelength)", group="Mesh",
-               of="study_options", optional=True, stage="solve"),
+               of="study_remesh", optional=True, stage="solve"),
             _p("store", "file", help="a scene's result file the 3D field is streamed to", group="Output",
                optional=True, stage="solve"),
             OUTPUT],
@@ -590,7 +590,7 @@ def _study_blocks() -> list[Block]:
             _p("folder", "file", help="where the adapted meshes go", group="Files", optional=True)],
             context=("study",), code_only={"solve arguments": "those of the wrapped study"}),
         # study options
-        _make("PerWavelength", "study_options", lp.PerWavelength, [
+        _make("PerWavelength", "study_remesh", lp.PerWavelength, [
             _p("bands", "numbers", "Hz", "frequencies where a new band (and mesh) starts", "Bands"),
             _p("every", "integer", help="or: a new mesh every `every` frequencies", group="Bands", optional=True,
                min=0),
@@ -605,7 +605,7 @@ def _study_blocks() -> list[Block]:
                optional=True),
             _p("size_at", "choice", help="top: air elements per wavelength at the band's top frequency · start: at its "
                "first frequency (meshes made before 0.2.2)", group="Air", choices=("top", "start"))]),
-        _make("Output", "study_options", lp.Output, [
+        _make("Output", "study_output", lp.Output, [
             _p("fields", "texts", help="fields kept (empty: all)", optional=True),
             _p("every", "integer", help="keep every n-th entry", min=0, example=1),
             _p("probes", "mapping", "m", "{name: point}: recorded at every entry", optional=True)]),
@@ -864,9 +864,9 @@ def _catalog() -> dict[str, Block]:
 
 _CATALOG: dict[str, Block] | None = None
 SECTIONS = ("model", "materials", "regions", "boundaries", "mesh_controls", "damping", "drives",
-            "selectors", "profiles", "results", "studies", "study_options", "signals", "scene", "scene.cabinet",
-            "scene.cabinet_parts", "scene.drivers", "scene.placement", "scene.mount", "scene.air", "scene.room",
-            "scene.room_walls", "scene.walls", "scene.panels",
+            "selectors", "profiles", "results", "studies", "study_remesh", "study_output", "signals", "scene",
+            "scene.cabinet", "scene.cabinet_parts", "scene.drivers", "scene.placement", "scene.mount", "scene.air",
+            "scene.room", "scene.room_walls", "scene.walls", "scene.panels",
             "circuit.parts", "circuit.filters", "circuit.coils")
 
 # Public names of loudpy that are not building blocks of a simulation, and why (the completeness test reads this).
@@ -1296,7 +1296,7 @@ SECTION_TITLES = {
     "model": "Model", "materials": "Materials", "regions": "Regions", "boundaries": "Boundaries",
     "mesh_controls": "Mesh controls", "damping": "Damping", "drives": "Drives", "selectors": "Selectors",
     "profiles": "Wet profiles of a driver", "results": "Results of other simulations",
-    "studies": "Studies", "study_options": "Study options",
+    "studies": "Studies", "study_remesh": "Meshes per frequency band", "study_output": "What a study keeps",
     "signals": "Transient signals", "scene": "3D scene", "scene.cabinet": "Cabinets",
     "scene.cabinet_parts": "Cabinet parts", "scene.drivers": "Drivers", "scene.placement": "Driver placement",
     "scene.mount": "Mounting on a panel", "scene.air": "Scene air and meshes", "scene.room": "Rooms",

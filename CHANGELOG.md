@@ -5,6 +5,10 @@ versions follow [Semantic Versioning](https://semver.org/) (0.x: the API may sti
 
 ## [Unreleased]
 
+- **A study's `output=` field offers only `lp.Output`, its `remesh=` only `lp.PerWavelength`.** Both blocks were in
+  one schema section (`study_options`), so a form's Output field offered PerWavelength (and Remesh offered Output):
+  chosen, the run raised "output= takes an lp.Output, got PerWavelength". The sections are now `study_output` and
+  `study_remesh`; a document holding the wrong type is refused by `lp.schema.check` with the field named.
 - **A boundary picked near a point (`lp.Near`) is the curve as drawn, whatever the mesh size.** Its chain of mesh
   edges also ends at the geometry's vertices (the ends of its curves), not only at turns over 30°, junctions and
   changes of the adjacent domains: on a fine mesh a chain went on along curves joined smoothly (a tweeter's spider

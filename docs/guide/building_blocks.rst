@@ -1122,7 +1122,7 @@ Given by the context: model.
      - ``False``
      - every eigenpair: each mode and its partner, normalised φᵀ(2sM + C)φ = 1, with s and the coil force per row — the exact modal sum for any damping (Rayleigh, a loss factor, both)
    * - ``output``
-     - block (study_options), in .solve()
+     - block (study_output), in .solve()
      - 
      - ``None``
      - what the study keeps: fields, every n-th entry, probes
@@ -1166,7 +1166,7 @@ Given by the context: model.
      - required
      - the frequencies
    * - ``remesh``
-     - block (study_options), in .solve()
+     - block (study_remesh), in .solve()
      - 
      - ``None``
      - air and PML meshes per frequency band (PerWavelength)
@@ -1176,7 +1176,7 @@ Given by the context: model.
      - ``None``
      - a scene's result file the 3D field is streamed to
    * - ``output``
-     - block (study_options), in .solve()
+     - block (study_output), in .solve()
      - 
      - ``None``
      - what the study keeps: fields, every n-th entry, probes
@@ -1235,7 +1235,7 @@ Given by the context: model.
      - ``None``
      - simulated time (or n_steps) Range: > 0.
    * - ``output``
-     - block (study_options), in .solve()
+     - block (study_output), in .solve()
      - 
      - ``None``
      - what the study keeps: fields, every n-th entry, probes
@@ -1318,8 +1318,8 @@ Given by the context: study.
 
 Only in a script: solve arguments: those of the wrapped study.
 
-Study options
--------------
+Meshes per frequency band
+-------------------------
 
 ``lp.PerWavelength``
 ^^^^^^^^^^^^^^^^^^^^
@@ -1380,6 +1380,9 @@ Air and PML meshes that follow the wavelength: one mesh per frequency band.
      - 
      - ``'top'``
      - top: air elements per wavelength at the band's top frequency · start: at its first frequency (meshes made before 0.2.2) Choices: top, start.
+
+What a study keeps
+------------------
 
 ``lp.Output``
 ^^^^^^^^^^^^^

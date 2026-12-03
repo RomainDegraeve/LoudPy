@@ -121,11 +121,23 @@ def test_every_value_block_is_covered_by_a_sample():
     for o in SAMPLES:
         walk(schema.describe(o))
     value_sections = {"materials", "regions", "boundaries", "mesh_controls", "damping", "drives", "selectors",
-                      "profiles", "study_options", "scene.cabinet", "scene.cabinet_parts", "scene.panels"}
+                      "profiles", "study_remesh", "study_output", "scene.cabinet", "scene.cabinet_parts",
+                      "scene.panels"}
     expected = {b.type for b in schema.catalog().values() if b.section in value_sections} - {"Item", "CircuitRef"}
     # (Item and CircuitRef are references, built from what the model or the document holds)
     assert expected <= described | nested, sorted(expected - described - nested)
 
+
+
+def test_a_block_field_offers_only_what_it_takes():
+    """Every block field offers the types its parameter takes: a study's output= an lp.Output, its remesh= an
+    lp.PerWavelength. Both were in one section, so the interface's Output field offered PerWavelength and the run
+    raised "output= takes an lp.Output, got PerWavelength"."""
+    takes = {"output": ["Output"], "remesh": ["PerWavelength"]}
+    for b in schema.blocks("studies"):
+        for p in b.params:
+            if p.kind == "block" and p.name in takes:
+                assert [x.type for x in schema.blocks(p.of)] == takes[p.name], (b.type, p.name)
 
 def test_defaults_and_refusals():
     node = schema.defaults("PML")
