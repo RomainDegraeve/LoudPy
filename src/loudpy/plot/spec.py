@@ -176,6 +176,9 @@ def _layered(res, name) -> bool:
     return is_scene(res) and name in ("p", COUPLED) and getattr(res, "kind", "") == "frequency" and air
 
 
+PROJECTIONS = {"polar": "polar", "balloon": "3d"}                  # (the views not drawn on flat axes)
+
+
 @dataclass
 class Resolved:
     """A spec resolved on results: the data as evaluated (lp.Data, or an lp.Field: complex amplitudes and vectors
@@ -198,6 +201,11 @@ class Resolved:
     def control(self, dim: str) -> Control | None:
         """The control of a dimension (None: it has none)."""
         return next((c for c in self.controls if c.dim == dim), None)
+
+    @property
+    def projection(self) -> str | None:
+        """The matplotlib axes it is drawn on: "polar" (a polar), "3d" (a balloon), None (flat axes)."""
+        return PROJECTIONS.get(self.view)
 
     def shown(self):
         """The values as shown (real numbers): component, show, then for Data mirror and normalize
@@ -509,13 +517,12 @@ class PlotSpec:
         c = first.control(dim)
         if c is None:
             raise ResultsError(f"no control {dim!r} to animate (controls: {[x.dim for x in first.controls]})")
-        polar = first.view == "polar"
         with style.context():
             fig = plt.figure(figsize=(6.4, 4.8))
 
             def draw(i):
                 fig.clear()
-                axes = fig.add_subplot(projection="polar" if polar else None)
+                axes = fig.add_subplot(projection=first.projection)
                 spec = copy.deepcopy(self)
                 spec.at[dim] = {"index": i}
                 spec.resolve(res).plot(ax=axes, **kwargs)

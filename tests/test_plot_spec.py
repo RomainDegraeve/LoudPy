@@ -115,3 +115,6 @@ def test_any_control_played_into_an_animation(fsi, tmp_path):
     assert mp4.stat().st_size > 1000
     with pytest.raises(lp.errors.ResultsError, match="no control 'run'"):
         polar.animate(fsi, "run", tmp_path / "x.gif")
+    balloon = PlotSpec(quantity="spl", where=polar.where, axes=["angle"], view="balloon")   # (3D axes: it refused)
+    with Image.open(balloon.animate(fsi, "f", tmp_path / "balloon.gif", fps=4)) as im:
+        assert im.n_frames == len(FREQS)

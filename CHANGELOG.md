@@ -5,6 +5,10 @@ versions follow [Semantic Versioning](https://semver.org/) (0.x: the API may sti
 
 ## [Unreleased]
 
+- **Fix: a balloon plays into an animation.** `PlotSpec.animate` drew every view but the polar on flat axes, so a
+  balloon (drawn on 3D axes) stopped with a ValueError (GIF: an IndexError). The axes a resolved plot is drawn on are
+  now said by `Resolved.projection` ("polar", "3d", or None), which the animation and the interface's figure export
+  read (found by the interface's form crawler, tests/test_ui_crawl.py).
 - **Tests: none depends on the order they run in (H4).** Every test must leave the global state as it found it — the
   working folder, loudpy's module switches (strict plotting, the lazy-reading threshold), the blocks registered in
   `lp.schema`, numpy's error handling, `LOUDPY_` variables: an autouse guard in `tests/conftest.py` fails the test
