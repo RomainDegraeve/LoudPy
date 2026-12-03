@@ -5,6 +5,12 @@ versions follow [Semantic Versioning](https://semver.org/) (0.x: the API may sti
 
 ## [Unreleased]
 
+- **`lp.InBaffle.at_rim(driver, …)`: the baffle on the driver's rim, found in the drawing.** Its front face on the
+  flat lower edge of the part reaching farthest from the axis (a surround's clamped flange), from that edge's inner
+  end (`loudpy.geometry.air2d.rim_seat`; a rim without a flat lower edge meets it at its outer side's lowest corner).
+  The interface's default baffle took the part's lowest point and 95 % of its radius: on a tweeter whose surround
+  dips below its flange (−0.38 mm, the flange at +1 mm from r = 40 to 45 mm) that left a gap under the flange, and
+  meshing failed ("the front and rear air are joined"); that message now names `at_rim`.
 - **Fix: a `.geo` that merges a STEP is read in metres in every process.** It came in millimetres in a new process
   (a compute's) but in metres in one that had read a STEP before (the interface: OpenCASCADE keeps a unit state
   across reads), so the regions clicked in the interface (`lp.Near`, in metres) all fell outside every surface and

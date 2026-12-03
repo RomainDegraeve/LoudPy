@@ -259,8 +259,10 @@ def _model_blocks() -> list[Block]:
             code_only={"dim": "dim=3 gives a 3D scene: see Scene", "geometry (builder)": "a Python builder function"}),
         _make("InBaffle", "model", lp.InBaffle, [
             _p("driver", "file", help="the driver's 2D geometry: the driver alone (its parts)", group="Driver"),
-            _p("at", "number", "m", "z of the baffle's front face", "Baffle"),
-            _p("inner_radius", "number", "m", "r where the baffle starts (the driver's rim on it)", "Baffle", min=0),
+            _p("at", "number", "m", "z of the baffle's front face (lp.InBaffle.at_rim: on the rim's flat lower "
+               "edge)", "Baffle"),
+            _p("inner_radius", "number", "m", "r where the baffle starts (the driver's rim on it; lp.InBaffle.at_rim: "
+               "where the rim's flat lower edge ends)", "Baffle", min=0),
             _p("thickness", "number", "m", "the baffle's thickness", "Baffle", min=0),
             _p("truncation", "choice", help="the air's outer bound: exact radiation half circles, or PML edges",
                group="Air", choices=("dtn", "pml")),

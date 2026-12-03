@@ -60,6 +60,39 @@ def test_the_air_around_the_driver(tmp_path):
     assert doc.build().source.builder == geo and "lp.InBaffle(" in doc.to_script(tmp_path)
 
 
+def _membrane(path, outline) -> Path:
+    """A one-part driver (.geo, metres): the closed outline [(r, z), …], from the axis to its rim."""
+    points = "".join(f"Point({i}) = {{{r!r}, {z!r}, 0}};\n" for i, (r, z) in enumerate(outline, start=1))
+    n = len(outline)
+    lines = "".join(f"Line({i}) = {{{i}, {i % n + 1}}};\n" for i in range(1, n + 1))
+    loop = ", ".join(str(i) for i in range(1, n + 1))
+    path.write_text(f"SetFactory(\"OpenCASCADE\");\n{points}{lines}Curve Loop(1) = {{{loop}}};\n"
+                    f"Plane Surface(1) = {{1}};\nPhysical Surface(\"membrane\") = {{1}};\n")
+    return path
+
+
+def test_a_baffle_at_the_rim_meets_its_flat_lower_edge(tmp_path):
+    """lp.InBaffle.at_rim: the baffle's front face on the flat lower edge of the part reaching farthest from the axis
+    (a surround's clamped flange), from that edge's inner end. A tweeter whose surround dips below its flange: the
+    part's lowest point and 95 % of its radius (what the interface took) leave a gap under the flange, the front
+    and rear air joined. A rim without a flat lower edge meets the baffle at its outer side's lowest corner."""
+    flange = _membrane(tmp_path / "flange.geo", [(0.0, 0.0), (0.030, -0.0004), (0.040, 0.001), (0.045, 0.001),
+                                                   (0.045, 0.002), (0.040, 0.002), (0.030, 0.0004), (0.0, 0.0008)])
+    baffle = lp.InBaffle.at_rim(flange, radius=0.2)
+    assert (baffle.at, baffle.inner_radius, baffle.radius) == pytest.approx((0.001, 0.040, 0.2), abs=1e-12)
+    assert {"membrane", "air_front", "air_rear"} == set(lp.Model(baffle).groups("domain"))
+    with pytest.raises(MeshError, match=r"joined.*at_rim"):                       # the part's lowest point: a gap
+        lp.Model(lp.InBaffle(flange, at=-0.0004, inner_radius=0.95 * 0.045, radius=0.2)).groups("domain")
+    hpnew = lp.InBaffle.at_rim(DRIVER, truncation="pml", radius=0.3, thickness=0.002)
+    assert (hpnew.at, hpnew.inner_radius) == pytest.approx((AT, 0.0543488), abs=1e-7)  # its surround's flange
+    assert (hpnew.truncation, hpnew.radius, hpnew.thickness) == ("pml", 0.3, 0.002)
+    corner = _membrane(tmp_path / "corner.geo", [(0.0, 0.0), (0.040, 0.0015), (0.045, 0.001), (0.045, 0.002),
+                                                 (0.0, 0.0008)])
+    baffle = lp.InBaffle.at_rim(corner, radius=0.2)                              # no flat lower edge: its corner
+    assert (baffle.at, baffle.inner_radius) == pytest.approx((0.001, 0.045), abs=1e-12)
+    assert {"membrane", "air_front", "air_rear"} == set(lp.Model(baffle).groups("domain"))
+
+
 def _response(tmp_path, truncation, radius, solid=0.001, freqs=(200.0, 2000.0), free=False, at=None, **pml):
     geo = lp.FreeAir(DRIVER, center=0.02, truncation=truncation, radius=radius) if free else \
         lp.InBaffle(DRIVER, at=AT, inner_radius=INNER, truncation=truncation, radius=radius)

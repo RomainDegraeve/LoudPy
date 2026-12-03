@@ -18,6 +18,10 @@ pocket of air is a third one):
     truncation="pml"   each half-space a rectangle `radius` wide and high: its outer edges take an lp.PML
                        (the layers are grown by the mesher; lp.PerWavelength sizes them per band)
 
+lp.InBaffle.at_rim(driver, …) finds `at` and `inner_radius` in the drawing (rim_seat): the baffle's front face on the
+flat lower edge of the part reaching farthest from the axis (a surround's clamped flange), from that edge's inner end —
+not at the part's lowest point, which can lie below the flange (the gap left joins the front and rear air).
+
 Domains: the driver's parts, "air_front", "air_rear" (and "air_pocket_<i>"). Curves: the driver's groups,
 "baffle" (the baffle's faces in the air), "dtn_front" / "dtn_rear" or "pml_front_r", "pml_front_z", "pml_rear_r",
 "pml_rear_z" (the outer side r = radius and the far end z = at ± radius of each half).
@@ -80,6 +84,15 @@ class InBaffle:
         if not 0 < self.inner_radius < self.radius:
             raise ModelError(f"lp.InBaffle: 0 < inner_radius < radius expected, got {self.inner_radius!r} and "
                              f"{self.radius!r}")
+
+    @classmethod
+    def at_rim(cls, driver: str | Path, *, thickness: float = 0.001, truncation: str = "dtn", radius: float = 0.2,
+               box: tuple | None = None) -> InBaffle:
+        """The baffle on the driver's rim (rim_seat): its front face on the rim's flat lower edge, from that edge's
+        inner end."""
+        at, inner_radius = rim_seat(driver)
+        return cls(driver, at=at, inner_radius=inner_radius, thickness=thickness, truncation=truncation,
+                   radius=radius, box=box)
 
     @property
     def __name__(self) -> str:                                        # (how lp.Model names its geometry)
@@ -155,7 +168,8 @@ class InBaffle:
         if front == rear:
             raise MeshError(f"lp.InBaffle: the front and rear air are joined — the driver does not meet the baffle "
                             f"(its rim must touch the plane z = {self.at:g} m or the baffle's edge r = "
-                            f"{self.inner_radius:g} m)")
+                            f"{self.inner_radius:g} m); lp.InBaffle.at_rim(driver) puts the baffle on the rim's "
+                            f"lower edge")
         out = {"air_front": front, "air_rear": rear}
         for i, t in enumerate(sorted(set(faces) - set(front) - set(rear)), start=1):
             out[f"air_pocket_{i}"] = [t]
@@ -197,6 +211,28 @@ class InBaffle:
                     out["baffle"].append(c)
         out["baffle"] = sorted(set(out["baffle"]))
         return out
+
+
+def rim_seat(driver: str | Path) -> tuple[float, float]:
+    """(at, inner_radius) of a baffle that meets a driver's rim: the rim is what reaches farthest from the axis
+    (r_max); the baffle's front face is at the lowest z of its outline at r_max (the bottom of its outer side), and
+    starts where the flat edges at that z running inward from r_max end (a surround's clamped flange, a frame's
+    mounting face). A rim without such an edge meets the baffle at that corner only (inner_radius = r_max)."""
+    from loudpy.geometry.sources import GeometryIndex
+    index = GeometryIndex(driver)
+    edges = [index.curves[c] for n in index.domains for c in index.outline[n]]
+    if not edges:
+        raise ModelError(f"lp.InBaffle.at_rim: {Path(driver).name} has no parts (surfaces) to rest on a baffle")
+    r_max = max(float(p[:, 0].max()) for p in edges)
+    tol = 1e-6 * r_max
+    at = min(float(p[np.abs(p[:, 0] - r_max) < tol, 1].min()) for p in edges if np.any(np.abs(p[:, 0] - r_max) < tol))
+    flat = sorted(((float(p[:, 0].min()), float(p[:, 0].max())) for p in edges
+                   if np.all(np.abs(p[:, 1] - at) < tol) and np.ptp(p[:, 0]) > tol), key=lambda e: -e[1])
+    inner = r_max
+    for lo, hi in flat:                                       # (outermost first: the run from r_max inward)
+        if hi >= inner - tol:
+            inner = min(inner, lo)
+    return at, inner
 
 
 @dataclass(frozen=True)

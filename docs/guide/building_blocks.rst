@@ -75,12 +75,12 @@ A driver's section in an infinite baffle with its air (module docstring): a geom
      - number
      - m
      - required
-     - z of the baffle's front face
+     - z of the baffle's front face (lp.InBaffle.at_rim: on the rim's flat lower edge)
    * - ``inner_radius``
      - number
      - m
      - required
-     - r where the baffle starts (the driver's rim on it) Range: > 0.
+     - r where the baffle starts (the driver's rim on it; lp.InBaffle.at_rim: where the rim's flat lower edge ends) Range: > 0.
    * - ``thickness``
      - number
      - m
