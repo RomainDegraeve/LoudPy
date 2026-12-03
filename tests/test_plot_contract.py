@@ -473,3 +473,13 @@ def test_a_figure_with_its_script(kinds, tmp_path):
             run = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, env=env, timeout=300)
             assert run.returncode == 0, run.stderr
             assert pdf.read_bytes().startswith(b"%PDF")
+
+
+def test_a_plain_label_keeps_tex_spacing_as_spaces():
+    """Text drawn outside matplotlib (VTK colour bars, HTML) shows a label without its TeX: a thin space (\\, as in
+    a real part's symbol "\\mathrm{Re}\\,u") is a space, not a comma ("Re,u")."""
+    from loudpy.plot.style import plain_label
+    from loudpy.results.quantities import Quantity
+    q = Quantity("u", "Displacement", "u", "m").part("real")
+    assert plain_label(q.axis_label()).endswith("Re u [m]")
+    assert plain_label(r"$a\;b\!c\ d\quad e$") == "a bc d e"

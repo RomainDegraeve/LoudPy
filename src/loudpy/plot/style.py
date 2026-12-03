@@ -238,10 +238,12 @@ def label_panels(axes: Axes | Iterable[Axes], x: float = -0.12, y: float = 1.04,
 
 def plain_label(label: str) -> str:
     """A label without its TeX markup (for text drawn outside matplotlib: VTK, HTML), e.g.
-    "$|u|/|u|_{max}$" → "|u|/|u|_max"."""
+    "$|u|/|u|_{max}$" → "|u|/|u|_max", "$\\mathrm{Re}\\,u$" → "Re u" (TeX's spaces are spaces)."""
     import re
     s = re.sub(r"\\(mathrm|mathit|text)\{([^}]*)\}", r"\2", label)
-    return s.replace("\\", "").replace("$", "").replace("{", "").replace("}", "")
+    s = re.sub(r"\\(qquad|quad)\b|\\[,;: ]", " ", s).replace("\\!", "")
+    s = s.replace("\\", "").replace("$", "").replace("{", "").replace("}", "")
+    return re.sub(" {2,}", " ", s)
 
 
 def save(fig: Figure, path: PathLike, close: bool = True, **kwargs: Any) -> Path:

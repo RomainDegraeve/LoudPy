@@ -5,6 +5,9 @@ versions follow [Semantic Versioning](https://semver.org/) (0.x: the API may sti
 
 ## [Unreleased]
 
+- **Fixed: a label shown without its TeX kept a thin space as a comma.** `lp.plot.style.plain_label` (the text of
+  VTK colour bars and HTML) turned a real part's symbol `$\mathrm{Re}\,u$` into "Re,u"; TeX's spaces (`\,` `\;`
+  `\:` `\quad` …) are spaces now ("Re u").
 - **The phase of an instant in 1° steps, and frames without resolving again.** The phase control of a field or curve
   drawn at one instant (`show="instant"`) has 360 values (it had 24, every 15°); a movie of it still takes a frame
   every 15° (`Control.every`, used by `PlotSpec.animate`). `Resolved.frames()` (new `loudpy.plot.frames`) keeps the
