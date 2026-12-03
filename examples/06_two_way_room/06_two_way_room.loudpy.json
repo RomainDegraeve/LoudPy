@@ -1,0 +1,799 @@
+{
+ "format": "loudpy.document/1",
+ "name": "06_two_way_room",
+ "scene": {
+  "type": "Scene",
+  "params": {
+   "cabinet": {
+    "type": "cabinets.Step",
+    "params": {
+     "path": "../geometries/cabinets/two_way_labyrinth.step",
+     "openings": [
+      [
+       0.1,
+       0.05,
+       -0.2525
+      ]
+     ],
+     "inner": [
+      [
+       0.1,
+       0.2,
+       -0.2
+      ],
+      [
+       0.1,
+       0.395,
+       -0.04
+      ]
+     ],
+     "ground": null
+    }
+   }
+  },
+  "drivers": [
+   {
+    "driver": {
+     "type": "Driver.from_modes",
+     "params": {
+      "path": {
+       "type": "NewestResult",
+       "params": {
+        "folder": "../01_driver_modes",
+        "study": "modes"
+       }
+      },
+      "orders": [
+       0,
+       1,
+       2,
+       3
+      ],
+      "geometry": {
+       "type": "InBaffle",
+       "params": {
+        "driver": "../geometries/hpnew/HPNEW-driver.geo",
+        "at": 0.032,
+        "inner_radius": 0.05435,
+        "thickness": 0.001,
+        "truncation": "dtn",
+        "radius": 0.2
+       }
+      },
+      "rear": {
+       "type": "Profile",
+       "params": {
+        "on": {
+         "type": "BoundaryOf",
+         "params": {
+          "a": {
+           "type": "Group",
+           "params": {
+            "labels": [
+             "air_rear"
+            ]
+           }
+          }
+         }
+        },
+        "start": [
+         0.05435,
+         0.031
+        ],
+        "end": [
+         0.00633,
+         0.0052
+        ]
+       }
+      },
+      "f_max": 6000.0,
+      "front": {
+       "type": "Profile",
+       "params": {
+        "on": {
+         "type": "Interface",
+         "params": {
+          "a": {
+           "type": "Group",
+           "params": {
+            "labels": [
+             "cone",
+             "coil",
+             "surround",
+             "spider",
+             "former",
+             "glue",
+             "dustcap"
+            ]
+           }
+          },
+          "b": {
+           "type": "Group",
+           "params": {
+            "labels": [
+             "air_front"
+            ]
+           }
+          }
+         }
+        },
+        "start": [
+         0.05735,
+         0.032
+        ]
+       }
+      },
+      "coil": "coil_drive",
+      "name": "woofer"
+     }
+    },
+    "place": {
+     "type": "Driver.place",
+     "params": {
+      "name": "woofer",
+      "mount": {
+       "type": "Mount",
+       "params": {
+        "panel": "solid_0.10",
+        "at": [
+         0.0,
+         0.009999999999999981
+        ]
+       }
+      }
+     }
+    }
+   },
+   {
+    "driver": {
+     "type": "Driver.from_modes",
+     "params": {
+      "path": {
+       "type": "NewestResult",
+       "params": {
+        "folder": "../04_tweeter",
+        "study": "modes"
+       }
+      },
+      "orders": [
+       0,
+       1,
+       2,
+       3
+      ],
+      "geometry": {
+       "type": "InBaffle",
+       "params": {
+        "driver": "../geometries/tweeter/dome25.geo",
+        "at": 0.0,
+        "inner_radius": 0.016625,
+        "thickness": 0.001,
+        "truncation": "dtn",
+        "radius": 0.1
+       }
+      },
+      "rear": {
+       "type": "Profile",
+       "params": {
+        "on": {
+         "type": "BoundaryOf",
+         "params": {
+          "a": {
+           "type": "Group",
+           "params": {
+            "labels": [
+             "air_rear"
+            ]
+           }
+          }
+         }
+        },
+        "start": [
+         0.016625,
+         -0.001
+        ],
+        "end": [
+         0.01275,
+         -0.0045
+        ]
+       }
+      },
+      "f_max": 25000.0,
+      "front": {
+       "type": "Profile",
+       "params": {
+        "on": {
+         "type": "Interface",
+         "params": {
+          "a": {
+           "type": "Group",
+           "params": {
+            "labels": [
+             "dome",
+             "surround",
+             "former",
+             "coil",
+             "glue"
+            ]
+           }
+          },
+          "b": {
+           "type": "Group",
+           "params": {
+            "labels": [
+             "air_front"
+            ]
+           }
+          }
+         }
+        },
+        "start": [
+         0.018225,
+         0.0
+        ]
+       }
+      },
+      "coil": "coil_drive",
+      "mesh_size": 0.0012,
+      "name": "tweeter"
+     }
+    },
+    "place": {
+     "type": "Driver.place",
+     "params": {
+      "name": "tweeter",
+      "mount": {
+       "type": "Mount",
+       "params": {
+        "panel": "solid_0.10",
+        "at": [
+         0.0,
+         0.165
+        ]
+       }
+      }
+     }
+    }
+   }
+  ],
+  "settings": [
+   {
+    "type": "Scene.room",
+    "params": {
+     "room": {
+      "type": "rooms.Step",
+      "params": {
+       "path": "../geometries/rooms/l_room.step",
+       "walls": {
+        "default": {
+         "type": "Absorption",
+         "params": {
+          "alpha": 0.05
+         }
+        },
+        "1": {
+         "type": "Absorption",
+         "params": {
+          "alpha": {
+           "125.0": 0.08,
+           "250.0": 0.24,
+           "500.0": 0.57
+          }
+         }
+        },
+        "0": {
+         "type": "Absorption",
+         "params": {
+          "alpha": {
+           "125.0": 0.07,
+           "250.0": 0.31,
+           "500.0": 0.49
+          }
+         }
+        },
+        "3": {
+         "type": "Absorption",
+         "params": {
+          "alpha": 0.1
+         }
+        }
+       },
+       "translate": [
+        -0.9,
+        -0.6,
+        2.24
+       ],
+       "rotate": [
+        -90.0,
+        0.0,
+        0.0
+       ]
+      }
+     },
+     "f_max": 400.0,
+     "modes_to": 1.25,
+     "mesh_size": [
+      0.004,
+      0.2
+     ],
+     "near": [
+      0.005,
+      0.12
+     ]
+    }
+   }
+  ]
+ },
+ "circuits": {
+  "crossover": {
+   "type": "Circuit",
+   "params": {
+    "parts": [
+     {
+      "type": "circuit.Source",
+      "params": {
+       "name": "amp",
+       "a": "in",
+       "U": 2.83
+      }
+     },
+     {
+      "type": "circuit.Filter",
+      "params": {
+       "name": "low",
+       "inp": "in",
+       "out": "w",
+       "H": [
+        {
+         "type": "circuit.linkwitz_riley",
+         "params": {
+          "order": 4,
+          "fc": 2000.0,
+          "kind": "low"
+         }
+        }
+       ]
+      }
+     },
+     {
+      "type": "circuit.Filter",
+      "params": {
+       "name": "high",
+       "inp": "in",
+       "out": "t",
+       "H": [
+        {
+         "type": "circuit.linkwitz_riley",
+         "params": {
+          "order": 4,
+          "fc": 2000.0,
+          "kind": "high"
+         }
+        },
+        {
+         "type": "circuit.gain",
+         "params": {
+          "db": -2.0
+         }
+        }
+       ]
+      }
+     },
+     {
+      "type": "circuit.Coil",
+      "params": {
+       "name": "coil_woofer",
+       "a": "w",
+       "b": "0",
+       "driver": "woofer",
+       "model": {
+        "type": "circuit.Semi",
+        "params": {
+         "Re": 8.0,
+         "Bl": 7.0,
+         "Le": 0.004,
+         "n": 0.8
+        }
+       }
+      }
+     },
+     {
+      "type": "circuit.Coil",
+      "params": {
+       "name": "coil_tweeter",
+       "a": "t",
+       "b": "0",
+       "driver": "tweeter",
+       "model": {
+        "type": "circuit.Semi",
+        "params": {
+         "Re": 6.0,
+         "Bl": 3.0,
+         "Le": 5e-05,
+         "n": 0.9
+        }
+       }
+      }
+     }
+    ]
+   }
+  }
+ },
+ "plots": [
+  {
+   "name": "spl_at_the_seat",
+   "quantity": "spl",
+   "where": {
+    "kind": "point",
+    "point": [
+     0.1,
+     0.5000000000000001,
+     1.9
+    ]
+   },
+   "result": "room",
+   "study": "room"
+  },
+  {
+   "name": "spl_map_at_ear_height_63Hz",
+   "quantity": "spl",
+   "where": {
+    "kind": "plane",
+    "origin": [
+     -0.9,
+     0.5000000000000001,
+     -0.76
+    ],
+    "u": [
+     3.6,
+     0.0,
+     0.0
+    ],
+    "v": [
+     0.0,
+     0.0,
+     3.0
+    ],
+    "n": [
+     48,
+     40
+    ]
+   },
+   "view": "map",
+   "at": {
+    "f": 64.0
+   },
+   "result": "room",
+   "study": "room"
+  },
+  {
+   "name": "spl_map_at_ear_height_200Hz",
+   "quantity": "spl",
+   "where": {
+    "kind": "plane",
+    "origin": [
+     -0.9,
+     0.5000000000000001,
+     -0.76
+    ],
+    "u": [
+     3.6,
+     0.0,
+     0.0
+    ],
+    "v": [
+     0.0,
+     0.0,
+     3.0
+    ],
+    "n": [
+     48,
+     40
+    ]
+   },
+   "view": "map",
+   "at": {
+    "f": 200.0
+   },
+   "result": "room",
+   "study": "room"
+  },
+  {
+   "name": "pressure_at_ear_height_rolling_phase",
+   "quantity": "pressure",
+   "where": {
+    "kind": "plane",
+    "origin": [
+     -0.9,
+     0.5000000000000001,
+     -0.76
+    ],
+    "u": [
+     3.6,
+     0.0,
+     0.0
+    ],
+    "v": [
+     0.0,
+     0.0,
+     3.0
+    ],
+    "n": [
+     48,
+     40
+    ]
+   },
+   "view": "map",
+   "style": {
+    "show": "instant"
+   },
+   "at": {
+    "f": 120.0
+   },
+   "result": "room",
+   "study": "room"
+  },
+  {
+   "name": "spl_at_the_seat_table",
+   "quantity": "spl",
+   "where": {
+    "kind": "point",
+    "point": [
+     0.1,
+     0.5000000000000001,
+     1.9
+    ]
+   },
+   "view": "table",
+   "result": "room",
+   "study": "room",
+   "export": {
+    "format": "CSV",
+    "file": "spl_at_the_seat"
+   }
+  },
+  {
+   "name": "spl_map_at_ear_height_data",
+   "quantity": "spl",
+   "where": {
+    "kind": "plane",
+    "origin": [
+     -0.9,
+     0.5000000000000001,
+     -0.76
+    ],
+    "u": [
+     3.6,
+     0.0,
+     0.0
+    ],
+    "v": [
+     0.0,
+     0.0,
+     3.0
+    ],
+    "n": [
+     48,
+     40
+    ]
+   },
+   "view": "table",
+   "at": {
+    "f": 64.0
+   },
+   "result": "room",
+   "study": "room",
+   "export": {
+    "format": "CSV",
+    "file": "spl_map_at_ear_height_63Hz"
+   }
+  }
+ ],
+ "studies": [
+  {
+   "name": "room",
+   "type": "FrequencyResponse",
+   "params": {
+    "drive": {
+     "type": "CircuitRef",
+     "params": {
+      "name": "crossover"
+     }
+    },
+    "freqs": [
+     20.0,
+     22.0,
+     24.0,
+     26.0,
+     28.0,
+     30.0,
+     32.0,
+     34.0,
+     36.0,
+     38.0,
+     40.0,
+     42.0,
+     44.0,
+     46.0,
+     48.0,
+     50.0,
+     52.0,
+     54.0,
+     56.0,
+     58.0,
+     60.0,
+     62.0,
+     64.0,
+     66.0,
+     68.0,
+     70.0,
+     72.0,
+     74.0,
+     76.0,
+     78.0,
+     80.0,
+     82.0,
+     84.0,
+     86.0,
+     88.0,
+     90.0,
+     92.0,
+     94.0,
+     96.0,
+     98.0,
+     100.0,
+     102.0,
+     104.0,
+     106.0,
+     108.0,
+     110.0,
+     112.0,
+     114.0,
+     116.0,
+     118.0,
+     120.0,
+     122.0,
+     124.0,
+     126.0,
+     128.0,
+     130.0,
+     132.0,
+     134.0,
+     136.0,
+     138.0,
+     140.0,
+     142.0,
+     144.0,
+     146.0,
+     148.0,
+     150.0,
+     152.0,
+     154.0,
+     156.0,
+     158.0,
+     160.0,
+     162.0,
+     164.0,
+     166.0,
+     168.0,
+     170.0,
+     172.0,
+     174.0,
+     176.0,
+     178.0,
+     180.0,
+     182.0,
+     184.0,
+     186.0,
+     188.0,
+     190.0,
+     192.0,
+     194.0,
+     196.0,
+     198.0,
+     200.0,
+     202.0,
+     204.0,
+     206.0,
+     208.0,
+     210.0,
+     212.0,
+     214.0,
+     216.0,
+     218.0,
+     220.0,
+     222.0,
+     224.0,
+     226.0,
+     228.0,
+     230.0,
+     232.0,
+     234.0,
+     236.0,
+     238.0,
+     240.0,
+     242.0,
+     244.0,
+     246.0,
+     248.0,
+     250.0,
+     252.0,
+     254.0,
+     256.0,
+     258.0,
+     260.0,
+     262.0,
+     264.0,
+     266.0,
+     268.0,
+     270.0,
+     272.0,
+     274.0,
+     276.0,
+     278.0,
+     280.0,
+     282.0,
+     284.0,
+     286.0,
+     288.0,
+     290.0,
+     292.0,
+     294.0,
+     296.0,
+     298.0,
+     300.0,
+     302.0,
+     304.0,
+     306.0,
+     308.0,
+     310.0,
+     312.0,
+     314.0,
+     316.0,
+     318.0,
+     320.0,
+     322.0,
+     324.0,
+     326.0,
+     328.0,
+     330.0,
+     332.0,
+     334.0,
+     336.0,
+     338.0,
+     340.0,
+     342.0,
+     344.0,
+     346.0,
+     348.0,
+     350.0,
+     352.0,
+     354.0,
+     356.0,
+     358.0,
+     360.0,
+     362.0,
+     364.0,
+     366.0,
+     368.0,
+     370.0,
+     372.0,
+     374.0,
+     376.0,
+     378.0,
+     380.0,
+     382.0,
+     384.0,
+     386.0,
+     388.0,
+     390.0,
+     392.0,
+     394.0,
+     396.0,
+     398.0,
+     400.0
+    ]
+   }
+  }
+ ]
+}

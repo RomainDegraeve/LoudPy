@@ -19,8 +19,9 @@ condition (DtN). Needs examples 01, 03 and 04 (the drivers' modes, their baffled
     python3 examples/05_two_way_sphere/run.py            the 3D sweep (about 7 min) and the full-band estimate
     python3 examples/05_two_way_sphere/run.py --smoke    five frequencies
 
-What this produces: 05_two_way_sphere.loudpy.json (the simulation the interface opens; written when this runs: its drivers
-are example 01's result), results/05_two_way_sphere/sphere_<stamp>.h5, meshes/ (each band, the inside airs), the plots
+What this produces: 05_two_way_sphere.loudpy.json (the simulation the interface opens, shipped; its drivers are the
+newest modes of examples 01 and 04, run those first), results/05_two_way_sphere/sphere_<stamp>.h5, meshes/ (each
+band, the inside airs), the plots
 and exports of PLOTS (plots/, exports/), two_way_full_band.pdf / .csv.
 """
 import sys
@@ -75,7 +76,7 @@ def far(res, z0, radius):
 def full_band():
     """The two drivers' baffled responses (03, 04: 2.83 V) through the crossover, added on the axis at 1 m."""
     from loudpy.circuit import gain, linkwitz_riley
-    w, t = lp.load(newest("03_driver_in_baffle", "dtn")), lp.load(newest("04_tweeter", "baffle"))
+    w, t = lp.load(newest("03_driver_in_baffle", "dtn").path()), lp.load(newest("04_tweeter", "baffle").path())
     f = w.frequencies
     pw = far(w, 0.032, 0.2)
     pt = np.zeros_like(pw)
@@ -101,7 +102,8 @@ def full_band():
 
 def documents() -> list:
     """The simulation as a document (the scene, the crossover named in it, the study's settings as data, the plots);
-    written when this script runs (its drivers' modes are example 01's newest result); the study runs from it."""
+    its drivers' modes are examples 01 and 04's newest results (named so: the document stays the same when they run
+    again); the study runs from it."""
     study = {"name": "sphere", "type": "FrequencyResponse",
              "params": {"drive": {"type": "CircuitRef", "params": {"name": "crossover"}},
                         "freqs": [float(f) for f in FREQS]}}

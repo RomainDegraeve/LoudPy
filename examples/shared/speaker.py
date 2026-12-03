@@ -90,13 +90,10 @@ def tweeter_in_baffle(truncation="dtn", radius=0.1):
     return lp.InBaffle(TWEETER_GEO, truncation=truncation, radius=radius, **TWEETER_BAFFLE)
 
 
-def newest(example: str, study: str) -> Path:
-    """The newest result file of a study of an example (results/<example>/<study>_<stamp>.h5)."""
-    from loudpy.results.files import results_of
-    found = results_of(EXAMPLES / example, study)
-    if not found:
-        raise FileNotFoundError(f"no result {study!r} of {example}: run examples/{example}/run.py first")
-    return found[-1]
+def newest(example: str, study: str) -> lp.NewestResult:
+    """The newest result of a study of an example (results/<example>/<study>_<stamp>.h5), found each time it is read:
+    a document names the study, so it stays right when that example runs again."""
+    return lp.NewestResult(EXAMPLES / example, study)
 
 
 def woofer(f_max=6000.0):

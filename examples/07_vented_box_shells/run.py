@@ -16,8 +16,8 @@ woofer's modes).
     python3 examples/07_vented_box_shells/run.py            the two sweeps
     python3 examples/07_vented_box_shells/run.py --smoke    five frequencies
 
-What this produces: two simulations the interface opens (written when this runs: the woofer is example 01's
-result), 07_vented_box_shells_elastic.loudpy.json and …_rigid.loudpy.json, their results
+What this produces: two simulations the interface opens (shipped; the woofer is example 01's newest modes, run it
+first), 07_vented_box_shells_elastic.loudpy.json and …_rigid.loudpy.json, their results
 results/07_vented_box_shells_elastic/{wall_modes, elastic}_<stamp>.h5 and …_rigid/rigid_<stamp>.h5, meshes/, the figures of
 PLOTS and the comparisons below in plots/, their data in exports/.
 """
@@ -121,8 +121,8 @@ def compare(elastic, rigid, modes):
 
 def documents(rigid_scene=None) -> list:
     """The two simulations as documents — the box with elastic walls (their modes, its response), the same box rigid
-    (its response) — each scene, its studies' settings as data, its plots; written when this script runs (the woofer
-    is example 01's newest result); the studies run from them."""
+    (its response) — each scene, its studies' settings as data, its plots; the woofer is example 01's newest modes
+    (named so: the documents stay the same when it runs again); the studies run from them."""
     from loudpy import schema
     drive = schema.describe(DRIVE)
     freqs = [float(f) for f in FREQS]

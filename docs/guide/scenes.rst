@@ -25,6 +25,13 @@ The pieces
 
    scene = lp.Scene(cabinet, [hp.place("main", at=(0.1, 0.18))])
 
+A driver whose modes are another simulation's result names that study instead of one file:
+``lp.Driver.from_modes(lp.NewestResult("../driver", "modes"), …)`` reads that folder's newest ``modes`` result
+(the file ``lp.load("../driver", study="modes")`` reads). A document then holds the study, its folder relative to the
+document's — not the stamped file — so it stays the same, and right, when that simulation runs again (examples 05–07
+ship theirs this way); the file read is kept in the driver's source, and the document's fingerprint follows it (the
+results computed with older modes are no longer current).
+
 The air is the library's ``Air`` (20 °C, 101.325 kPa, dry: the same air as the 2D models); give
 other conditions with ``lp.Scene(cabinet, drivers, air=lp.air(temperature=…, humidity=…))``
 (see :doc:`models`). ``scene.rho`` and ``scene.c`` are its density and speed of sound.

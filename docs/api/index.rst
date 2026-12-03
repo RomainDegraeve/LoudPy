@@ -140,6 +140,7 @@ Every building block with its parameters, for programs (the interface's forms): 
    suggest
    export
    result_path
+   NewestResult
    results.files.latest
    results.exporters.formats
    schema.register

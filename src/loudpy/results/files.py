@@ -9,6 +9,9 @@ Where results go, and what made them — one convention for scripts and the inte
     res.save(HERE, name="voltage_sweep")                (the same for results in hand)
     res = lp.load(HERE, study="voltage_sweep")          the newest result of that study in the folder
     lp.results.files.results_of(HERE)                   every result file of the folder, newest last
+    lp.NewestResult(HERE.parent / "01_driver_modes", "modes")    the newest result of a study of another folder,
+                                                        found each time it is read (a document names it: a driver's
+                                                        modes stay right when that simulation runs again)
 
 The stamp (Results.provenance) is {"study", "simulation", "fingerprint"}: the fingerprint is the simulation document's
 (<folder>/<name>.loudpy.json, lp.Document.fingerprint("study:<name>")) when the folder has one holding that study — the
@@ -20,6 +23,7 @@ several simulations (<name>.loudpy.json each, results/<name>/ each): a study bui
 from __future__ import annotations
 
 import time
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -152,7 +156,31 @@ def latest(folder, study: str, simulation: str | None = None) -> Path:
     return found[-1]
 
 
-__all__ = ["RESULTS", "result_path", "provenance", "stamp", "save", "results_of", "latest", "simulation_of"]
+@dataclass(frozen=True)
+class NewestResult:
+    """The newest result of a study in a simulation folder, found each time it is read (the file lp.load(folder,
+    study=…) reads): what a document names instead of one stamped file, so it stays right when that simulation runs
+    again — a driver's modes from another simulation, lp.Driver.from_modes(lp.NewestResult(folder, "modes"), …).
+    The folder is kept absolute (a relative one is read from the working folder); a document writes it relative to
+    its own folder."""
+    folder: str | Path
+    study: str
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "folder", Path(self.folder).expanduser().resolve())
+
+    def path(self) -> Path:
+        """The newest result file of the study now (FileNotFoundError when it has none yet: run that simulation)."""
+        return latest(self.folder, self.study)
+
+
+def result_file(path: PathLike | NewestResult) -> tuple[PathLike, NewestResult | None]:
+    """(the file to read, the lp.NewestResult it was found by or None) of a path given where a result file goes."""
+    return (path.path(), path) if isinstance(path, NewestResult) else (path, None)
+
+
+__all__ = ["RESULTS", "result_path", "provenance", "stamp", "save", "results_of", "latest", "NewestResult",
+           "simulation_of"]
 
 
 def driver_modes(path, orders, f_max=None):

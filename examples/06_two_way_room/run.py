@@ -17,8 +17,9 @@ modes).
     python3 examples/06_two_way_room/run.py            about 10 min
     python3 examples/06_two_way_room/run.py --smoke    five frequencies
 
-What this produces: 06_two_way_room.loudpy.json (the simulation the interface opens; written when this runs: its drivers
-are example 01's result), results/06_two_way_room/room_<stamp>.h5, meshes/ (the room's air and its modes), the plots and
+What this produces: 06_two_way_room.loudpy.json (the simulation the interface opens, shipped; its drivers are the
+newest modes of examples 01 and 04, run those first), results/06_two_way_room/room_<stamp>.h5, meshes/ (the room's
+air and its modes), the plots and
 exports of PLOTS (plots/, exports/).
 """
 import sys
@@ -64,7 +65,8 @@ PLOTS = [{"name": "spl_at_the_seat", "quantity": "spl", "where": {"kind": "point
 
 def documents() -> list:
     """The simulation as a document (the scene, the crossover named in it, the study's settings as data, the plots);
-    written when this script runs (its drivers' modes are example 01's newest result); the study runs from it."""
+    its drivers' modes are examples 01 and 04's newest results (named so: the document stays the same when they run
+    again); the study runs from it."""
     study = {"name": "room", "type": "FrequencyResponse",
              "params": {"drive": {"type": "CircuitRef", "params": {"name": "crossover"}},
                         "freqs": [float(f) for f in FREQS]}}

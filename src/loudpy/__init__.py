@@ -74,7 +74,7 @@ from .results import (
     spl,
 )
 from .results.exporters import export
-from .results.files import result_path
+from .results.files import NewestResult, result_path
 from .results.formats import read as read_table
 from .results.table import Table
 from .scene import Absorption, Cabinet, Driver, Mount, Profile, Scene, cabinets, rooms
@@ -124,5 +124,6 @@ __all__ = [
     # messages and errors, lazily imported plotting
     "set_verbosity", "errors", "progress", "schema", "signals", "plot",
     # a whole simulation as plain data, what it still needs
-    "Document", "docpath", "readiness", "suggest", "Workspace", "export", "Table", "read_table", "exports", "ExportSpec", "result_path", "how_solved",
+    "Document", "docpath", "readiness", "suggest", "Workspace", "export", "Table", "read_table", "exports",
+    "ExportSpec", "result_path", "NewestResult", "how_solved",
 ]

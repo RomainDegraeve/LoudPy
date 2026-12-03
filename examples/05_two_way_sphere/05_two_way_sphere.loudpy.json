@@ -1,0 +1,626 @@
+{
+ "format": "loudpy.document/1",
+ "name": "05_two_way_sphere",
+ "scene": {
+  "type": "Scene",
+  "params": {
+   "cabinet": {
+    "type": "cabinets.Step",
+    "params": {
+     "path": "../geometries/cabinets/two_way_labyrinth.step",
+     "openings": [
+      [
+       0.1,
+       0.05,
+       -0.2525
+      ]
+     ],
+     "inner": [
+      [
+       0.1,
+       0.2,
+       -0.2
+      ],
+      [
+       0.1,
+       0.395,
+       -0.04
+      ]
+     ],
+     "ground": null
+    }
+   }
+  },
+  "drivers": [
+   {
+    "driver": {
+     "type": "Driver.from_modes",
+     "params": {
+      "path": {
+       "type": "NewestResult",
+       "params": {
+        "folder": "../01_driver_modes",
+        "study": "modes"
+       }
+      },
+      "orders": [
+       0,
+       1,
+       2,
+       3
+      ],
+      "geometry": {
+       "type": "InBaffle",
+       "params": {
+        "driver": "../geometries/hpnew/HPNEW-driver.geo",
+        "at": 0.032,
+        "inner_radius": 0.05435,
+        "thickness": 0.001,
+        "truncation": "dtn",
+        "radius": 0.2
+       }
+      },
+      "rear": {
+       "type": "Profile",
+       "params": {
+        "on": {
+         "type": "BoundaryOf",
+         "params": {
+          "a": {
+           "type": "Group",
+           "params": {
+            "labels": [
+             "air_rear"
+            ]
+           }
+          }
+         }
+        },
+        "start": [
+         0.05435,
+         0.031
+        ],
+        "end": [
+         0.00633,
+         0.0052
+        ]
+       }
+      },
+      "f_max": 6000.0,
+      "front": {
+       "type": "Profile",
+       "params": {
+        "on": {
+         "type": "Interface",
+         "params": {
+          "a": {
+           "type": "Group",
+           "params": {
+            "labels": [
+             "cone",
+             "coil",
+             "surround",
+             "spider",
+             "former",
+             "glue",
+             "dustcap"
+            ]
+           }
+          },
+          "b": {
+           "type": "Group",
+           "params": {
+            "labels": [
+             "air_front"
+            ]
+           }
+          }
+         }
+        },
+        "start": [
+         0.05735,
+         0.032
+        ]
+       }
+      },
+      "coil": "coil_drive",
+      "name": "woofer"
+     }
+    },
+    "place": {
+     "type": "Driver.place",
+     "params": {
+      "name": "woofer",
+      "mount": {
+       "type": "Mount",
+       "params": {
+        "panel": "solid_0.10",
+        "at": [
+         0.0,
+         0.009999999999999981
+        ]
+       }
+      }
+     }
+    }
+   },
+   {
+    "driver": {
+     "type": "Driver.from_modes",
+     "params": {
+      "path": {
+       "type": "NewestResult",
+       "params": {
+        "folder": "../04_tweeter",
+        "study": "modes"
+       }
+      },
+      "orders": [
+       0,
+       1,
+       2,
+       3
+      ],
+      "geometry": {
+       "type": "InBaffle",
+       "params": {
+        "driver": "../geometries/tweeter/dome25.geo",
+        "at": 0.0,
+        "inner_radius": 0.016625,
+        "thickness": 0.001,
+        "truncation": "dtn",
+        "radius": 0.1
+       }
+      },
+      "rear": {
+       "type": "Profile",
+       "params": {
+        "on": {
+         "type": "BoundaryOf",
+         "params": {
+          "a": {
+           "type": "Group",
+           "params": {
+            "labels": [
+             "air_rear"
+            ]
+           }
+          }
+         }
+        },
+        "start": [
+         0.016625,
+         -0.001
+        ],
+        "end": [
+         0.01275,
+         -0.0045
+        ]
+       }
+      },
+      "f_max": 25000.0,
+      "front": {
+       "type": "Profile",
+       "params": {
+        "on": {
+         "type": "Interface",
+         "params": {
+          "a": {
+           "type": "Group",
+           "params": {
+            "labels": [
+             "dome",
+             "surround",
+             "former",
+             "coil",
+             "glue"
+            ]
+           }
+          },
+          "b": {
+           "type": "Group",
+           "params": {
+            "labels": [
+             "air_front"
+            ]
+           }
+          }
+         }
+        },
+        "start": [
+         0.018225,
+         0.0
+        ]
+       }
+      },
+      "coil": "coil_drive",
+      "mesh_size": 0.0012,
+      "name": "tweeter"
+     }
+    },
+    "place": {
+     "type": "Driver.place",
+     "params": {
+      "name": "tweeter",
+      "mount": {
+       "type": "Mount",
+       "params": {
+        "panel": "solid_0.10",
+        "at": [
+         0.0,
+         0.165
+        ]
+       }
+      }
+     }
+    }
+   }
+  ],
+  "settings": [
+   {
+    "type": "Scene.merged",
+    "params": {
+     "bands": [
+      [
+       20.0,
+       700.0
+      ],
+      [
+       700.0,
+       1300.0
+      ],
+      [
+       1300.0,
+       2000.0
+      ]
+     ],
+     "driver_size": 0.004,
+     "shape": "sphere"
+    }
+   }
+  ]
+ },
+ "circuits": {
+  "crossover": {
+   "type": "Circuit",
+   "params": {
+    "parts": [
+     {
+      "type": "circuit.Source",
+      "params": {
+       "name": "amp",
+       "a": "in",
+       "U": 2.83
+      }
+     },
+     {
+      "type": "circuit.Filter",
+      "params": {
+       "name": "low",
+       "inp": "in",
+       "out": "w",
+       "H": [
+        {
+         "type": "circuit.linkwitz_riley",
+         "params": {
+          "order": 4,
+          "fc": 2000.0,
+          "kind": "low"
+         }
+        }
+       ]
+      }
+     },
+     {
+      "type": "circuit.Filter",
+      "params": {
+       "name": "high",
+       "inp": "in",
+       "out": "t",
+       "H": [
+        {
+         "type": "circuit.linkwitz_riley",
+         "params": {
+          "order": 4,
+          "fc": 2000.0,
+          "kind": "high"
+         }
+        },
+        {
+         "type": "circuit.gain",
+         "params": {
+          "db": -2.0
+         }
+        }
+       ]
+      }
+     },
+     {
+      "type": "circuit.Coil",
+      "params": {
+       "name": "coil_woofer",
+       "a": "w",
+       "b": "0",
+       "driver": "woofer",
+       "model": {
+        "type": "circuit.Semi",
+        "params": {
+         "Re": 8.0,
+         "Bl": 7.0,
+         "Le": 0.004,
+         "n": 0.8
+        }
+       }
+      }
+     },
+     {
+      "type": "circuit.Coil",
+      "params": {
+       "name": "coil_tweeter",
+       "a": "t",
+       "b": "0",
+       "driver": "tweeter",
+       "model": {
+        "type": "circuit.Semi",
+        "params": {
+         "Re": 6.0,
+         "Bl": 3.0,
+         "Le": 5e-05,
+         "n": 0.9
+        }
+       }
+      }
+     }
+    ]
+   }
+  }
+ },
+ "plots": [
+  {
+   "name": "spl_at_1m",
+   "quantity": "spl",
+   "where": {
+    "kind": "point",
+    "point": [
+     0.1,
+     0.3175,
+     1.0
+    ]
+   },
+   "style": {
+    "xscale": "log"
+   },
+   "result": "sphere",
+   "study": "sphere"
+  },
+  {
+   "name": "directivity_polar_1kHz",
+   "quantity": "spl",
+   "where": {
+    "kind": "arc",
+    "radius": 1.0,
+    "from": -90.0,
+    "to": 90.0,
+    "step": 5.0,
+    "center": [
+     0.1,
+     0.3175,
+     0.0
+    ],
+    "plane": "xz"
+   },
+   "view": "polar",
+   "axes": [
+    "angle"
+   ],
+   "at": {
+    "f": 1000.0
+   },
+   "result": "sphere",
+   "study": "sphere"
+  },
+  {
+   "name": "spl_map_vertical_plane",
+   "quantity": "spl",
+   "where": {
+    "kind": "plane",
+    "origin": [
+     0.1,
+     -0.25,
+     -0.45
+    ],
+    "u": [
+     0.0,
+     0.0,
+     0.9
+    ],
+    "v": [
+     0.0,
+     0.95,
+     0.0
+    ],
+    "n": [
+     120,
+     127
+    ]
+   },
+   "view": "map",
+   "at": {
+    "f": 300.0
+   },
+   "result": "sphere",
+   "study": "sphere"
+  },
+  {
+   "name": "pressure_field_rolling_phase",
+   "quantity": "field",
+   "field": "p",
+   "style": {
+    "show": "instant"
+   },
+   "at": {
+    "f": 300.0
+   },
+   "result": "sphere",
+   "study": "sphere"
+  },
+  {
+   "name": "spl_at_1m_30deg_aside",
+   "quantity": "spl",
+   "style": {
+    "xscale": "log"
+   },
+   "where": {
+    "kind": "point",
+    "point": [
+     0.6,
+     0.3175,
+     0.866
+    ]
+   },
+   "result": "sphere",
+   "study": "sphere"
+  },
+  {
+   "name": "spl_at_1m_table",
+   "quantity": "spl",
+   "where": {
+    "kind": "point",
+    "point": [
+     0.1,
+     0.3175,
+     1.0
+    ]
+   },
+   "view": "table",
+   "result": "sphere",
+   "study": "sphere",
+   "export": {
+    "format": "CSV",
+    "file": "spl_at_1m"
+   }
+  },
+  {
+   "name": "pressure_field_vtu",
+   "quantity": "field",
+   "field": "p",
+   "view": "field",
+   "at": {
+    "f": 300.0
+   },
+   "result": "sphere",
+   "study": "sphere",
+   "export": {
+    "format": "VTU (ParaView)",
+    "file": "pressure_field_300Hz",
+    "entries": "this one"
+   }
+  }
+ ],
+ "studies": [
+  {
+   "name": "sphere",
+   "type": "FrequencyResponse",
+   "params": {
+    "drive": {
+     "type": "CircuitRef",
+     "params": {
+      "name": "crossover"
+     }
+    },
+    "freqs": [
+     20.0,
+     21.0,
+     22.0,
+     23.0,
+     25.0,
+     26.0,
+     27.0,
+     29.0,
+     30.0,
+     32.0,
+     34.0,
+     35.0,
+     37.0,
+     39.0,
+     41.0,
+     43.0,
+     46.0,
+     48.0,
+     51.0,
+     53.0,
+     56.0,
+     59.0,
+     62.0,
+     66.0,
+     69.0,
+     73.0,
+     77.0,
+     81.0,
+     85.0,
+     90.0,
+     94.0,
+     99.0,
+     105.0,
+     110.0,
+     116.0,
+     122.0,
+     129.0,
+     136.0,
+     143.0,
+     150.0,
+     158.0,
+     167.0,
+     176.0,
+     185.0,
+     195.0,
+     205.0,
+     216.0,
+     228.0,
+     240.0,
+     252.0,
+     266.0,
+     280.0,
+     295.0,
+     310.0,
+     327.0,
+     344.0,
+     363.0,
+     382.0,
+     402.0,
+     424.0,
+     446.0,
+     470.0,
+     495.0,
+     521.0,
+     549.0,
+     578.0,
+     608.0,
+     641.0,
+     675.0,
+     711.0,
+     748.0,
+     788.0,
+     830.0,
+     874.0,
+     920.0,
+     969.0,
+     1021.0,
+     1075.0,
+     1132.0,
+     1192.0,
+     1255.0,
+     1322.0,
+     1392.0,
+     1466.0,
+     1544.0,
+     1626.0,
+     1712.0,
+     1803.0,
+     1899.0,
+     2000.0
+    ]
+   }
+  }
+ ]
+}

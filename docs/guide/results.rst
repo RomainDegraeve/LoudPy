@@ -255,6 +255,7 @@ One convention for scripts and the interface: a simulation's results go to
    study.save(HERE, name="voltage_sweep")          # results/<simulation>/voltage_sweep_20261125_101500.h5
    res.save(HERE, name="voltage_sweep")            # the same for results in hand
    res = lp.load(HERE, study="voltage_sweep")      # the newest result of that study
+   lp.NewestResult(HERE, "voltage_sweep").path()   # its file (found each time: what a document names)
    res.provenance                                  # {"study", "simulation", "fingerprint"}
    study.solve(freqs, store=lp.result_path(HERE, "fr", study))   # a scene streams its result there, stamped
 

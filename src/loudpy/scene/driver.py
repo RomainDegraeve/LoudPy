@@ -35,6 +35,7 @@ if TYPE_CHECKING:
     from loudpy.model.model import Model
     from loudpy.physics.modal import DriverModes
     from loudpy.results.data import PathLike
+    from loudpy.results.files import NewestResult
     from loudpy.scene.mount import Mount
 
 type GeometryLike = str | Path | Callable[..., object] | Model | GeometrySource   # a path, a builder, an lp.Model
@@ -222,18 +223,22 @@ class Driver:
         self.mesh_size = check(mesh_size, "mesh_size", f"driver {name!r}: mesh_size")
 
     @classmethod
-    def from_modes(cls, path: PathLike, orders: Sequence[int], f_max: float | None = None, *,
+    def from_modes(cls, path: PathLike | NewestResult, orders: Sequence[int], f_max: float | None = None, *,
                    geometry: GeometryLike, rear: Profile, front: Profile | None = None, coil: str | None = None,
                    name: str | None = None, motor: object = None, mesh_size: float | None = None) -> Driver:
         """A driver from an eigen result file of its axisymmetric model: the modes of the azimuthal orders
         `orders` (up to f_max), the coil nodes (the boundary of the model's lp.Coil item, or the boundary named
         `coil`) and the wet profiles `rear` / `front` selected on its 2D geometry (a path, a builder or its lp.Model).
-        Its motor is the drive's (lp.Voltage(U, motor=…), the circuit's Coil(…, model=…, driver=name))."""
+        Its motor is the drive's (lp.Voltage(U, motor=…), the circuit's Coil(…, model=…, driver=name)).
+        path: the file, or lp.NewestResult(folder, study) — the newest result of that study, read now; a document
+        then names the study, not the file (it stays right when that simulation runs again), the file read is kept
+        in its source ("path") as what made the results."""
         from loudpy.model.boundaries import MOTOR_MOVED
         from loudpy.physics.modal import DriverModes
         if motor is not None:
             raise ModelError(MOTOR_MOVED.format(where="lp.Driver.from_modes"))
         from loudpy import hooks  # (the results layer's: called by name)
+        path, newest = hooks.call("result_file", path)                # (lp.NewestResult: the file read now, and it)
         res = hooks.call("load_results", path)                        # (read once: its modes, its coil, its source)
         modes = DriverModes.from_results(res, list(orders), f_max=f_max)
         modes.parts = hooks.call("parts_nodes", res.order(list(orders)[-1]), "u")   # (its parts, read in 3D:
@@ -258,7 +263,7 @@ class Driver:
         if not len(coil_nodes):
             raise ModelError(f"no node of the boundary {coil!r} on the modal mesh of {path}")
         return cls(modes, rear_pts, front_pts, coil_nodes,
-                   name or "driver", source=dict(path=str(path), orders=list(orders), f_max=f_max,
+                   name or "driver", source=dict(path=str(path), newest=newest, orders=list(orders), f_max=f_max,
                                                  geometry=geometry if hasattr(geometry, "signature") else str(geometry),
                                                  rear=rear, front=front, coil=coil, mesh_size=mesh_size),
                    mesh_size=mesh_size)

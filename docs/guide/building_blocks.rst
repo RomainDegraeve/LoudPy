@@ -1024,6 +1024,34 @@ Wet profile of a driver: a chain of curves of its 2D geometry, from `start` (on 
      - ``None``
      - (r, z) where it ends (empty: the chain's other end)
 
+Results of other simulations
+----------------------------
+
+``lp.NewestResult``
+^^^^^^^^^^^^^^^^^^^
+
+The newest result of a study in a simulation folder, found each time it is read (the file lp.load(folder, study=…) reads): what a document names instead of one stamped file, so it stays right when that simulation runs again — a driver's modes from another simulation, lp.Driver.from_modes(lp.NewestResult(folder, "modes"), …). The folder is kept absolute (a relative one is read from the working folder); a document writes it relative to its own folder.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 18 14 8 16 44
+
+   * - parameter
+     - value
+     - unit
+     - default
+     - meaning
+   * - ``folder``
+     - file
+     - 
+     - required
+     - the simulation folder holding the result
+   * - ``study``
+     - text
+     - 
+     - required
+     - the study whose newest result is read
+
 Studies
 -------
 
@@ -1794,7 +1822,7 @@ Drivers
 ``lp.Driver.from_modes``
 ^^^^^^^^^^^^^^^^^^^^^^^^
 
-A driver from an eigen result file of its axisymmetric model: the modes of the azimuthal orders `orders` (up to f_max), the coil nodes (the boundary of the model's lp.Coil item, or the boundary named `coil`) and the wet profiles `rear` / `front` selected on its 2D geometry (a path, a builder or its lp.Model). Its motor is the drive's (lp.Voltage(U, motor=…), the circuit's Coil(…, model=…, driver=name)).
+A driver from an eigen result file of its axisymmetric model: the modes of the azimuthal orders `orders` (up to f_max), the coil nodes (the boundary of the model's lp.Coil item, or the boundary named `coil`) and the wet profiles `rear` / `front` selected on its 2D geometry (a path, a builder or its lp.Model). Its motor is the drive's (lp.Voltage(U, motor=…), the circuit's Coil(…, model=…, driver=name)). path: the file, or lp.NewestResult(folder, study) — the newest result of that study, read now; a document then names the study, not the file (it stays right when that simulation runs again), the file read is kept in its source ("path") as what made the results.
 
 .. list-table::
    :header-rows: 1

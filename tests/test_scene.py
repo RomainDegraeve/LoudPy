@@ -447,6 +447,49 @@ def test_scene_document_round_trip(driver, tmp_path):
     assert back.build(cache=cache).drivers[0].driver is not a.drivers[0].driver
 
 
+def test_a_driver_from_the_newest_result_of_a_study(driver, cache_dir, tmp_path):
+    """lp.Driver.from_modes(lp.NewestResult(folder, "modes")): the newest result of that study, read now (the file
+    kept in its source: what made the results). A document names the study — its folder relative to the document's
+    — not the stamped file, so it stays the same, and right, when that simulation runs again: built again, it reads
+    the newer file. The scene's script says it too."""
+    import json
+    import os
+    import shutil
+    import time
+
+    from loudpy.document import modes_path
+    sim = tmp_path / "driver_sim"
+    older = lp.result_path(sim, "modes")                              # results/driver_sim/modes_<stamp>.h5
+    shutil.copy(cache_dir / "driver_modes.h5", older)
+    ref = lp.NewestResult(sim, "modes")
+    assert ref.path() == older
+    hp = lp.Driver.from_modes(ref, [0, 1, 2], f_max=5000.0, geometry=api.SPEAKER_GEO, rear=REAR, front=FRONT)
+    assert hp.source["path"] == str(older) and hp.source["newest"] == ref
+    assert modes_path(hp) == {"type": "NewestResult", "params": {"folder": str(sim.resolve()), "study": "modes"}}
+    scene = lp.Scene(lp.cabinets.Box(W, H, D), [hp.place("main", at=(W / 2, H / 2))])
+    scene.cavity(f_max=1500.0, eta=0.02, mesh_size=(0.012, 0.03), cache_modes=False)
+    saved = lp.Document.of(scene, name="box").save(tmp_path / "box" / "box.loudpy.json")
+    written = json.loads(saved.read_text())
+    assert written["scene"]["drivers"][0]["driver"]["params"]["path"] == {
+        "type": "NewestResult", "params": {"folder": "../driver_sim", "study": "modes"}}
+    assert lp.Document.load(saved).check() == []
+    assert "lp.NewestResult(folder=HERE / '../driver_sim', study='modes')" in lp.Document.load(saved).to_script()
+    newer = older.with_name("modes_29990101_000000.h5")               # that simulation run again
+    shutil.copy(cache_dir / "driver_modes.h5", newer)
+    later = time.time() + 60.0
+    os.utime(newer, (later, later))
+    again = lp.Document.load(saved).build()
+    assert again.drivers[0].driver.source["path"] == str(newer)        # the same document, the newer file
+    assert lp.Document.of(again, name="box").to_dict(saved.parent) == written
+    assert "lp.NewestResult(HERE / '../driver_sim', 'modes')" in again.to_script(saved.parent)
+    fp = lp.Document.load(saved).fingerprint()                         # (by the content of the file read now)
+    older.unlink()
+    newer.unlink()
+    assert lp.Document.load(saved).fingerprint() != fp                 # (no result there now: not current)
+    with pytest.raises(FileNotFoundError, match="no result of study 'modes'"):
+        lp.NewestResult(tmp_path / "never_run", "modes").path()
+
+
 def deep_box(occ, p):
     """The test box with a parameterised depth p["D"] (cabinet builder taking the parameters)."""
     inner = occ.addBox(0.0, 0.0, api.Z_B - p["D"], W, H, p["D"])

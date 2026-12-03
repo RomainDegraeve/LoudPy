@@ -55,6 +55,7 @@ if TYPE_CHECKING:
     from loudpy.model.model import Model
     from loudpy.readiness import Step
     from loudpy.results.data import PathLike
+    from loudpy.scene.driver import Driver
     from loudpy.scene.scene import Scene
     from loudpy.study.base import Study
 
@@ -299,7 +300,23 @@ class Document:
                     tail = f.read()
                 return f"{st.st_size}:" + hashlib.sha256(head + tail).hexdigest()[:16]
             return hashlib.sha256(q.read_bytes()).hexdigest()[:16]
-        return map_files(node, digest)
+        return map_files(self._newest_files(node), digest)
+
+    def _newest_files(self, node: Any) -> Any:
+        """A node with each lp.NewestResult replaced by the file it reads now: the fingerprint follows that file (that
+        simulation run again: this one's results are no longer current, its driver read again)."""
+        from loudpy.results.files import latest
+        if isinstance(node, list):
+            return [self._newest_files(x) for x in node]
+        if not isinstance(node, dict):
+            return node
+        if node.get("type") == "NewestResult":
+            params = node.get("params") or {}
+            try:
+                return str(latest(_absolute(params["folder"], self.folder), params["study"]))
+            except FileNotFoundError:
+                return f"missing:{params['study']} of {Path(params['folder']).name}"
+        return {k: self._newest_files(v) for k, v in node.items()}
 
     def circuit(self, name: str) -> Circuit:
         """The lp.Circuit called `name` (one of the simulation's circuits)."""
@@ -669,6 +686,13 @@ def _describe_model(m) -> dict:
     return {"type": "Model", "params": params, "items": items}
 
 
+def modes_path(driver: Driver) -> str | dict:
+    """How a document names the modes a driver was made from (lp.Driver.from_modes): the lp.NewestResult it was
+    given, as a node (so a new run of that simulation is read), else its file, absolute."""
+    src = driver.source or {}
+    return schema.describe(src["newest"]) if src.get("newest") is not None else str(Path(src["path"]).resolve())
+
+
 def _driver_params(driver, placed: str = "") -> dict:
     """The Driver.from_modes parameters of a driver (as it is now: its source)."""
     src = driver.source or {}
@@ -676,7 +700,7 @@ def _driver_params(driver, placed: str = "") -> dict:
     if not src.get("path") or src.get("rear") is None or geometry is None:
         raise ModelError(f"driver {placed or driver.name!r} was not made by lp.Driver.from_modes with a geometry "
                          "file (or an lp.InBaffle): a document cannot hold it")
-    dp: dict[str, Any] = {"path": str(Path(src["path"]).resolve()), "orders": [int(o) for o in src["orders"]],
+    dp: dict[str, Any] = {"path": modes_path(driver), "orders": [int(o) for o in src["orders"]],
                           "geometry": geometry, "rear": schema.describe(src["rear"])}
     if src.get("f_max") is not None:
         dp["f_max"] = float(src["f_max"])
@@ -696,10 +720,12 @@ def _same_driver(driver, node: dict) -> bool:
         now = _driver_params(driver)
     except ModelError:
         return False
-    want = dict(node.get("params") or {})
+    want = json.loads(json.dumps(node.get("params") or {}))
     for k in ("path", "geometry"):
         if isinstance(want.get(k), str):
             want[k] = str(Path(want[k]).resolve())
+    if isinstance(want.get("path"), dict):                            # an lp.NewestResult: its folder
+        want["path"]["params"]["folder"] = str(Path(want["path"]["params"]["folder"]).resolve())
     if isinstance(want.get("geometry"), dict):                        # an lp.InBaffle: its driver's file
         g = json.loads(json.dumps(want["geometry"]))
         g["params"]["driver"] = str(Path(g["params"]["driver"]).resolve())

@@ -154,7 +154,10 @@ def scene_script(scene, folder=None, title: str | None = None, flat=None) -> str
         if key not in made:
             var = f"hp{len(made) + 1}"
             made[key] = var
-            args = [_path(src["path"], folder, flat), repr(list(src["orders"]))]
+            ref = src.get("newest")                                   # (lp.NewestResult: the study, not the file)
+            first = f"lp.NewestResult({_path(ref.folder, folder)}, {ref.study!r})" if ref is not None else \
+                _path(src["path"], folder, flat)
+            args = [first, repr(list(src["orders"]))]
             if src.get("f_max") is not None:
                 args.append(f"f_max={src['f_max']!r}")
             args += [f"geometry={_geometry_code(src['geometry'], folder, flat)}", f"rear={src['rear']!r}"]

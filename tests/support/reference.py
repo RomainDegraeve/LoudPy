@@ -26,6 +26,10 @@ RTOL_RESPONSE = 1e-6     # forced responses (amplified near resonances)
 RTOL_COUPLED_MODES = 1e-4   # damped coupled modes in near-degenerate pairs (cos / sin twins of a
 #                             non-symmetric problem): a perturbation ε moves them by ~√ε (spread ~3e-6)
 MAC_MIN = 1 - 1e-8       # mode-shape agreement
+TWO_SOLVES = 1e-8        # two solves of one model agree to the solver's accuracy, not to the last digit:
+#                          the sweep solver picks its matrix ordering by timing both
+#                          (solvers.linear.SweepSolver), so their round-off can differ (1.3e-10 on the
+#                          Linux CI, 7.6e-10 on macOS, 2026-12-03)
 
 
 class ReferenceStore:

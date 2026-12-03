@@ -49,7 +49,8 @@ REQUIRED = inspect.Parameter.empty                     # the default of a parame
 KINDS = {
     "text": "a string", "number": "a real number", "integer": "an integer", "bool": "true / false",
     "choice": "one of the choices", "complex": "a real or complex number ({'complex': [re, im]})",
-    "file": "a file path", "point": "coordinates (a list of numbers)", "pair": "two numbers",
+    "file": "a file path (or a node that stands for one: NewestResult …)",
+    "point": "coordinates (a list of numbers)", "pair": "two numbers",
     "range": "a number or two numbers (min, max)", "numbers": "a list of numbers", "integers": "a list of integers",
     "texts": "a list of strings", "pairs": "a list of number pairs", "mapping": "a mapping name → value",
     "selection": "a group name or a selector node", "material": "a library name or a Material node",
@@ -496,6 +497,10 @@ def _selector_blocks() -> list[Block]:
             _p("start", "point", "m", "(r, z) on the baffle where the profile starts (empty: the chain's end "
                "farthest from the axis)", optional=True),
             _p("end", "point", "m", "(r, z) where it ends (empty: the chain's other end)", optional=True)]),
+        # results of other simulations (where a result file goes: the newest of a study, found when read)
+        _make("NewestResult", "results", lp.NewestResult, [
+            _p("folder", "file", help="the simulation folder holding the result"),
+            _p("study", "text", help="the study whose newest result is read")]),
     ]
 
 
@@ -857,7 +862,7 @@ def _catalog() -> dict[str, Block]:
 
 _CATALOG: dict[str, Block] | None = None
 SECTIONS = ("model", "materials", "regions", "boundaries", "mesh_controls", "damping", "drives",
-            "selectors", "profiles", "studies", "study_options", "signals", "scene", "scene.cabinet",
+            "selectors", "profiles", "results", "studies", "study_options", "signals", "scene", "scene.cabinet",
             "scene.cabinet_parts", "scene.drivers", "scene.placement", "scene.mount", "scene.air", "scene.room",
             "scene.room_walls", "scene.walls", "scene.panels",
             "circuit.parts", "circuit.filters", "circuit.coils")
@@ -1288,7 +1293,8 @@ def _check_value(v, p: Param) -> list[str]:
 SECTION_TITLES = {
     "model": "Model", "materials": "Materials", "regions": "Regions", "boundaries": "Boundaries",
     "mesh_controls": "Mesh controls", "damping": "Damping", "drives": "Drives", "selectors": "Selectors",
-    "profiles": "Wet profiles of a driver", "studies": "Studies", "study_options": "Study options",
+    "profiles": "Wet profiles of a driver", "results": "Results of other simulations",
+    "studies": "Studies", "study_options": "Study options",
     "signals": "Transient signals", "scene": "3D scene", "scene.cabinet": "Cabinets",
     "scene.cabinet_parts": "Cabinet parts", "scene.drivers": "Drivers", "scene.placement": "Driver placement",
     "scene.mount": "Mounting on a panel", "scene.air": "Scene air and meshes", "scene.room": "Rooms",

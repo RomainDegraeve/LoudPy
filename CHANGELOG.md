@@ -5,6 +5,15 @@ versions follow [Semantic Versioning](https://semver.org/) (0.x: the API may sti
 
 ## [Unreleased]
 
+- **Every example ships its simulation document; a driver's modes named as another simulation's newest result.**
+  `lp.NewestResult(folder, study)`: the newest result of a study in a simulation folder, found each time it is read
+  (the file `lp.load(folder, study=…)` reads). `lp.Driver.from_modes(lp.NewestResult("../01_driver_modes", "modes"),
+  …)` reads it now and keeps the file read in its source; a document names the study (its folder relative to the
+  document's, a `NewestResult` node where the file path goes), not the stamped file, so it stays the same when that
+  simulation runs again, and its fingerprint follows the file read (results made with older modes are no longer
+  current); scripts write it too. Examples 05, 06 and 07 now ship their `.loudpy.json` (07: two) like 01–04 — their
+  drivers are examples 01 and 04's newest modes (run those first); tests/test_example_documents.py checks every
+  example ships one and none names a stamped file.
 - **Fix: a balloon plays into an animation.** `PlotSpec.animate` drew every view but the polar on flat axes, so a
   balloon (drawn on 3D axes) stopped with a ValueError (GIF: an IndexError). The axes a resolved plot is drawn on are
   now said by `Resolved.projection` ("polar", "3d", or None), which the animation and the interface's figure export

@@ -38,7 +38,7 @@ AT_MOST = {                                                   # set 2026-12-02 f
     "lint ANN002": 15,                                        # *args without a type
     "lint ANN205": 10,                                        # a static method without a return type
     "lint ANN206": 3,                                         # a class method without a return type
-    "lint E501": 111,                                         # line longer than 120
+    "lint E501": 109,                                         # line longer than 120
     "lint B905": 106,                                         # zip() without strict= (lengths silently cut)
     "lint SLF001": 91,                                        # another object's private member
     "lint RUF005": 55,                                        # list + [x] rather than [*list, x]

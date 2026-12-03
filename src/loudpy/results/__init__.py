@@ -14,6 +14,7 @@ loudpy.results — the outcome of a study, independent of how it was computed.
 """
 from loudpy import hooks as _hooks
 from loudpy.results.data import Data, Field, load_data, spl
+from loudpy.results.files import result_file as _result_file
 from loudpy.results.io import load
 from loudpy.results.output import Output
 from loudpy.results.places import parts_nodes as _parts_nodes
@@ -24,6 +25,7 @@ from loudpy.results.selection import Arc, Line, On, Plane, Point, Points, Polar
 from loudpy.results.sweep import SweepResults
 
 _hooks.register("load_results", load)                                # (lp.Driver.from_modes: the scene layer)
+_hooks.register("result_file", _result_file)                         # (lp.NewestResult given to it)
 _hooks.register("parts_nodes", _parts_nodes)
 _hooks.register("data", Data)                                        # (a circuit's response: loudpy.circuit)
 

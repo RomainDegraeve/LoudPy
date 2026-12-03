@@ -4,11 +4,7 @@ import pytest
 
 import loudpy as lp
 from support import current_api as api
-from support.reference import RTOL_RESPONSE
-
-TWO_SOLVES = 1e-8           # two solves of one model agree to the solver's accuracy, not to the last digit: the
-                            # sweep solver picks its matrix ordering by timing both (solvers.linear.SweepSolver),
-                            # so their round-off can differ (1.3e-10 on the Linux CI, 2026-12-03)
+from support.reference import RTOL_RESPONSE, TWO_SOLVES
 
 FREQS_MECA = [50.0, 116.0, 500.0, 2000.0, 8000.0]
 VOLTAGE = dict(Re=8.0, Le=4e-3, n=0.8, Bl=7.0, u=np.sqrt(8.0))
