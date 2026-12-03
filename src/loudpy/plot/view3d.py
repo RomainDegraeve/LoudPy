@@ -30,13 +30,15 @@ Datasets:
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
 from loudpy.geometry.mesh import SUB_TET10 as _SUB_TET  # gmsh TET10 → 8 tetrahedra
-from loudpy.plot import style
+from loudpy.plot import display, style
+from loudpy.plot.frames import Frames, instant_amplitudes, instant_range
 from loudpy.results.quantities import quantity as as_quantity
 
 if TYPE_CHECKING:
@@ -454,29 +456,109 @@ def field_view(f, show=None, cut=None, cmap=None, vmin=None, vmax=None, colorbar
     return v
 
 
-@style.styled
-def revolved_view(resolved, size=(900, 700), colorbar: bool = True, cmap=None) -> View3D:
+@dataclass
+class RevolvedLayers:
     """
-    A resolved 2D axisymmetric displacement (lp.plot.PlotSpec, style revolve [°]) as a View3D: the structure revolved
-    over that angle and deformed with the field's own azimuthal order m (Field.revolve: u_r, u_z ∝ cos mθ,
-    u_θ ∝ sin mθ) — the instant at the phase shown (show "instant"), else the real part at the phase of the peak; the
-    largest displacement over the period is deform_scale (default 0.10) of the size, the same at every phase;
-    coloured by |u| over its largest value.
+    A resolved 2D axisymmetric displacement revolved in 3D, drawn (revolved_layers): the surface at the phase shown
+    (pv.PolyData, point data "shown"), its frames at any phase (loudpy.plot.frames: points and values; not drawn at
+    an instant: the shape at phase 0 only, the values as drawn), the colour
+    range kept over the period, colormap, colour-bar label, the outline (pv.PolyData of lines on the surface's points:
+    they move with it) and the arrows of component "vector" (Frames of their feet and vectors; None).
     """
-    from loudpy.results.surfaces import revolve
+    surface: Any
+    frames: Frames
+    clim: tuple[float, float]
+    cmap: str
+    label: str
+    outline: Any
+    arrows: Frames | None = None
+
+    def arrow_glyphs(self, phase: float = 0.0) -> pv.PolyData | None:
+        """The arrows at a phase as a pv.PolyData (glyphs), None without arrows."""
+        if self.arrows is None:
+            return None
+        import pyvista as pv
+        feet, vectors = self.arrows.at(phase)
+        cloud = pv.PolyData(np.asarray(feet, float))
+        cloud["vectors"] = np.asarray(vectors, float)
+        return cloud.glyph(orient="vectors", scale="vectors", factor=1.0)
+
+
+def revolved_layers(resolved: Any, n_arrows: int = 400) -> RevolvedLayers:
+    """
+    A resolved 2D axisymmetric displacement (lp.plot.PlotSpec, style revolve [°]) revolved in 3D and deformed with
+    the field's own azimuthal order m (results.surfaces.revolved), coloured as the spec says — its component (r, z,
+    theta, the magnitude; "vector": the magnitude with arrows) and show (loudpy.plot.fields.scalar_values: modulus,
+    real, imaginary, phase, dB, the instant at the phase shown) — in a colour range kept over the period (style
+    vmin / vmax / symmetric override it); deformed at the instant (show "instant"), else at the phase of the peak;
+    the largest displacement over the period is deform_scale (default 0.10) of the size.
+    """
+    from loudpy.plot.fields import scalar_values
+    from loudpy.results.data import Data
+    from loudpy.results.surfaces import revolved
     u, s = resolved.deform, resolved.style
+    rev = revolved(u, int(u.meta.get("order", 0) or 0), sweep=float(np.deg2rad(float(s["revolve"]))))
     U = np.asarray(u.values)
-    frac = float(s.get("deform_scale") or 0.10)
-    phase = None
-    if s.get("show") == "instant" and np.iscomplexobj(U):
-        phase = float(np.deg2rad(float(resolved.phase)))
-        now = float(np.abs(np.real(U * np.exp(1j * phase))).max())
-        frac *= now / max(float(np.abs(U).max()), 1e-300)
-    surface = revolve(u, int(u.meta.get("order", 0) or 0), sweep=float(np.deg2rad(float(s["revolve"]))),
-                      deformation=frac, phase=phase)
+    instant = s.get("show") == "instant" and np.iscomplexobj(U)
+    turn = 1.0 if instant or not np.iscomplexobj(U) else np.exp(-1j * np.angle(U.ravel()[np.argmax(np.abs(U))]))
+    peak = float(np.linalg.norm(np.abs(rev.cartesian), axis=1).max()) or 1e-300
+    moves = (float(s.get("deform_scale") or 0.10) * rev.size / peak) * rev.cartesian * turn
+    phase = float(resolved.phase) if instant else 0.0
+    rest = np.asarray(rev.surface.points, float)
+    names = display.component_names(u)[:rev.cylindrical.shape[1]]
+    data = Data(rev.cylindrical, {"point": np.arange(len(rest)), "component": np.array(names)}, u.quantity)
+    comp = "magnitude" if resolved.component in (None, "", "vector") else resolved.component
+    vals, q, cmap, symmetric = scalar_values(data, s.get("show") or "auto", comp, phase if instant else None)
+    amp, norm = instant_amplitudes(data, comp)
+    clim = instant_range(amp, norm) if instant else _range(vals, symmetric or bool(s.get("symmetric")))
+    if s.get("vmin") is not None or s.get("vmax") is not None:
+        clim = (float(s["vmin"]) if s.get("vmin") is not None else clim[0],
+                float(s["vmax"]) if s.get("vmax") is not None else clim[1])
+    frames = Frames(rest, moves, amp if instant else None, norm, clim)   # (not at an instant: its phase 0 only)
+    points = rest + np.real(moves * np.exp(1j * np.deg2rad(phase)))
+    surface = pv_polydata(points, rev.surface.faces)
+    surface["shown"] = np.asarray(vals, float)
+    outline = pv_polydata(points, lines=np.column_stack([np.full(len(rev.outline), 2), rev.outline]).ravel())
+    arrows = None
+    if resolved.component == "vector":                                # arrows: the longest 6 % of the size
+        k = np.arange(0, len(rest), max(1, len(rest) // n_arrows))
+        arrows = Frames(rest[k], moves[k], (0.06 * rev.size / peak) * rev.cartesian[k] * turn)
+    return RevolvedLayers(surface, frames, clim, cmap, q.axis_label(), outline, arrows)
+
+
+def _range(values: np.ndarray, symmetric: bool) -> tuple[float, float]:
+    v = np.asarray(values, float)
+    if symmetric:
+        top = float(np.nanmax(np.abs(v))) or 1.0
+        return -top, top
+    lo, hi = float(np.nanmin(v)), float(np.nanmax(v))
+    return (lo, hi) if hi > lo else (lo, lo + 1.0)
+
+
+def pv_polydata(points: np.ndarray, faces: np.ndarray | None = None, lines: np.ndarray | None = None) -> pv.PolyData:
+    """A pv.PolyData of points with faces or lines (VTK's padded cell arrays)."""
+    import pyvista as pv
+    return pv.PolyData(np.asarray(points, float), faces=faces, lines=lines)
+
+
+@style.styled
+def revolved_view(resolved: Any, size: tuple[int, int] = (900, 700), colorbar: bool = True, cmap: str | None = None,
+                  outline: bool = True) -> View3D:
+    """
+    A resolved 2D axisymmetric displacement (lp.plot.PlotSpec, style revolve [°]) as a View3D (revolved_layers): the
+    structure revolved over that angle and deformed with the field's own azimuthal order m (u_r, u_z ∝ cos mθ,
+    u_θ ∝ sin mθ), coloured by its component and show, its outline (corners, parts' borders, cut faces) and the
+    arrows of component "vector".
+    """
+    layers = revolved_layers(resolved)
     v = View3D(size)
-    v.add(surface, scalars="|u|", clim=(0, 1), colorbar=colorbar, label=r"$|u|/|u|_{max}$",
-          cmap=cmap or style.CMAPS["displacement"], smooth_shading=True)
+    v.add(layers.surface, scalars="shown", clim=layers.clim, colorbar=colorbar, label=layers.label,
+          cmap=cmap or layers.cmap, smooth_shading=True)
+    if outline and layers.outline.n_cells:
+        v.add(layers.outline, color="#202020", line_width=1.0)
+    glyphs = layers.arrow_glyphs(float(resolved.phase))
+    if glyphs is not None and glyphs.n_points:
+        v.add(glyphs, color="#303030")
     v.view("xz", azimuth=35, elevation=25, zoom=1.2)
     return v
 

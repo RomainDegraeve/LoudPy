@@ -15,7 +15,7 @@ SHOWS:
   auto      SPL for a complex pressure, the modulus for another complex value, the value itself otherwise
   abs       modulus |x|                       real, imag   the parts           phase   arg x [°]
   db        20 log10 |x| / 1 (dB re 1 unit)   spl          dB re 20 µPa (a pressure, RMS)
-  instant   Re(x e^{iφ}): the field or curve at a phase of the period (a control 0…345°: play it to animate)
+  instant   Re(x e^{iφ}): the field or curve at a phase of the period (a control 0…359° in 1° steps: play it to animate)
 """
 from __future__ import annotations
 

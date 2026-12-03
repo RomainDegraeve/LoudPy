@@ -24,7 +24,7 @@ an offered choice always resolves and draws.
     spec.to_dict() / PlotSpec.from_dict(…)        plain data, saved with a simulation
 
     PlotSpec(quantity="field", field="p", view="field", style={"show": "instant"})    the pressure at one phase of
-                                     the period: controls f and phase (0…345°: play it to animate)
+                                     the period: controls f and phase (0…359°: play it to animate)
     PlotSpec(quantity="pressure", where={"kind": "plane", …}, view="map")              a pressure map on a plane
     PlotSpec(quantity="displacement", where={"kind": "point", …}, transform="spectrum")    the spectrum of a transient
 """
@@ -33,7 +33,7 @@ from __future__ import annotations
 import contextlib
 import copy
 import dataclasses
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -56,6 +56,7 @@ from loudpy.plot.catalog import (
     transform,
     transforms,
 )
+from loudpy.plot.frames import Frames, instant_amplitudes, instant_range, padded
 from loudpy.plot.where import PARTS, dim_of, is_scene, kinds, places, where  # re-exported
 from loudpy.plot.where import default as default_where
 from loudpy.results.quantities import pretty
@@ -69,7 +70,8 @@ if TYPE_CHECKING:
 
 _CACHE = ResultCache(24)                                         # the last evaluations (weak: results not kept)
 VIEWS = ("curve", "map", "polar", "table", "field", "view3d", "bode", "nyquist", "balloon")
-PHASES = tuple(float(x) for x in range(0, 360, 15))                  # the phase control's values [°]
+PHASES = tuple(float(x) for x in range(360))                      # the phase control's values [°]: 1° steps
+PHASE_MOVIE = 15                                                      # a movie of the phase: a frame every 15°
 PLACE_DIMS = ("s", "angle", "node", "point", "r", "z", "x", "y", "u", "v")
 LABELS = {"f": "frequency", "t": "time", "mode": "mode", "s": "distance", "angle": "angle", "node": "node",
           "run": "run", "phase": "phase", "point": "point", "part": "part", "circuit node": "node",
@@ -136,6 +138,7 @@ class Control:
     index: int = 0
     unit: str = ""
     names: list = dataclasses.field(default_factory=list)    # how each value is said (modes: "170.9 Hz, m = 1")
+    every: int = 1                                           # an animation plays one value in `every` (the phase)
 
     @property
     def numeric(self) -> bool:
@@ -161,7 +164,8 @@ class Control:
         return {"dim": self.dim, "label": self.label, "unit": self.unit, "index": int(self.index),
                 "values": [float(v) if isinstance(v, (float, np.floating)) else
                            int(v) if isinstance(v, (int, np.integer)) else str(v) for v in self.values],
-                "texts": [self.text(i) for i in range(len(self.values))], "numeric": self.numeric}
+                "texts": [self.text(i) for i in range(len(self.values))], "numeric": self.numeric,
+                "every": int(self.every)}
 
 
 def _control(dim, values, index) -> Control:
@@ -227,30 +231,79 @@ class Resolved:
         from loudpy.plot.options import get
         return table_rows(self.shown(), int(get(self.style, "digits")))
 
-    def deformed_points(self, points=None, fraction: float | None = None) -> np.ndarray:
-        """The mesh points moved by the displacement (deform): the instant at the shown phase (show "instant"),
-        else the real part at the phase of the largest displacement; the largest displacement over the period is
-        `fraction` of the drawing's size (style deform_scale, default 0.05), the same scale at every phase."""
+    @property
+    def instant(self) -> bool:
+        """Whether it is drawn at one instant of the period (show "instant", or the structure's of a p+u): the
+        phase control moves the shape and the values."""
+        return self.style.get("show") == "instant" or \
+            (self.structure is not None and self.style.get("structure_show") == "instant")
+
+    def deformation(self, points: np.ndarray | None = None, fraction: float | None = None) -> np.ndarray | None:
+        """The displacement drawn, as complex offsets (n, d) of the points: the points at an instant φ are
+        points + Re(D e^{iφ}) (drawn at one instant: D the displacement itself; else turned to the phase of its
+        largest value, drawn at φ = 0); the largest displacement over the period is `fraction` of the drawing's size
+        (style deform_scale, default 0.05), the same scale at every phase. None: nothing deforms it."""
         u = self.deform
-        pts = np.array(points if points is not None else (u.mesh.coords if u is not None else self.data.mesh.coords),
-                       float)
-        if u is None:
-            return pts
-        U = np.asarray(u.values)
-        if U.ndim == 1:
-            return pts
-        if np.iscomplexobj(U):
-            if self.style.get("show") == "instant":
-                U = np.real(U * np.exp(1j * np.deg2rad(self.phase)))
-            else:
-                j = np.unravel_index(np.argmax(np.abs(U)), U.shape)
-                U = np.real(U * np.exp(-1j * np.angle(U[j])))
-        peak = float(np.abs(np.asarray(u.values)).max()) or 1.0
+        if u is None or np.ndim(u.values) == 1:
+            return None
+        pts = np.asarray(points if points is not None else u.mesh.coords, float)
+        U = np.asarray(u.values).astype(complex)
+        if not self.instant:
+            j = np.unravel_index(np.argmax(np.abs(U)), U.shape)
+            U = U * np.exp(-1j * np.angle(U[j]))
+        peak = float(np.abs(U).max()) or 1.0
         frac = float(fraction if fraction is not None else (self.style.get("deform_scale") or 0.05))
         d = min(pts.shape[1], U.shape[1], u.mesh.dim)
         size = float(max(np.ptp(pts[:, k]) for k in range(d))) or 1.0
-        pts[:, :d] += (frac * size / peak) * U[:, :d]
-        return pts
+        out = np.zeros(pts.shape, complex)
+        out[:, :d] = (frac * size / peak) * U[:, :d]
+        return out
+
+    def deformed_points(self, points: np.ndarray | None = None, fraction: float | None = None) -> np.ndarray:
+        """The mesh points moved by the displacement (deform): the instant at the shown phase (drawn at one
+        instant), else the real part at the phase of the largest displacement (deformation: the same scale at every
+        phase)."""
+        u = self.deform
+        pts = np.array(points if points is not None else (u.mesh.coords if u is not None else self.data.mesh.coords),
+                       float)
+        offsets = self.deformation(pts, fraction)
+        if offsets is None:
+            return pts
+        return pts + np.real(offsets * np.exp(1j * np.deg2rad(self.phase if self.instant else 0.0)))
+
+    def frames(self, points: np.ndarray | None = None) -> Frames | None:
+        """The field's drawing at every phase without resolving again (loudpy.plot.frames): its points at rest
+        (the mesh's, or `points`) moved by its own deformation (a p+u's pressure stays: the structure moves,
+        structure_frames), its values the instant of the component shown, the colour range kept over the period —
+        None when not drawn at one instant (show "instant" of a complex field)."""
+        if self.style.get("show") != "instant" or not display.is_complex(self.data):
+            return None
+        amp, norm = instant_amplitudes(self.data, "magnitude" if self.component == "vector" else self.component)
+        base = padded(np.asarray(points if points is not None else self.data.mesh.coords, float))
+        offsets = self.deformation(base) if self.structure is None else None
+        return Frames(base, offsets, amp, norm, instant_range(amp, norm))
+
+    def structure_shown(self) -> tuple[np.ndarray, Any, str, bool]:
+        """(values, quantity, colormap, symmetric) of the structure drawn on a pressure (field "p+u"), as its own
+        style says: structure_component (default the magnitude) and structure_show (default the modulus; "instant"
+        at the phase shown)."""
+        from loudpy.plot.fields import scalar_values
+        if self.structure is None:
+            raise ResultsError("the structure's colours: a pressure with its structure on top (field \"p+u\")")
+        show_ = self.style.get("structure_show") or "abs"
+        return scalar_values(self.structure, show_, self.style.get("structure_component") or "magnitude",
+                             self.phase if show_ == "instant" else None)
+
+    def structure_frames(self, points: np.ndarray | None = None) -> Frames | None:
+        """The structure of a p+u at every phase (frames): None when it is not drawn at one instant."""
+        if self.structure is None or not self.instant:
+            return None
+        base = padded(np.asarray(points if points is not None else self.structure.mesh.coords, float))
+        moves = self.deformation(base)
+        if self.style.get("structure_show") != "instant" or not display.is_complex(self.structure):
+            return Frames(base, moves)                               # (it moves, its colours stay)
+        amp, norm = instant_amplitudes(self.structure, self.style.get("structure_component") or "magnitude")
+        return Frames(base, moves, amp, norm, instant_range(amp, norm))
 
 
 @dataclass
@@ -431,7 +484,7 @@ class PlotSpec:
     def _phase(self, x, show_, controls) -> float:
         if display.needs_phase(x, show_ or "auto"):
             j = _index(list(PHASES), self.at.get("phase", 0.0))
-            controls.append(_control("phase", PHASES, j))
+            controls.append(dataclasses.replace(_control("phase", PHASES, j), every=PHASE_MOVIE))
             return PHASES[j]
         return 0.0
 
@@ -460,12 +513,15 @@ class PlotSpec:
         if layers and not _layered(res, name):
             raise ResultsError("view 'view3d': a scene's response with its air's pressure kept (solve(…, store=)), "
                                "drawn in layers (a cut, the air's surfaces, the drivers and the walls deformed)")
-        phase = self._phase(f, style.get("show"), controls)
+        structure_show = style.get("structure_show") if name == COUPLED else None
+        phase = self._phase(f, "instant" if structure_show == "instant" else style.get("show"), controls)
         if layers:                                                    # (the drivers' and walls' motion: modal)
             what = f"{f.quantity.label} at {pretty(values[k], unit)}"
             return Resolved(f, "view3d", controls, f"{what}: a cut, the surfaces, the drivers and walls", style,
                             comp, phase, None, None, None, res)
         structure = field_at(res, "u", k) if name == COUPLED else None
+        if structure is not None:
+            _check_structure(structure, style)
         deform = None
         if style.get("deform"):
             if name not in ("u", "v", "a", COUPLED):
@@ -505,9 +561,10 @@ class PlotSpec:
 
     def animate(self, res: Results | SweepResults, dim: str, path: PathLike, fps: float = 6.0,
                 **kwargs: Any) -> PathLike:
-        """Play the control `dim` (every value in turn: the frequencies, the times, the runs, the phase …) into an
-        animation: .gif (Pillow) or .mp4 (ffmpeg from imageio-ffmpeg); each frame is the spec resolved at that value
-        and drawn by Resolved.plot (kwargs: passed to it). Returns the path."""
+        """Play the control `dim` (every value in turn: the frequencies, the times, the runs, the phase — one value
+        in the control's `every`: a frame every 15° of the phase) into an animation: .gif (Pillow) or .mp4 (ffmpeg
+        from imageio-ffmpeg); each frame is the spec resolved at that value and drawn by Resolved.plot (kwargs:
+        passed to it). Returns the path."""
         import matplotlib.pyplot as plt
         from matplotlib import animation
 
@@ -528,10 +585,30 @@ class PlotSpec:
                 spec.resolve(res).plot(ax=axes, **kwargs)
                 axes.set_title(f"{c.label} = {c.text(i)}", fontsize=10)
                 return []
-            anim = animation.FuncAnimation(fig, draw, frames=len(c.values), blit=False)
+            anim = animation.FuncAnimation(fig, draw, frames=range(0, len(c.values), c.every), blit=False)
             anim.save(str(path), writer=_movie_writer(path, fps))
             plt.close(fig)
         return path
+
+
+def _structure_options(u: Any, style: dict) -> dict:
+    """The choices of a p+u's structure colours: structure_component, structure_show (those of the component)."""
+    comps = [c for c in display.components(u) if c != "vector"]
+    c = style.get("structure_component") or "magnitude"
+    shows = [x for x in shows_for(u, c if c in comps else "magnitude") if x not in ("auto", "spl")]
+    return {"structure_component": comps, "structure_show": shows}
+
+
+def _check_structure(u: Any, style: dict) -> None:
+    """The structure's own colours (a p+u): a component of its displacement (or the magnitude) and a show that
+    applies to it."""
+    comp = style.get("structure_component") or "magnitude"
+    o = _structure_options(u, style)
+    if comp not in o["structure_component"]:
+        raise ResultsError(f"structure_component {comp!r}: the structure's choices are {o['structure_component']}")
+    shows = o["structure_show"]
+    if (style.get("structure_show") or "abs") not in shows:
+        raise ResultsError(f"structure_show {style.get('structure_show')!r} does not apply here: shows {shows}")
 
 
 # ── what applies: views, shows, every setting ────────────────────────────────
@@ -611,7 +688,8 @@ def options(res, spec: dict | PlotSpec) -> dict:
         quantity, field (quantity "field"), where (the kinds of place) and places (named parts, kind "on"),
         transform, component, show, view, axes (the dimensions a view can plot); a field: deform (a displacement
         moves it), revolve (a 2D displacement seen revolved in 3D), orders (modes of several azimuthal orders: the
-        orders style "order" picks from).
+        orders style "order" picks from), structure_component and structure_show (a 2D p+u: the structure's own
+        colours).
     A setting that does not apply has no key. Choices of a setting depend on those before it (in that order), so a
     program fills a form top to bottom with them.
     """
@@ -623,32 +701,7 @@ def options(res, spec: dict | PlotSpec) -> dict:
         return out
     q = QUANTITIES[s.quantity]
     if s.quantity == "field":
-        out["field"] = fields(run)
-        if len(orders_of(run)) > 1:
-            out["orders"] = orders_of(run)                            # (style "order": the modes of one order)
-            if (s.style or {}).get("order") not in (None, ""):
-                with contextlib.suppress(ResultsError):
-                    run = of_order(run, s.style["order"])
-        k = _index(list(np.asarray(run.values)), s.at.get(_axis(run)[0]))
-        name = s.field if s.field in out["field"] else out["field"][0]
-        try:
-            f = field_at(run, name, k)
-        except Exception:
-            if STRICT[0]:
-                raise
-            return out
-        comp = PlotSpec._component(f, s.component or None) if (not s.component or s.component in
-                                                                display.components(f)) else None
-        if display.components(f):
-            out["component"] = display.components(f)
-        out["show"] = shows_for(f, comp)
-        out["view"] = ["view3d"] if is_scene(run) and name == COUPLED else \
-            ["field"] + (["view3d"] if _layered(run, name) else [])
-        out["deform"] = name in ("u", "v", "a", COUPLED)
-        out["revolve"] = f.mesh.dim == 2 and name in ("u", "v", "a")  # (style "revolve": seen in 3D)
-        if f.mesh.dim == 3:
-            out["where"] = ["plane"]                                  # (optional: a cut through the 3D field)
-        return out
+        return _field_options(run, s, out)
     if q.where and kinds(run, q.reads):                               # (a single part: no place to choose)
         out["where"] = kinds(run, q.reads)
         if "on" in out["where"]:
@@ -675,6 +728,61 @@ def options(res, spec: dict | PlotSpec) -> dict:
     return out
 
 
+def _field_options(run: Any, s: PlotSpec, out: dict) -> dict:
+    """options() of quantity "field": the fields, component, show, view, deform, revolve, orders and a p+u's
+    structure colours."""
+    out["field"] = fields(run)
+    if len(orders_of(run)) > 1:
+        out["orders"] = orders_of(run)                            # (style "order": the modes of one order)
+        if (s.style or {}).get("order") not in (None, ""):
+            with contextlib.suppress(ResultsError):
+                run = of_order(run, s.style["order"])
+    k = _index(list(np.asarray(run.values)), s.at.get(_axis(run)[0]))
+    name = s.field if s.field in out["field"] else out["field"][0]
+    try:
+        f = field_at(run, name, k)
+    except Exception:
+        if STRICT[0]:
+            raise
+        return out
+    comp = PlotSpec._component(f, s.component or None) if (not s.component or s.component in
+                                                            display.components(f)) else None
+    if display.components(f):
+        out["component"] = display.components(f)
+    out["show"] = shows_for(f, comp)
+    out["view"] = ["view3d"] if is_scene(run) and name == COUPLED else \
+        ["field"] + (["view3d"] if _layered(run, name) else [])
+    out["deform"] = name in ("u", "v", "a", COUPLED)
+    if name == COUPLED and not is_scene(run):                      # (the structure's own colours)
+        out.update(_structure_options(field_at(run, "u", k), s.style or {}))
+    out["revolve"] = f.mesh.dim == 2 and name in ("u", "v", "a")  # (style "revolve": seen in 3D)
+    if f.mesh.dim == 3:
+        out["where"] = ["plane"]                                  # (optional: a cut through the 3D field)
+    return out
+
+
+def _field_specs(run: Any, name: str) -> Iterator[dict]:
+    """every_spec of one field: each component and show, deformed, revolved in 3D (arrows for "vector"), a p+u's
+    structure colours, the modes of one order, a cut of a 3D field."""
+    fbase = {"quantity": "field", "field": name, "view": "field"}
+    o = options(run, fbase)
+    for comp in o.get("component") or [None]:
+        for sh in shows_for(field_at(run, name, 0), comp):
+            spec = {**fbase, **({"component": comp} if comp else {}), "style": {"show": sh}}
+            yield spec
+            if o.get("deform") and comp in (None, "magnitude", "vector"):
+                yield {**spec, "style": {"show": sh, "deform": True}}
+            if o.get("revolve") and (sh in ("auto", "instant") if comp != "vector" else sh == "auto"):
+                yield {**spec, "style": {"show": sh, "revolve": 270.0}}      # (seen in 3D; "vector": arrows)
+            for ss in o.get("structure_show", []) if sh == "auto" and comp is None else ():
+                yield {**spec, "style": {"show": sh, "deform": True, "structure_show": ss,
+                                         "structure_component": o["structure_component"][0]}}
+            for m in o.get("orders", [])[1:2] if comp in (None, "magnitude") and sh == "auto" else ():
+                yield {**spec, "style": {"show": sh, "order": m}}           # (one order's modes)
+            if "plane" in o.get("where", []):
+                yield {**spec, "where": default_where(run, "plane", "p")}
+
+
 def every_spec(res, places_per_kind: int = 1):
     """Every spec these results offer (default places): each quantity at each kind of place, each transform,
     component, show and view, and each field with each component, show and deform (and revolved in 3D, the modes of
@@ -684,20 +792,7 @@ def every_spec(res, places_per_kind: int = 1):
         q = QUANTITIES[qname]
         if qname == "field":
             for name in fields(run):
-                fbase = {"quantity": "field", "field": name, "view": "field"}
-                o = options(run, fbase)
-                for comp in o.get("component") or [None]:
-                    for sh in shows_for(field_at(run, name, 0), comp):
-                        spec = {**fbase, **({"component": comp} if comp else {}), "style": {"show": sh}}
-                        yield spec
-                        if o.get("deform") and comp in (None, "magnitude", "vector"):
-                            yield {**spec, "style": {"show": sh, "deform": True}}
-                        if o.get("revolve") and comp in (None, "magnitude") and sh in ("auto", "instant"):
-                            yield {**spec, "style": {"show": sh, "revolve": 270.0}}      # (seen in 3D)
-                        for m in o.get("orders", [])[1:2] if comp in (None, "magnitude") and sh == "auto" else ():
-                            yield {**spec, "style": {"show": sh, "order": m}}           # (one order's modes)
-                        if "plane" in o.get("where", []):
-                            yield {**spec, "where": default_where(run, "plane", "p")}
+                yield from _field_specs(run, name)
             continue
         wheres = [default_where(run, k, q.reads) for k in kinds(run, q.reads)] if q.where else [None]
         for w in wheres or [None]:                                    # (a single part, e.g. a 2D model's driver)

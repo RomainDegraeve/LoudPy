@@ -97,7 +97,7 @@ def scalar_values(f, show, component=None, phase=None):
         return vals, shown.quantity, style.DIVERGING, True
     if s == "db":
         return vals, shown.quantity, style.CMAPS.get("level", "magma"), False
-    kind = "spl" if f.name == "p" else "displacement"
+    kind = "spl" if display.is_pressure(f) else "displacement"
     return vals, shown.quantity, style.CMAPS.get(kind, "viridis"), False
 
 

@@ -271,10 +271,13 @@ def _field(resolved, ax, s, **kwargs):
                     colorbar=bool(opts.get(s, "colorbar")), title=s.get("title") or None,
                     component=comp if comp != "vector" else "magnitude", phase=phase,
                     arrows=comp == "vector", **vals_kw, **kwargs)
-    if structure is not None:                                        # p+u: the structure on top, coloured by |u|
-        plot.field(structure, show="abs", ax=ax, points=points, mirror=bool(opts.get(s, "mirror")), outline=True,
-                   colorbar=False, title=s.get("title") or None, component="magnitude",
-                   cmap=lstyle.CMAPS["displacement"], range_db=None)
+    if structure is not None:                                        # p+u: the structure on top, its own colours
+        sshow = opts.get(s, "structure_show")
+        scmap = None if opts.get(s, "structure_cmap") == "auto" else opts.get(s, "structure_cmap")
+        plot.field(structure, show=sshow, ax=ax, points=points, mirror=bool(opts.get(s, "mirror")), outline=True,
+                   colorbar=bool(opts.get(s, "structure_colorbar")), title=s.get("title") or None,
+                   component=opts.get(s, "structure_component"), cmap=scmap, range_db=None,
+                   phase=resolved.phase if sshow == "instant" else None)
     return ax
 
 

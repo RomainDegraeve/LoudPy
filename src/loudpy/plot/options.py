@@ -15,7 +15,8 @@ What they cover (plot settings of commercial FE software, ParaView display prope
   colours   colormap (+ reversed), colour range (vmin / vmax, symmetric about 0, a dB range), colour scale (log),
             discrete bands (levels), isolines (contours), colour bar
   fields    deformed shape (+ scale), element edges, region outlines; a 3D field cut, sliced or on its surfaces;
-            a 2D displacement revolved in 3D (revolve [°], with each mode's azimuthal order); modes of one order
+            a 2D displacement revolved in 3D (revolve [°], with each mode's azimuthal order); modes of one order;
+            a p+u's structure coloured on its own (structure_component, structure_show, structure_cmap, its bar)
   polar     zero direction, clockwise
   table     digits
 """
@@ -116,6 +117,14 @@ STYLE_OPTIONS: tuple[Option, ...] = (
            "a 2D axisymmetric displacement (u, v, a) seen in 3D: the structure revolved over this angle [°] (1 … "
            "360) and deformed as its azimuthal order m says (u_r, u_z ∝ cos mθ, u_θ ∝ sin mθ); empty: the r–z "
            "section"),
+    Option("structure_component", "choice", "magnitude", ("magnitude", "r", "z", "theta"), ("field",),
+           "a pressure with its structure on top (p+u): the component of the displacement colouring the structure"),
+    Option("structure_show", "choice", "abs", ("abs", "real", "imag", "phase", "db", "instant"), ("field",),
+           "p+u: what of the structure's displacement is coloured — its modulus, real or imaginary part, phase, "
+           "level, or the instant at the phase shown (play the phase: the structure moves and its colours with it)"),
+    Option("structure_cmap", "choice", "auto", CMAPS, ("field",), "p+u: the structure's colormap (auto: "
+           "displacement viridis, signed values RdBu_r)"),
+    Option("structure_colorbar", "bool", True, (), ("field",), "p+u: the structure's own colour bar"),
     Option("order", "number", None, (), ("field",),
            "modes of several azimuthal orders: only the modes of order m (empty: every order)"),
     # a scene in layers (view "view3d")

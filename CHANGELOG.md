@@ -5,6 +5,24 @@ versions follow [Semantic Versioning](https://semver.org/) (0.x: the API may sti
 
 ## [Unreleased]
 
+- **The phase of an instant in 1° steps, and frames without resolving again.** The phase control of a field or curve
+  drawn at one instant (`show="instant"`) has 360 values (it had 24, every 15°); a movie of it still takes a frame
+  every 15° (`Control.every`, used by `PlotSpec.animate`). `Resolved.frames()` (new `loudpy.plot.frames`) keeps the
+  drawing's complex amplitudes once and gives the points and values of any phase as cos φ · Re x − sin φ · Im x — the
+  spec resolved at that phase, in a colour range kept over the period — so a player shows several frames a second
+  (each frame re-read the result, rebuilt the grid and rescaled its colours, so a standing pattern looked still).
+  `Resolved.deformation()`: the deformation as complex offsets (`deformed_points` is built on it).
+- **A p+u's structure has its own colours.** Style options `structure_component`, `structure_show` (`instant`: the
+  phase control moves the structure and its colours whatever the pressure shows), `structure_cmap`,
+  `structure_colorbar`; `Resolved.structure_shown()` / `structure_frames()`. It was always the modulus |u| in
+  viridis, without a colour bar.
+- **The structure revolved in 3D is coloured as asked and drawn with its outline.** `view3d.revolved_layers` (used by
+  `revolved_view` and the interface) colours it by the component (r, z, theta, the magnitude; `vector`: arrows) and
+  show (modulus, real, imaginary, phase, dB, instant), in a range kept over the period; it draws a circle at each
+  corner of the section and where two parts meet, and the outline of the cut faces. It was always |u| / |u|max (the
+  colour rescaled at each phase, so an instant looked still), with no edges. `results.surfaces.revolved` keeps the
+  revolved displacement as complex amplitudes; `revolve` is built on it (unchanged).
+
 - **A study's `output=` field offers only `lp.Output`, its `remesh=` only `lp.PerWavelength`.** Both blocks were in
   one schema section (`study_options`), so a form's Output field offered PerWavelength (and Remesh offered Output):
   chosen, the run raised "output= takes an lp.Output, got PerWavelength". The sections are now `study_output` and

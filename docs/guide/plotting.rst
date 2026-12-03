@@ -143,7 +143,8 @@ Every spec is resolved by the same steps, whatever the results (modes, frequency
 3. **component** of a vector — ``"r"``, ``"z"``, ``"theta"`` (``"x"``, ``"y"``, ``"z"`` in 3D), ``"magnitude"`` (its
    length) or ``"vector"`` (all of them: a curve each, arrows on a field);
 4. **show** (:mod:`loudpy.plot.display`) — ``abs``, ``real``, ``imag``, ``phase``, ``db`` (dB re 1 unit), ``spl``
-   (a pressure only), ``instant`` (Re(x e^{iφ}): a phase control 0…345°, the rolling phase), ``auto``;
+   (a pressure only), ``instant`` (Re(x e^{iφ}): a phase control 0…359° in 1° steps, the rolling phase; a movie of
+   it takes a frame every 15°), ``auto``;
 5. **view** — among those the data's dimensions allow (curve, table, map, polar, balloon, Bode, Nyquist, field; a
    scene's pressure also ``view3d``: the scene in layers — the SPL on a cut through the air and on its surfaces, the
    drivers deformed, the elastic walls deformed and coloured by their normal displacement, styles ``cut``
@@ -172,8 +173,20 @@ only these choices offers nothing that fails.
    P(quantity="field", field="p", where={"kind": "plane", ...})  # a 3D scene's pressure field cut by a plane
    lp.plot.spec.options(res, {"quantity": "displacement"})     # {"where": [...], "component": [...], "show": [...]}
 
-Field ``"p+u"`` (2D results with both fields) draws the pressure in the air with the structure on top, coloured by
-``|u|`` and deformed with ``deform``; it is framed on the structure. A plane place on a 3D field cuts its view.
+Field ``"p+u"`` (2D results with both fields) draws the pressure in the air with the structure on top, deformed with
+``deform``; it is framed on the structure. The structure has its own colours: ``structure_component`` (``magnitude``,
+``r``, ``z``), ``structure_show`` (``abs`` by default, ``real``, ``imag``, ``phase``, ``db``, ``instant``: the phase
+control then moves it and its colours, whatever the pressure shows), ``structure_cmap`` and its own colour bar
+(``structure_colorbar``). A plane place on a 3D field cuts its view.
+
+The structure revolved in 3D (``style={"revolve": 270}``, a 2D displacement) is coloured by the component and show
+asked (``"vector"``: the magnitude with arrows), with its outline drawn — a circle at each corner of the section and
+where two parts meet, and the outline of the cut faces — so its shape reads even at rest.
+
+Drawn at one instant, a field keeps its complex amplitudes: ``Resolved.frames()`` (and ``structure_frames()``,
+``view3d.revolved_layers(…).frames``) give the points and values of any phase without resolving again
+(:mod:`loudpy.plot.frames`: a frame is cos φ · Re x − sin φ · Im x) —
+what a player needs to show several frames a second; the colour range is the one of the whole period.
 
 Ready-made plots and exports
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~

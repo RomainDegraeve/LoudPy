@@ -310,7 +310,7 @@ def test_modes_of_one_order_revolved_in_3d(kinds, tmp_path):
         out = PlotSpec(quantity="field", field="u", style={"order": order, "revolve": 360.0}).resolve(m)
         assert out.deform is not None and out.deform.meta["order"] == order
         surf = revolved_view(out).items[0][0]
-        u = np.asarray(surf.point_data["|u| [m]"]).reshape(-1, 73)          # (rows: boundary nodes; columns: θ)
+        u = np.asarray(surf.point_data["shown"]).reshape(-1, 73)            # (rows: boundary nodes; columns: θ)
         spread[order] = float(np.max(np.std(u, axis=1)) / np.max(u))
     assert spread[0] < 1e-9 and spread[1] > 0.1, spread
     path = tmp_path / "revolved.png"
@@ -321,6 +321,87 @@ def test_modes_of_one_order_revolved_in_3d(kinds, tmp_path):
             PlotSpec(quantity="field", field="u", style=bad).resolve(m)
     with pytest.raises(lp.errors.ResultsError, match="revolve"):
         PlotSpec(quantity="field", field="p", style={"revolve": 90.0}).resolve(kinds["voltage"])
+
+
+def test_a_frame_at_any_phase_is_the_spec_resolved_there(kinds):
+    """A player's frames (Resolved.frames, loudpy.plot.frames): the points and values of a field drawn at one instant,
+    computed for any phase from the complex amplitudes kept once, are what resolving the spec at that phase draws —
+    the deformed shape and the values, a component or the magnitude — in a colour range kept over the period."""
+    v = kinds["voltage"]
+    for comp in ("r", "magnitude"):
+        spec = PlotSpec(quantity="field", field="u", component=comp, style={"show": "instant", "deform": True})
+        frames = spec.resolve(v).frames()
+        assert frames is not None and frames.moves is not None
+        lo, hi = frames.clim
+        for phase in (0.0, 37.0, 200.0):
+            spec.at["phase"] = phase
+            out = spec.resolve(v)
+            points, values = frames.at(phase)
+            assert np.allclose(points[:, :2], out.deformed_points(), atol=1e-12)
+            assert np.allclose(values, np.asarray(out.shown().values, float), atol=1e-12 * max(abs(hi), 1.0))
+            assert lo <= float(np.min(values)) + 1e-12 and float(np.max(values)) <= hi + 1e-12
+        assert (lo, hi) == ((0.0, hi) if comp == "magnitude" else (-hi, hi))
+    assert PlotSpec(quantity="field", field="u", style={"show": "abs"}).resolve(v).frames() is None
+    assert PlotSpec(quantity="field", field="p", style={"show": "instant"}).resolve(v).control("phase").every == 15
+
+
+def test_a_revolved_shape_at_any_phase_with_its_outline(kinds):
+    """A 2D displacement revolved in 3D (view3d.revolved_layers): coloured by the component and show asked, its frame
+    at any phase is the spec resolved there; its outline circles the meridian's corners and draws the cut faces;
+    component "vector" adds arrows."""
+    from loudpy.plot.view3d import revolved_layers
+    v = kinds["voltage"]
+    spec = PlotSpec(quantity="field", field="u", component="z", style={"show": "instant", "revolve": 270.0})
+    layers = revolved_layers(spec.resolve(v))
+    assert layers.cmap == lp.plot.style.DIVERGING and layers.clim[0] == -layers.clim[1]
+    for phase in (0.0, 123.0):
+        spec.at["phase"] = phase
+        now = revolved_layers(spec.resolve(v))
+        points, values = layers.frames.at(phase)
+        assert np.allclose(points, now.surface.points, atol=1e-12)
+        assert np.allclose(values, now.surface["shown"], atol=1e-12 * layers.clim[1])
+        assert np.allclose(now.outline.points, now.surface.points)               # (the outline moves with it)
+    rings = revolved_layers(PlotSpec(quantity="field", field="u", style={"revolve": 360.0}).resolve(v)).outline
+    cut = layers.outline
+    assert 0 < rings.n_cells < cut.n_cells                              # (270°: the cut faces' outline too)
+    shows = {sh: revolved_layers(PlotSpec(quantity="field", field="u", component="r",
+                                          style={"show": sh, "revolve": 90.0}).resolve(v)).surface["shown"]
+             for sh in ("abs", "real", "imag")}
+    assert np.min(shows["abs"]) >= 0 and np.min(shows["real"]) < 0 and not np.allclose(shows["real"], shows["imag"])
+    arrows = revolved_layers(PlotSpec(quantity="field", field="u", component="vector",
+                                      style={"revolve": 90.0}).resolve(v))
+    assert arrows.arrows is not None and arrows.arrow_glyphs().n_points > 0
+
+
+def test_the_structure_of_a_p_u_has_its_own_colours(kinds):
+    """A pressure with its structure on top (field "p+u"): the structure is coloured as its own options say
+    (structure_component, structure_show), "instant" gives a phase control even with the pressure's SPL, its frames
+    are the spec resolved there, and a choice that does not apply is refused with the choices."""
+    v = kinds["voltage"]
+    o = options(v, {"quantity": "field", "field": "p+u"})
+    assert "r" in o["structure_component"] and "instant" in o["structure_show"]
+    spec = PlotSpec(quantity="field", field="p+u", style={"deform": True, "structure_show": "instant",
+                                                          "structure_component": "z"})
+    out = spec.resolve(v)
+    assert out.control("phase") is not None and out.instant
+    frames = out.structure_frames()
+    for phase in (0.0, 75.0):
+        spec.at["phase"] = phase
+        now = spec.resolve(v)
+        points, values = frames.at(phase)
+        assert np.allclose(points[:, :2], now.deformed_points(), atol=1e-12)
+        assert np.allclose(values, now.structure_shown()[0], atol=1e-12 * frames.clim[1])
+    both = PlotSpec(quantity="field", field="p+u", style={"show": "instant", "deform": True})
+    pressure = both.resolve(v).frames()                              # (the air does not move with the structure)
+    assert pressure.moves is None and len(pressure.base) == len(both.resolve(v).data.mesh.coords)
+    both.at["phase"] = 140.0
+    assert np.allclose(pressure.at(140.0)[1], both.resolve(v).shown().values, atol=1e-9 * pressure.clim[1])
+    plain = PlotSpec(quantity="field", field="p+u").resolve(v)
+    assert plain.control("phase") is None and plain.structure_frames() is None
+    assert np.min(plain.structure_shown()[0]) >= 0                     # (default: the modulus of the magnitude)
+    for bad in ({"structure_component": "vector"}, {"structure_show": "spl"}):
+        with pytest.raises(lp.errors.ResultsError, match="structure_"):
+            PlotSpec(quantity="field", field="p+u", style=bad).resolve(v)
 
 
 def test_exports_of_any_data_and_field(kinds, tmp_path):

@@ -186,7 +186,10 @@ Plotting
    :members: prepare, draw, table_rows
 
 .. automodule:: loudpy.plot.view3d
-   :members: tet_grid, tri_surface, clip, isolines, edges, dashed, colorbars_for
+   :members: tet_grid, tri_surface, clip, isolines, edges, dashed, colorbars_for, revolved_layers, RevolvedLayers
+
+.. automodule:: loudpy.plot.frames
+   :members: Frames, instant_amplitudes, instant_range
 
 .. automodule:: loudpy.plot.style
    :members: use, reset, context, figure, frequency_axis, tidy, label_panels, save, pdf_pages
