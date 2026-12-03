@@ -107,6 +107,11 @@ whose parametrized tests go one parameter per work unit (their module fixtures m
 scratch folder (``tests/.cache/gw0`` …), the workers hand their verification records to the main process, which
 writes the record and the GitHub annotations once.
 
+No test depends on the order the tests run in: every test must leave the global state as it found it (the working
+folder, loudpy's module switches, the blocks registered in ``lp.schema``, numpy's error handling, ``LOUDPY_``
+variables — an autouse guard in ``tests/conftest.py`` fails the test that changed them), and ``pytest --shuffle SEED``
+runs the files, and the tests inside each file, in a random order (the same seed, the same order).
+
 Python good practice is enforced by ruff's rules in ``pyproject.toml`` — bugbear (likely bugs, ``zip`` without
 ``strict=``), type annotations, simplifications and comprehensions, pathlib rather than ``os.path``, pylint's errors
 and warnings, a broad ``except`` that must say why (``# noqa: BLE001  (reason)``), ruff's own rules — with the noise

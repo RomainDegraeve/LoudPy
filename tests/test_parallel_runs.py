@@ -1,7 +1,8 @@
 """
 The suite in parallel (pytest -n, pytest-xdist: what tools/check.sh --full runs): a run in several processes keeps
 what a run in one keeps — every verification record with its test's outcome, one annotation per failing test on
-GitHub Actions — and its workers never share a scratch file.
+GitHub Actions — and its workers never share a scratch file. No test depends on the order they run in: --shuffle
+SEED runs them in a random order, and a test that leaves the global state changed fails (tests/conftest.py).
 
 The tests marked `inner` run only inside the pytest that test_a_parallel_run_keeps_every_record starts.
 """
@@ -73,3 +74,29 @@ def test_a_parallel_run_keeps_every_record(tmp_path):
     assert None not in workers
     assert len({s["cache"] for s in seen}) == len(workers)
     assert all(Path(s["cache"]).name == s["worker"] for s in seen)
+
+
+def test_the_order_is_shuffled_by_file_and_the_global_state_watched(monkeypatch):
+    """--shuffle: one seed, one order; every test kept, each file's tests together (its module fixtures made once).
+    The guard's state sees a module switch changed (a test leaving it so fails in its teardown)."""
+    from conftest import _global_state, _shuffle
+    from loudpy.plot import catalog
+
+    class Item:
+        def __init__(self, nodeid: str) -> None:
+            self.nodeid = nodeid
+
+    items = [Item(f"tests/test_{f}.py::test_{i}") for f in "abcd" for i in range(5)]
+    first, again, other = list(items), list(items), list(items)
+    _shuffle(first, 7)
+    _shuffle(again, 7)
+    _shuffle(other, 8)
+    assert first == again and first not in (items, other)
+    assert sorted(map(id, first)) == sorted(map(id, items))
+    files = [x.nodeid.split("::")[0] for x in first]
+    assert files == sorted(files, key=files.index), "a file's tests run together"
+    before = _global_state()
+    monkeypatch.setattr(catalog, "STRICT", [True])
+    monkeypatch.setenv("LOUDPY_SOMETHING", "1")
+    after = _global_state()
+    assert {k for k in before if before[k] != after[k]} == {"plot.catalog.STRICT", "LOUDPY_ variables"}

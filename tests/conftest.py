@@ -12,6 +12,9 @@ the model, results and plotting layers.
                                   the same, in 4 processes (pytest-xdist; each test file runs whole in one of them,
                                   its module fixtures computed once — the files of SPREAD by parameter): what
                                   tools/check.sh --full runs
+    pytest --shuffle 7            the test files in a random order (seed 7), the tests in a random order inside
+                                  each file (its module fixtures stay one): a test that needs another to run first
+                                  fails; with the guard below (every test leaves the global state as it found it)
     pytest --update-reference     (re)write the reference files from the current code
     pytest --slow --verification-report docs/guide/verification_report.rst
                                   write the verification report from the numbers the tests measured
@@ -45,6 +48,8 @@ def pytest_addoption(parser):
                      help="also run the slow tests (3D coupling)")
     parser.addoption("--browser", action="store_true", default=False,
                      help="also run the browser tests (the interface in headless Chromium, Playwright)")
+    parser.addoption("--shuffle", type=int, default=None, metavar="SEED",
+                     help="run the test files, and the tests inside each, in a random order (this seed)")
     parser.addoption("--verification-report", default=None, metavar="PATH",
                      help="write the verification report (reStructuredText) from the measured numbers")
 
@@ -57,6 +62,8 @@ def pytest_configure(config):
 
 
 def pytest_collection_modifyitems(config, items):
+    if config.getoption("--shuffle") is not None:
+        _shuffle(items, config.getoption("--shuffle"))
     if not config.getoption("--browser"):
         skip_browser = pytest.mark.skip(reason="browser test: run with --browser")
         for item in items:
@@ -68,6 +75,47 @@ def pytest_collection_modifyitems(config, items):
     for item in items:
         if "slow" in item.keywords:
             item.add_marker(skip)
+
+
+def _shuffle(items: list, seed: int) -> None:
+    """The files in a random order, the tests of each file in a random order (in place; one seed: the same order)."""
+    import random
+    rng = random.Random(seed)
+    files: dict = {}
+    for item in items:
+        files.setdefault(item.nodeid.split("::")[0], []).append(item)
+    order = list(files)
+    rng.shuffle(order)
+    for name in order:
+        rng.shuffle(files[name])
+    items[:] = [item for name in order for item in files[name]]
+
+
+def _global_state() -> dict:
+    """What a test must leave as it found it: the working folder, loudpy's module switches (strict plotting, the
+    lazy-reading threshold), the building blocks registered in lp.schema, numpy's error handling, LOUDPY_ variables."""
+    import numpy as np
+
+    from loudpy import schema
+    from loudpy.plot import catalog
+    from loudpy.results import schema as results_schema
+    return {"working folder": Path.cwd(), "plot.catalog.STRICT": list(catalog.STRICT),
+            "results.schema.LAZY_ELEMENTS": results_schema.LAZY_ELEMENTS,
+            "schema blocks": sorted(schema._CATALOG) if schema._CATALOG is not None else None,
+            "numpy error handling": np.geterr(),
+            "LOUDPY_ variables": {k: v for k, v in os.environ.items() if k.startswith("LOUDPY_")}}
+
+
+@pytest.fixture(autouse=True)
+def _leaves_the_global_state():
+    """A test that changes the global state and leaves it so makes the tests after it pass or fail by their order
+    (monkeypatch, a context manager, or schema.unregister undo it)."""
+    before = _global_state()
+    yield
+    after = _global_state()
+    changed = [f"{k}: {before[k]!r} → {after[k]!r}" for k in before
+               if before[k] != after[k] and not (k == "schema blocks" and before[k] is None)]
+    assert not changed, "the test left the global state changed: " + "; ".join(changed)
 
 
 @pytest.fixture(scope="session", autouse=True)

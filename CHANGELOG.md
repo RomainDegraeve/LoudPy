@@ -5,6 +5,10 @@ versions follow [Semantic Versioning](https://semver.org/) (0.x: the API may sti
 
 ## [Unreleased]
 
+- **Tests: none depends on the order they run in (H4).** Every test must leave the global state as it found it — the
+  working folder, loudpy's module switches (strict plotting, the lazy-reading threshold), the blocks registered in
+  `lp.schema`, numpy's error handling, `LOUDPY_` variables: an autouse guard in `tests/conftest.py` fails the test
+  that changed them; `pytest --shuffle SEED` runs the files, and the tests inside each file, in a random order.
 - **3D scene views played over frequency: 15× faster a frame, a third less memory (V4).** A frame of a scene's 3D
   view read every driver's modes from the file again, evaluated each driver's motion three times (by an einsum
   that loops over modes × nodes × angles), rebuilt the outline of the cut (a line per dash) and the scene's bounds,
