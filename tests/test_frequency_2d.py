@@ -213,11 +213,11 @@ def test_named_circuits_and_parameters(mesh_dir, tmp_path):
     runs = sweep.solve(freqs).results
     np.testing.assert_allclose(runs[1].voltage("c").values,
                                lp.FrequencyResponse(model, drive=xo(800.0, 1.0)).solve(freqs).voltage("c").values,
-                               rtol=1e-9)
+                               rtol=TWO_SOLVES)
     assert runs[1].model.parameters == {"fc": 800.0, "r": 1.0}
     every = lp.Sweep(lp.FrequencyResponse(model, drive=xo(lp.P("fc"), lp.P("r"))), "fc", [400.0, 800.0],
                      redrive=False).solve(freqs).results                          # solved again: the same
-    np.testing.assert_allclose(runs[1].voltage("c").values, every[1].voltage("c").values, rtol=1e-9)
+    np.testing.assert_allclose(runs[1].voltage("c").values, every[1].voltage("c").values, rtol=TWO_SOLVES)
 
 
 def test_sweep_by_redrive_and_its_limits(mesh_dir):
@@ -234,7 +234,7 @@ def test_sweep_by_redrive_and_its_limits(mesh_dir):
     runs = sweep.solve(freqs).results
     direct = lp.FrequencyResponse(model, drive=lp.Voltage(v["u"], motor=Semi(Re=v["Re"], Bl=9.0, Le=v["Le"],
                                                                              n=v["n"])))      # the run's motor
-    np.testing.assert_allclose(runs[1].impedance().values, direct.solve(freqs).impedance().values, rtol=1e-9)
+    np.testing.assert_allclose(runs[1].impedance().values, direct.solve(freqs).impedance().values, rtol=TWO_SOLVES)
     ok, why = lp.Sweep(lp.FrequencyResponse(model, drive=drive), "eta", [0.01, 0.02]).electrical_only()
     assert not ok and "not values of the circuit" in why
     model.regions[0].mesh_size = lp.P("bl") * 1e-4                                  # (the structure now uses it too)
