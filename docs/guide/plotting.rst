@@ -245,6 +245,33 @@ Examples: the ``PLOTS`` of every ``examples/*/run.py`` — SPL on an axis, polar
 through a cabinet and at ear height in a room, instant pressure fields, p+u, mode shapes with arrows, a spectrum of a
 transient, and their exports (CSV, VTU).
 
+A simulation's report
+~~~~~~~~~~~~~~~~~~~~~
+
+:func:`lp.report(doc) <loudpy.reporting.report>` writes a simulation's report: one HTML file, self-contained and
+readable offline (``<folder>/exports/<name>_report.html``), from its document and the newest result of each study —
+
+- the key numbers: each azimuthal order's first mode, the impedance's peak and the minimum above it, the mass of the
+  parts;
+- the model: its 2D section drawn three times (the parts, the boundaries, the whole domain with its air), the parts
+  (material, damping, element size, elements, mass), the materials as the solve read them (ρ, E, ν, c, damping, the
+  parts using each, the library's source), the boundaries, the meshes (per band of a remeshed sweep: the largest
+  edge against the wavelength at the band's top);
+- the drive (each circuit's parts and values), the studies (settings, result file, how long the solve took and when
+  it ran: ``meta["solve_seconds"]``, ``meta["solved_at"]``, recorded by every study's solve), every mode found;
+- every plot the document keeps, in its order: drawn once, or at each stop of its sliders — the first ``frames``
+  modes, the frequencies nearest the 1/3-octave band centres, a time or a run evenly spread; a curve shown at an
+  instant (``"show": "instant"``) has a second slider, its phase (every 30°), and keeps its range over the period.
+
+The figures are fixed views (no 3D model in the page), each a vector image (SVG; a mesh, a field or a surface drawn
+inside it as a picture at ``dpi``), compressed in the file and unpacked by the page: a few MB for twenty plots with
+their sliders. Printed (the browser's *Save as PDF*), the sliders are unrolled into their pictures.
+
+.. code-block:: python
+
+   lp.report("sims/tweeter")                                      # the folder holding tweeter.loudpy.json
+   lp.report(doc, "tweeter_report.html", frames=12, dpi=200)
+
 How a plot is shown
 -------------------
 

@@ -44,6 +44,7 @@ import numpy as np
 from numpy.typing import ArrayLike
 
 from loudpy.errors import ModelError, StateError
+from loudpy.study.base import timed
 
 if TYPE_CHECKING:
     from loudpy.model.model import Model
@@ -215,6 +216,7 @@ class Adaptive:
         self.results = None
         self.model: Model | None = None                            # (the last mesh's model, once solved)
 
+    @timed
     def solve(self, *args: Any, **kwargs: Any) -> Results:
         """Calls ``study.solve(*args, **kwargs)`` on each mesh; returns the results of the last one."""
         if kwargs.get("remesh") is not None:

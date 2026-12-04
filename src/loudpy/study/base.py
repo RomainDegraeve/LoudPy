@@ -1,10 +1,28 @@
 """Common base of the studies: a meshed Model (or a Scene) in, Results out."""
 from __future__ import annotations
 
+import datetime as _dt
+import functools
+import time
+from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, cast
 
 if TYPE_CHECKING:
     from loudpy.scene.scene import Scene
+
+
+def timed[Solve: Callable[..., Any]](solve: Solve) -> Solve:
+    """A study's solve that records in its results when it ran and how long it took: meta "solved_at" (the local
+    date and time it started, ISO) and "solve_seconds" (the wall time of the solve, with the meshes a remeshed
+    sweep makes; not the model's own mesh) — saved with them, read back by lp.load (a report's computation time)."""
+    @functools.wraps(solve)
+    def run(self: Any, *args: Any, **kwargs: Any) -> Any:
+        start, t0 = _dt.datetime.now().astimezone(), time.perf_counter()
+        out = solve(self, *args, **kwargs)
+        took = round(time.perf_counter() - t0, 3)
+        out.meta.update(solved_at=start.isoformat(timespec="seconds"), solve_seconds=took)
+        return out
+    return cast("Solve", run)
 
 
 def finish(study, results):

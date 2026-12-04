@@ -30,9 +30,9 @@ AT_MOST = {                                                   # set 2026-12-02 f
     "noqa": 18,
     "complexity > 15": 16,
     # Python good practice (the rules in pyproject.toml; every other one is at 0)
-    "lint ANN001": 2524,                                      # an argument without a type
+    "lint ANN001": 2523,                                      # an argument without a type
     "lint ANN201": 258,                                       # a public function without a return type
-    "lint ANN202": 318,                                       # a private function without a return type
+    "lint ANN202": 317,                                       # a private function without a return type
     "lint ANN204": 90,                                       # __init__ and the like without -> None
     "lint ANN003": 34,                                        # **kwargs without a type
     "lint ANN002": 15,                                        # *args without a type

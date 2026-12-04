@@ -24,7 +24,7 @@ from loudpy.model.drives import Force, Voltage
 from loudpy.model.regions import PML, Air
 from loudpy.results.results import Block, FrequencyResults
 from loudpy.study import records
-from loudpy.study.base import Study
+from loudpy.study.base import Study, timed
 
 if TYPE_CHECKING:
     from loudpy.circuit import Circuit
@@ -239,6 +239,7 @@ class FrequencyResponse(Study):
         return block, bounds
 
     # ── public ─────────────────────────────────────────────────────────────
+    @timed
     def solve(self, freqs: ArrayLike, remesh: PerWavelength | None = None, store: str | Path | None = None,
               output: Output | None = None, **options: Any) -> FrequencyResults:
         """

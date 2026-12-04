@@ -134,7 +134,7 @@ warn_unreachable = true             # code after a return / a condition that can
 module = [                              # the list, which only grows (tests/test_typing.py)
     "loudpy.errors", "loudpy.exports", "loudpy.fem", "loudpy.geometry", "loudpy.geometry.frame", "loudpy.model",
     "loudpy.model.motors", "loudpy.physics", "loudpy.plot.cache", "loudpy.plot.frames", "loudpy.progress", "loudpy.results",
-    "loudpy.results.sweep",
+    "loudpy.reporting", "loudpy.results.sweep",
     "loudpy.scene", "loudpy.signals", "loudpy.solvers", "loudpy.study",
 ]
 disallow_untyped_defs = true

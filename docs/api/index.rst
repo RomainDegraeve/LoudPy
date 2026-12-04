@@ -137,6 +137,7 @@ Every building block with its parameters, for programs (the interface's forms): 
    Workspace
    readiness
    how_solved
+   report
    suggest
    export
    result_path

@@ -216,8 +216,21 @@ def draw(resolved, ax=None, style: dict | None = None, **kwargs):
         raise ValueError(f"a curve of {d.ndim}D data: fix the other dimensions first (at=…)")
     ax = plot.line(d, ax=ax, logx=_scale(s, "xscale"), logy=_scale(s, "yscale"), **_line_kwargs(s), **kwargs)
     _mark_parts(ax, d)
-    _finish(ax, s)
+    span = instant_span(data, s, comp)
+    _finish(ax, {**s, "ymin": -span, "ymax": span} if span else s)
     return ax
+
+
+def instant_span(data: Any, s: dict, component: str | None = None) -> float | None:
+    """A curve shown at one instant of the period (show "instant"): the half-height it keeps at every phase, the
+    largest modulus along it (+5 %) — so a phase played moves the curve, not its axis; None: another show, a log
+    scale, a normalized curve, a range set (ymin, ymax), or nothing but zeros."""
+    from loudpy.plot import display
+    if opts.get(s, "show") != "instant" or not display.is_complex(data) or opts.get(s, "normalize") != "none" \
+            or _scale(s, "yscale") or s.get("ymin") is not None or s.get("ymax") is not None:
+        return None
+    top = float(np.nanmax(np.abs(np.asarray(prepare(data, {**s, "show": "abs"}, component).values, float))))
+    return 1.05 * top if np.isfinite(top) and top > 0 else None
 
 
 def part_marks(d: Any) -> tuple[list[float], list[tuple[float, float, str]]]:
@@ -244,6 +257,21 @@ def _mark_parts(ax: Any, d: Any) -> None:
         if name:
             ax.text((a + b) / 2, 0.98, name, transform=ax.get_xaxis_transform(), ha="center", va="top", fontsize=7,
                     color="0.35", rotation=90 if total and (b - a) < PART_NARROW * total else 0)
+
+
+def _framed_on(structure: Any, air: Any, mirror: bool) -> tuple[tuple[float, float], tuple[float, float]]:
+    """The window (xlim, ylim) of a p+u's 2D drawing: the structure with twice its size around it (a room: the
+    driver, not the room), never beyond the air (a small domain: drawn whole, no empty band around it)."""
+    c = np.asarray(structure.mesh.coords, float)[:, :2]
+    a = np.asarray(air.mesh.coords, float)[:, :2]
+    S = float(np.ptp(c, axis=0).max())
+    x_lo = -(c[:, 0].max() + 2 * S) if mirror else 0.0
+    x_hi = c[:, 0].max() + 2 * S
+    edge_lo, keep_lo = (-a[:, 0].max(), -c[:, 0].max()) if mirror else (a[:, 0].min(), c[:, 0].min())
+    xlim = (max(x_lo, min(edge_lo, keep_lo)), min(x_hi, max(a[:, 0].max(), c[:, 0].max())))
+    ylim = (max(c[:, 1].min() - 2 * S, min(a[:, 1].min(), c[:, 1].min())),
+            min(c[:, 1].max() + 3 * S, max(a[:, 1].max(), c[:, 1].max())))
+    return xlim, ylim
 
 
 def _field(resolved, ax, s, **kwargs):
@@ -288,10 +316,7 @@ def _field(resolved, ax, s, **kwargs):
                           outline=bool(opts.get(s, "outline")),
                           **{k: x for k, x in vals_kw.items() if k != "range_db"}, **kwargs)
     if structure is not None and xlim is None and ylim is None:      # p+u: framed on the structure
-        c = np.asarray(structure.mesh.coords, float)[:, :2]
-        S = float(np.ptp(c, axis=0).max())
-        xlim = (-(c[:, 0].max() + 2 * S) if opts.get(s, "mirror") else 0.0, c[:, 0].max() + 2 * S)
-        ylim = (c[:, 1].min() - 2 * S, c[:, 1].max() + 3 * S)
+        xlim, ylim = _framed_on(structure, f, bool(opts.get(s, "mirror")))
     ax = plot.field(f, show=show, ax=ax, points=None if structure is not None else points,
                     mirror=bool(opts.get(s, "mirror")), outline=bool(opts.get(s, "outline")),
                     mesh=bool(opts.get(s, "edges")), cmap=cm, xlim=xlim, ylim=ylim,
@@ -460,4 +485,4 @@ def balloon(d: Data, ax: Axes3D | None = None, style: dict | None = None, n_phi:
     return ax
 
 
-__all__ = ["prepare", "draw", "table", "table_rows", "bode", "nyquist", "balloon"]
+__all__ = ["prepare", "draw", "instant_span", "table", "table_rows", "bode", "nyquist", "balloon"]

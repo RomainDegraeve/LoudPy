@@ -42,7 +42,7 @@ from loudpy.errors import ConvergenceWarning, ModelError
 from loudpy.physics.registry import select
 from loudpy.results.results import Block, ModeResults
 from loudpy.solvers import eigen as eig
-from loudpy.study.base import Study
+from loudpy.study.base import Study, timed
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -88,6 +88,7 @@ class Modes(Study):
             raise ModelError('physics="walls": the elastic walls of an lp.Scene (scene.walls(…))')
         self.physics = physics
 
+    @timed
     def solve(self, f_max: float, f_min: float = 20.0, *, orders: Sequence[int] | None = None,
               method: str = "multishift",
               n_shifts: int | None = None, n_per_shift: int = 20, n_modes: int = 30, f_target: float = 100.0,

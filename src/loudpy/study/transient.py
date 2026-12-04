@@ -17,7 +17,7 @@ from loudpy.errors import ModelError
 from loudpy.model.drives import Force
 from loudpy.physics.registry import select
 from loudpy.results.results import Block, TimeResults
-from loudpy.study.base import Study
+from loudpy.study.base import Study, timed
 
 if TYPE_CHECKING:
     from loudpy.model.model import Model
@@ -52,6 +52,7 @@ class Transient(Study):
                              f"exists only in frequency-domain studies; use lp.Rayleigh() (the material's fit) or "
                              f"lp.Rayleigh.from_loss_factor(eta) for a transient study")
 
+    @timed
     def solve(self, n_steps: int | None = None, duration: float | None = None,
               output: Output | None = None) -> TimeResults:
         """Integrate in time (generalized-α, Newton for the geometric nonlinearity) for n_steps steps or a

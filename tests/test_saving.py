@@ -34,6 +34,10 @@ def test_one_folder_convention_and_provenance(tmp_path, mesh_dir):
     assert path.parent == tmp_path / "results" / tmp_path.name and path.name.startswith("modes_")
     res = lp.load(tmp_path, study="modes")
     assert res.provenance == {"study": "modes", "simulation": tmp_path.name}     # no document: no fingerprint
+    took = study.results.meta["solve_seconds"]                       # when it ran and how long its solve took
+    assert isinstance(took, float) and took > 0 and float(res.meta["solve_seconds"]) == took
+    from datetime import datetime
+    assert datetime.fromisoformat(res.meta["solved_at"]).tzinfo is not None
     assert info(path)["provenance"] == res.provenance and info(path)["count"] == len(res)
     from loudpy.results import schema  # a file's head read once while unchanged
     reads = []

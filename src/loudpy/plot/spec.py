@@ -1035,7 +1035,7 @@ def export_spec(res: Results | SweepResults, spec: dict, folder: PathLike,
     return hooks.call("export_spec", res, spec, folder, name)
 
 
-def _figure(r):
+def figure_of(r: Resolved) -> Any:
     """The matplotlib figure of a resolved plot (its own axes: polar, 3D, bode's two)."""
     drawn = r.plot()
     return (drawn[0] if isinstance(drawn, (tuple, list)) else drawn).figure
@@ -1092,7 +1092,7 @@ def export_figure(res: Results | SweepResults, spec: dict, folder: PathLike, nam
     stem = re.sub(r"[^\w\-]+", "_", str(name or d.get("name") or d.get("quantity") or "plot")).strip("_") or "plot"
     r = PlotSpec.from_dict(d).resolve(res)
     with style.context():
-        fig = _figure(r)
+        fig = figure_of(r)
         pdf = style.save(fig, folder / f"{stem}.pdf")
         plt.close(fig)
     src = result if result is not None else getattr(res, "source", None)
@@ -1143,7 +1143,7 @@ def save_plots(res: Results | SweepResults, specs: Iterable[dict], folder: PathL
         try:
             r = PlotSpec.from_dict(d).resolve(res)
             with style.context():
-                fig = _figure(r)
+                fig = figure_of(r)
                 out.append(style.save(fig, folder / f"{name}.{fmt}"))
                 plt.close(fig)
         except Exception as e:                                       # noqa: BLE001  (said; the next one is drawn)
@@ -1151,6 +1151,6 @@ def save_plots(res: Results | SweepResults, specs: Iterable[dict], folder: PathL
     return out
 
 
-__all__ = ["save_plots", "export_spec", "export_figure", "whole", "PlotSpec", "Resolved", "Control", "Quantity", "QUANTITIES", "VIEWS", "PHASES", "TRANSFORMS",
+__all__ = ["save_plots", "export_spec", "export_figure", "figure_of", "whole", "PlotSpec", "Resolved", "Control", "Quantity", "QUANTITIES", "VIEWS", "PHASES", "TRANSFORMS",
            "quantities", "fields", "where", "options", "every_spec", "views_for", "views_of", "fit_view",
            "shows_for"]

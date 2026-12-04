@@ -5,6 +5,23 @@ versions follow [Semantic Versioning](https://semver.org/) (0.x: the API may sti
 
 ## [Unreleased]
 
+- **A simulation's report.** `lp.report(doc_or_folder, path=None, frames=30, dpi=150)` writes one self-contained HTML
+  file (`<folder>/exports/<name>_report.html`) from the document and each study's newest result: the key numbers
+  (first mode of each order, impedance peak and minimum, mass), the model (the 2D section drawn: parts, boundaries,
+  whole domain; parts, materials as used with their sources, boundaries, meshes per band), the drive, the studies
+  (settings, result, computation time), the modes, and every kept plot — once, or at each stop of its sliders (the
+  first modes, the 1/3-octave frequencies; a curve at an instant: its phase too, every 30°). Vector figures (SVG,
+  compressed, unpacked by the page), printable. `loudpy.reporting`: `newest_results`, `kept_plots`, `result_of`,
+  `stops`, `masses`, `solve_seconds`.
+- **The computation time with every result.** Each study's solve records `meta["solve_seconds"]` (its wall time, with
+  the meshes a remeshed sweep makes) and `meta["solved_at"]` (when it started), saved in the file
+  (`loudpy.study.base.timed`).
+- **A curve at an instant keeps its range.** A curve shown with `"show": "instant"` is drawn between ± its largest
+  modulus at every phase (`loudpy.plot.draw.instant_span`): played (a phase slider, an animation), the curve moves,
+  not its axis. A range set (`ymin`, `ymax`), a log scale or a normalized curve keep their own.
+- **A pressure-and-structure field drawn whole in a small domain.** A p+u drawn in 2D is still framed on the
+  structure (twice its size around it: in a room, the driver), but never beyond its air: a domain smaller than that
+  frame (a tweeter in a 10 cm half-space) fills the picture instead of sitting in an empty band.
 - **A PDF of a plot at every value of a control.** `PlotSpec.pages(res, dim, path, per_page=1, every=None)`: each
   mode, frequency, time step or run (the phase: a page every 15°) drawn in turn, one a page or several in a grid
   (4: 2 × 2, 6: 3 × 2), each titled where it stands (`Resolved.heading`: a mode's frequency and order) — many mode

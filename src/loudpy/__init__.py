@@ -52,6 +52,7 @@ from .model import (
     materials,
 )
 from .readiness import readiness, suggest
+from .reporting import report
 from .results import (
     Arc,
     Data,
@@ -125,5 +126,5 @@ __all__ = [
     "set_verbosity", "errors", "progress", "schema", "signals", "plot",
     # a whole simulation as plain data, what it still needs
     "Document", "docpath", "readiness", "suggest", "Workspace", "export", "Table", "read_table", "exports",
-    "ExportSpec", "result_path", "NewestResult", "how_solved",
+    "ExportSpec", "result_path", "NewestResult", "how_solved", "report",
 ]

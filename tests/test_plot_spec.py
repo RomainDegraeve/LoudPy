@@ -76,6 +76,48 @@ def test_a_harmonic_field_at_a_phase(fsi):
     np.testing.assert_array_equal(plain.data.values, fsi.field("p", index=0).values)
 
 
+def test_a_curve_at_an_instant_keeps_its_range_over_the_period(fsi):
+    """A curve shown at one instant (show "instant") is drawn between ± its largest modulus (+5 %) at every phase:
+    played, the curve moves, not its axis (it used to fit each instant, the motion then hidden)."""
+    import matplotlib.pyplot as plt
+
+    from loudpy.plot.spec import figure_of
+    spec = {"quantity": "displacement", "view": "curve", "axes": ["s"], "style": {"show": "instant"},
+            "where": {"kind": "on", "name": "interface_acou_meca_front"}}
+    limits = []
+    for phase in (0.0, 60.0, 150.0):
+        r = PlotSpec.from_dict({**spec, "at": {"f": 500.0, "phase": phase}}).resolve(fsi)
+        fig = figure_of(r)
+        limits.append(fig.axes[0].get_ylim())
+        plt.close(fig)
+    top = 1.05 * float(np.max(np.abs(np.asarray(PlotSpec.from_dict({**spec, "style": {"show": "abs"},
+                                                                    "at": {"f": 500.0}}).resolve(fsi).shown().values))))
+    np.testing.assert_allclose(limits, [(-top, top)] * 3, rtol=1e-9)
+    fixed = PlotSpec.from_dict({**spec, "style": {"show": "instant", "ymin": -1.0, "ymax": 2.0}}).resolve(fsi)
+    fig = figure_of(fixed)
+    assert fig.axes[0].get_ylim() == (-1.0, 2.0)                             # (a range set: kept)
+    plt.close(fig)
+
+
+def test_a_pressure_and_structure_field_framed_inside_its_air():
+    """A p+u drawn in 2D is framed on the structure (twice its size around it: in a room, the driver), never beyond
+    the air: a domain smaller than that frame is drawn whole, without an empty band around it (a tweeter in a
+    10 cm half-space used to be drawn in a 33 cm window)."""
+    from types import SimpleNamespace
+
+    from loudpy.plot.draw import _framed_on
+
+    def mesh(*corners):
+        return SimpleNamespace(mesh=SimpleNamespace(coords=np.array([[x, z, 0.0] for x, z in corners])))
+    tweeter = mesh((0.0, -0.055), (0.045, 0.005))                     # S = 0.06 m
+    small = mesh((0.0, -0.1), (0.1, 0.101), (0.0, 0.101))
+    assert _framed_on(tweeter, small, mirror=True) == ((-0.1, 0.1), (-0.1, 0.101))
+    assert _framed_on(tweeter, small, mirror=False) == ((0.0, 0.1), (-0.1, 0.101))
+    room = mesh((0.0, -5.0), (10.0, 5.0))                            # a room: framed on the driver
+    (x0, x1), (z0, z1) = _framed_on(tweeter, room, mirror=True)
+    np.testing.assert_allclose([x0, x1, z0, z1], [-0.165, 0.165, -0.175, 0.185])
+
+
 def test_refusals(fsi):
     with pytest.raises(lp.errors.ResultsError, match="no quantity"):
         PlotSpec(quantity="loudness").resolve(fsi)
