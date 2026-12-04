@@ -264,8 +264,9 @@ readable offline (``<folder>/exports/<name>_report.html``), from its document an
   instant (``"show": "instant"``) has a second slider, its phase (every 30°), and keeps its range over the period.
 
 The figures are fixed views (no 3D model in the page), each a vector image (SVG; a mesh, a field or a surface drawn
-inside it as a picture at ``dpi``), compressed in the file and unpacked by the page: a few MB for twenty plots with
-their sliders. Printed (the browser's *Save as PDF*), the sliders are unrolled into their pictures.
+inside it as a picture at ``dpi``), cut to what it draws — a half polar's half, a balloon's surface, not the square
+or the box of its axes; the pictures of a slider all cut alike, so the figure stays still while it plays —, compressed
+in the file and unpacked by the page: a few MB for twenty plots with their sliders. Printed (the browser's *Save as PDF*), the sliders are unrolled into their pictures.
 
 .. code-block:: python
 

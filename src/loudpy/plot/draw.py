@@ -224,13 +224,14 @@ def draw(resolved, ax=None, style: dict | None = None, **kwargs):
 def instant_span(data: Any, s: dict, component: str | None = None) -> float | None:
     """A curve shown at one instant of the period (show "instant"): the half-height it keeps at every phase, the
     largest modulus along it (+5 %) — so a phase played moves the curve, not its axis; None: another show, a log
-    scale, a normalized curve, a range set (ymin, ymax), or nothing but zeros."""
+    scale, a normalized curve, a range set (ymin, ymax), or nothing but zeros (or no value at all)."""
     from loudpy.plot import display
     if opts.get(s, "show") != "instant" or not display.is_complex(data) or opts.get(s, "normalize") != "none" \
             or _scale(s, "yscale") or s.get("ymin") is not None or s.get("ymax") is not None:
         return None
-    top = float(np.nanmax(np.abs(np.asarray(prepare(data, {**s, "show": "abs"}, component).values, float))))
-    return 1.05 * top if np.isfinite(top) and top > 0 else None
+    modulus = np.abs(np.asarray(prepare(data, {**s, "show": "abs"}, component).values, float))
+    top = float(modulus[np.isfinite(modulus)].max(initial=0.0))
+    return 1.05 * top if top > 0 else None
 
 
 def part_marks(d: Any) -> tuple[list[float], list[tuple[float, float, str]]]:

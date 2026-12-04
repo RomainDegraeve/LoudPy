@@ -3,7 +3,10 @@ A simulation's report (lp.report): one self-contained HTML file of a simulation 
 (parts, materials as used, boundaries, mesh), the studies (settings, result, computation time), the modes, and every
 plot the document keeps, drawn on its study's newest result: once, or at each stop of its sliders (the first modes,
 the frequencies nearest the 1/3-octave bands, a phase every 30°); a plot that cannot be drawn says why in its place.
+Each picture is cut to what it draws, every frame of a slider alike.
 """
+import base64
+import gzip
 import re
 
 import numpy as np
@@ -21,6 +24,8 @@ PLOTS = [
     {"name": "on the axis", "quantity": "spl", "where": {"kind": "point", "point": [0.0, 0.1]}, "study": "response"},
     {"name": "front at an instant", "quantity": "displacement", "view": "curve", "axes": ["s"],
      "where": {"kind": "on", "name": FRONT}, "style": {"show": "instant"}, "study": "response"},
+    {"name": "directivity", "quantity": "spl", "view": "polar", "axes": ["angle"], "style": {"mirror": True},
+     "where": {"kind": "arc", "radius": 0.08, "from": 0.0, "to": 90.0, "step": 15.0}, "study": "response"},
     {"name": "no coil here", "quantity": "impedance", "study": "response"},
     {"name": "not run", "quantity": "spl", "study": "later"},
     {"name": "a file", "quantity": "spl", "export": {"format": "csv"}, "study": "response"},
@@ -51,6 +56,13 @@ def _blocks(page: str) -> dict[str, str]:
     return {re.search(r"<h3>(.*?)</h3>", b).group(1): b for b in page.split('<div class="plot"')[1:]}
 
 
+def _size(picture: str) -> tuple[float, float]:
+    """(width, height) in pt of a picture of the page (an SVG, gzip-compressed, in base64)."""
+    svg = gzip.decompress(base64.b64decode(picture)).decode("utf-8")
+    w, h = re.search(r'<svg[^>]* width="([\d.]+)pt" height="([\d.]+)pt"', svg).groups()
+    return float(w), float(h)
+
+
 def test_a_report_of_a_simulation_folder(simulation):
     path = lp.report(simulation, frames=4, dpi=40)
     assert path == simulation / "exports" / "spk_report.html"
@@ -61,7 +73,8 @@ def test_a_report_of_a_simulation_folder(simulation):
     assert len(re.findall(r"<td>computed</td><td>[^<]* s, started 20\d\d-", page)) == 2     # each study run
     assert "<td>later</td>" not in page and "not run yet" in page
     plots = _blocks(page)
-    assert list(plots) == ["shapes", "on the axis", "front at an instant", "no coil here", "not run"]   # (an
+    assert list(plots) == ["shapes", "on the axis", "front at an instant", "directivity", "no coil here",
+                           "not run"]                     # (an
     # export is a file, not a picture: left out)
     assert plots["shapes"].count('<figure class="frame') == 4 and plots["shapes"].count('class="controls"') == 1
     assert "frame" not in plots["on the axis"] and plots["on the axis"].count("<img") == 1
@@ -69,6 +82,11 @@ def test_a_report_of_a_simulation_folder(simulation):
     assert instant.count('class="controls"') == 2 and instant.count('<figure class="frame') == 2 * PHASE_STOPS
     assert instant.count('<figure class="frame later"') == 2 * PHASE_STOPS - 2      # printed: the first phase of each
     assert 'data-k="1,11"' in instant and "phase: 330" in instant
+    sizes = {_size(p) for p in re.findall(r'data-z="([^"]+)"', plots["directivity"])}
+    assert plots["directivity"].count('<figure class="frame') == len(FREQS) and len(sizes) == 1    # (each frame
+    # cut alike: the picture does not jump on its slider)
+    (w, h), = sizes
+    assert w > 1.25 * h                         # a half polar: the half it draws, not the square of its axes
     assert "not drawn:" in plots["no coil here"] and "no result of later" in plots["not run"]
     assert path.stat().st_size < 2e6
 

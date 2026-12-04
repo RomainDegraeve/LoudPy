@@ -11,7 +11,7 @@ versions follow [Semantic Versioning](https://semver.org/) (0.x: the API may sti
   whole domain; parts, materials as used with their sources, boundaries, meshes per band), the drive, the studies
   (settings, result, computation time), the modes, and every kept plot — once, or at each stop of its sliders (the
   first modes, the 1/3-octave frequencies; a curve at an instant: its phase too, every 30°). Vector figures (SVG,
-  compressed, unpacked by the page), printable. `loudpy.reporting`: `newest_results`, `kept_plots`, `result_of`,
+  cut to what they draw, a slider's frames alike; compressed, unpacked by the page), printable. `loudpy.reporting`: `newest_results`, `kept_plots`, `result_of`,
   `stops`, `masses`, `solve_seconds`.
 - **The computation time with every result.** Each study's solve records `meta["solve_seconds"]` (its wall time, with
   the meshes a remeshed sweep makes) and `meta["solved_at"]` (when it started), saved in the file

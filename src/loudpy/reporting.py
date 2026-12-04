@@ -14,8 +14,9 @@ out. It reads the simulation's document and the newest result of each of its stu
                         has a second slider, its phase (every 30°; its first slider then has a third of the stops)
 
 Fixed views (no 3D model in the page), each a vector figure (SVG: sharp at any size; a mesh, a field or a surface
-drawn inside it as a picture of 256 colours), the tables as text: a few MB, readable offline. Printed (the browser's
-"Save as PDF"), each slider is unrolled into its pictures.
+drawn inside it as a picture of 256 colours), cut to what it draws (a half polar's half, a balloon's surface — not
+the square or the box around them; every picture of a slider cut alike, so it does not jump), the tables as text: a
+few MB, readable offline. Printed (the browser's "Save as PDF"), each slider is unrolled into its pictures.
 
     lp.report(doc)                                       <folder>/exports/<name>_report.html
     lp.report("sim/tweeter.loudpy.json", "report.html", frames=12)
@@ -128,6 +129,8 @@ def result_of(spec: dict, folder: PathLike, newest: dict[str, Path]) -> Path | N
 HEAVY = 400                 # an artist of more pieces than this (a mesh, a field, a surface) is drawn as a picture
 LARGER = {"field": 1.6, "view3d": 1.5, "balloon": 1.4, "polar": 1.3}   # a view's figure that much larger (its text
 #                                                                      the same size: the drawing gets the room)
+PAD = 0.1                   # inches of margin around what a picture draws
+INK_DPI = 40                # the resolution at which what a figure draws is found (_inked)
 
 
 def _figure(r: Any) -> Any:
@@ -139,10 +142,24 @@ def _figure(r: Any) -> Any:
 
 
 def _picture(fig: Any, dpi: int) -> str:
-    """A figure as the page holds it: a vector image (SVG: its axes, text and curves sharp at any size; its text as
-    text, the style's font family the fallback), its heavy artists (a mesh, a field, an image: more than HEAVY pieces;
-    any surface of a 3D view) drawn inside it as pictures at `dpi` in 256 colours, coordinates to 0.01 pt —
-    gzip-compressed, in base64 (the page unpacks it: JS); the figure closed."""
+    """A figure as the page holds it (_vector), cut to what it draws."""
+    svg, box, ink = _vector(fig, dpi)
+    return _packed(svg, box, ink.padded(PAD))
+
+
+def _pictures(drawn: list[tuple[str, Any, Any]]) -> list[str]:
+    """The pictures of the frames of a slider [(SVG, box, ink) of each: _vector], every one cut to what any of them
+    draws: the same size, the same place."""
+    from matplotlib.transforms import Bbox
+    crop = Bbox.union([ink for _, _, ink in drawn]).padded(PAD)
+    return [_packed(svg, box, crop) for svg, box, _ in drawn]
+
+
+def _vector(fig: Any, dpi: int) -> tuple[str, Any, Any]:
+    """(SVG, the box it shows, the box of what it draws: _inked), in inches, of a figure — a vector image (its axes,
+    text and curves sharp at any size; its text as text, the style's font family the fallback), its heavy artists (a
+    mesh, a field, an image: more than HEAVY pieces; any surface of a 3D view) drawn inside it as pictures at `dpi` in
+    256 colours, coordinates to 0.01 pt; the figure closed."""
     import matplotlib as mpl
     import matplotlib.pyplot as plt
     from matplotlib.collections import Collection
@@ -152,14 +169,43 @@ def _picture(fig: Any, dpi: int) -> str:
             if isinstance(a, AxesImage) or (isinstance(a, Collection) and (ax.name == "3d" or
                                                                            len(a.get_paths()) > HEAVY)):
                 a.set_rasterized(True)
+    fig.draw_without_rendering()                    # (its layout made: the box is the one it is drawn in)
+    box = fig.get_tightbbox().padded(PAD)
+    ink = _inked(fig, box)
     buf = io.BytesIO()
     generic = mpl.rcParams["font.family"][0]
     with mpl.rc_context({"svg.fonttype": "none"}):
-        fig.savefig(buf, format="svg", dpi=dpi, bbox_inches="tight", metadata={"Date": None, "Creator": None})
+        fig.savefig(buf, format="svg", dpi=dpi, bbox_inches=box, metadata={"Date": None, "Creator": None})
     plt.close(fig)
     svg = re.sub(r"data:image/png;base64,([A-Za-z0-9+/=\s]+)", _fewer_colours, buf.getvalue().decode("utf-8"))
     svg = re.sub(r'="([^"]*)"', _shorter, svg)                              # (attributes only: not the text)
-    svg = re.sub(r"font-family: ('[^']+')", rf"font-family: \1, {generic}", svg)
+    return re.sub(r"font-family: ('[^']+')", rf"font-family: \1, {generic}", svg), box, ink
+
+
+def _inked(fig: Any, box: Any) -> Any:
+    """The box (inches) of what a figure draws in `box`: its pixels other than its background (a corner of `box`,
+    inside the margin), found at INK_DPI — a half polar's half, a balloon's surface, not the square or the box around
+    them; `box` when it draws nothing."""
+    from matplotlib.transforms import Bbox
+    from PIL import Image
+    buf = io.BytesIO()
+    fig.savefig(buf, format="png", dpi=INK_DPI, bbox_inches=box)
+    pixels = np.asarray(Image.open(buf).convert("RGB"), dtype=float)
+    rows, cols = np.nonzero(np.abs(pixels - pixels[0, 0]).max(axis=2) > 8)
+    if not rows.size:
+        return box
+    return Bbox.from_extents(box.x0 + cols.min() / INK_DPI, box.y1 - (rows.max() + 1) / INK_DPI,
+                             box.x0 + (cols.max() + 1) / INK_DPI, box.y1 - rows.min() / INK_DPI)
+
+
+def _packed(svg: str, box: Any, crop: Any) -> str:
+    """A picture of the page: an SVG drawn in `box` showing `crop` (inches; 72 pt each) — gzip-compressed, in base64
+    (the page unpacks it: JS)."""
+    x, y, w, h = (crop.x0 - box.x0) * 72, (box.y1 - crop.y1) * 72, crop.width * 72, crop.height * 72
+    svg, n = re.subn(r'width="[\d.]+pt" height="[\d.]+pt" viewBox="[^"]*"',
+                     f'width="{w:.2f}pt" height="{h:.2f}pt" viewBox="{x:.2f} {y:.2f} {w:.2f} {h:.2f}"', svg, count=1)
+    if n != 1:
+        raise ValueError("an SVG without the size of its page: not one matplotlib wrote")
     return base64.b64encode(gzip.compress(svg.encode("utf-8"), mtime=0)).decode("ascii")
 
 
@@ -225,13 +271,15 @@ def _drawn(res: Any, spec: dict, frames: int, dpi: int) -> tuple[str, list, list
             return first.heading(), [], [((), first.heading(), _picture(_figure(first), dpi))], None
         at = [stops(c, PHASE_STOPS if c.dim == "phase" else frames if len(moving) == 1 else max(2, frames // 3))
               for c in moving]
-        pictures = []
+        drawn = []
         for key in product(*(range(len(a)) for a in at)):
             s = copy.deepcopy(ps)
             for c, a, k in zip(moving, at, key, strict=True):
                 s.at[c.dim] = {"index": a[k]}
             caption = " · ".join(f"{c.label}: {c.text(a[k])}" for c, a, k in zip(moving, at, key, strict=True))
-            pictures.append((key, caption, _picture(_figure(s.resolve(res)), dpi)))
+            drawn.append((key, caption, _vector(_figure(s.resolve(res)), dpi)))
+    pictures = [(key, caption, picture) for (key, caption, _), picture
+                in zip(drawn, _pictures([d for *_, d in drawn]), strict=True)]
     return first.title, [(c.dim, c.label, [c.text(i) for i in a]) for c, a in zip(moving, at, strict=True)], \
         pictures, None
 
