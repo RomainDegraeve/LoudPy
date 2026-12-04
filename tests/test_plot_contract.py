@@ -578,6 +578,44 @@ def test_a_pdf_of_every_mode_one_a_page_or_several(kinds, tmp_path):
         shapes.pages(m, "f", tmp_path / "x.pdf")
 
 
+def test_a_pages_titles_say_where_they_stand_once_and_keep_to_their_column(kinds, tmp_path, monkeypatch):
+    """The user's PDF of mode shapes, 6 a page: a field's title names its mode already ("Displacement, mode 0 (93.2 Hz,
+    m = 0)"), its heading does not say it again ("· mode: 93.2 Hz, m = 0"); the titles of one row of the grid do not
+    run into each other (they did: one line each, wider than their column)."""
+    import contextlib
+    import itertools
+
+    from loudpy.plot import style
+    pages = []
+
+    class Kept:
+        def savefig(self, fig):
+            fig.canvas.draw()
+            r = fig.canvas.get_renderer()
+            pages.append([(ax.get_title(), ax.title.get_window_extent(r), ax.get_position().y0)
+                          for ax in fig.axes if ax.get_title()])
+
+    monkeypatch.setattr(style, "pdf_pages", lambda path: contextlib.nullcontext(Kept()))
+    m = kinds["modes"]
+    shapes = PlotSpec(quantity="field", field="u", view="field")
+    out = shapes.resolve(m)
+    assert out.control("mode").text() in out.title and out.heading() == out.title      # (said once)
+    shapes.pages(m, "mode", tmp_path / "six.pdf", per_page=6)
+    titles = [t for page in pages for t, _, _ in page]
+    assert len(titles) == len(m.values) and all(t.count("Hz") == 1 for t in titles), titles[:3]
+    for page in pages:
+        for (_, a, ya), (_, b, yb) in itertools.pairwise(page):
+            assert ya != yb or a.x1 <= b.x0, (a, b)                    # (side by side: apart)
+    pages.clear()             # a curve along a line, 9 a page (46 characters a line): "Displacement at <its part>" over
+    part = lp.plot.where.places(m, "u")[0]          # "mode: 116.2 Hz, m = 0" (each part fits), not cut inside one
+    curve = PlotSpec(quantity="displacement", component="z", where={"kind": "on", "name": part}, axes=["s"])
+    curve.pages(m, "mode", tmp_path / "curves.pdf", per_page=9)
+    titles = [t for page in pages for t, _, _ in page]
+    heads = [PlotSpec(**{**curve.__dict__, "at": {"mode": {"index": i}}}).resolve(m).heading()
+             for i in range(len(titles))]
+    assert all("\n" in t for t in titles) and [t.replace("\n", " · ") for t in titles] == heads, titles[:2]
+
+
 def test_every_spec_lists_a_show_only_where_its_view_takes_one(kinds):
     """Bode and Nyquist draw their own parts (modulus and phase; real and imaginary): every_spec lists them once, not
     once per show they would ignore (a form offering only what applies could not reach those)."""

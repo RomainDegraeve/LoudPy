@@ -225,9 +225,10 @@ class Resolved:
 
     def heading(self) -> str:
         """The title with where its controls stand — "Displacement at wet · mode: 684.2 Hz, m = 1" (a mode's frequency
-        and azimuthal order), a frequency, a run …; not the phase of an instant (it plays): what one drawing of it
-        shows."""
-        shown = [f"{c.label}: {c.text()}" for c in self.controls if c.dim != "phase" and c.values]
+        and azimuthal order), a frequency, a run …; not the phase of an instant (it plays), nor where the title says
+        already (a field's: "Displacement, mode 0 (93.2 Hz, m = 0)"): what one drawing of it shows."""
+        shown = [f"{c.label}: {c.text()}" for c in self.controls
+                 if c.dim != "phase" and c.values and c.text() not in self.title]
         return " · ".join([self.title, *shown])
 
     def shown(self):
@@ -627,6 +628,8 @@ class PlotSpec:
         cols = math.ceil(math.sqrt(n))
         rows = math.ceil(n / cols)
         index = list(range(0, len(c.values), max(1, int(every or c.every))))
+        size = 10 if n == 1 else 8                                    # (the titles' points; wrapped to their column:
+        line = max(20, int((6.4 if n == 1 else 11.69 / cols) * 0.8 * 120 / size))   # ≈ 120 / size characters an inch)
         with style.context(), style.pdf_pages(path) as pdf:
             for start in range(0, len(index), n):
                 fig: Any = None if own else plt.figure(figsize=(6.4, 4.8) if n == 1 else (11.69, 8.27))  # (A4)
@@ -634,16 +637,29 @@ class PlotSpec:
                     spec = copy.deepcopy(self)
                     spec.at[dim] = {"index": i}
                     out = spec.resolve(res)
-                    title = out.heading() + (f" · {c.label} {c.text(i)}" if dim == "phase" else "")
+                    title = _wrapped(out.heading() + (f" · {c.label} {c.text(i)}" if dim == "phase" else ""), line)
                     if fig is None:
                         fig = out.plot(**kwargs)[0].figure
-                        fig.suptitle(title, fontsize=10)
+                        fig.suptitle(title, fontsize=size)
                         continue
                     ax = fig.add_subplot(rows, cols, j + 1, projection=out.projection)
                     out.plot(ax=ax, **kwargs)
-                    ax.set_title(title, fontsize=10 if n == 1 else 8)
+                    ax.set_title(title, fontsize=size)
                 pdf.savefig(fig)
         return path
+
+
+def _wrapped(title: str, width: int) -> str:
+    """A title in lines of at most `width` characters, broken between its parts (" · ") — "Displacement at clamped1"
+    over "mode: 93.2 Hz, m = 0", not "… m =" over "0" — and inside a part only when it alone is longer."""
+    import textwrap
+    lines: list[str] = []
+    for part in title.split(" · "):
+        if lines and len(lines[-1]) + 3 + len(part) <= width:
+            lines[-1] += " · " + part
+        else:
+            lines += textwrap.wrap(part, width) or [part]
+    return "\n".join(lines)
 
 
 def _structure_options(u: Any, style: dict) -> dict:

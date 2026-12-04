@@ -8,7 +8,9 @@ versions follow [Semantic Versioning](https://semver.org/) (0.x: the API may sti
 - **A PDF of a plot at every value of a control.** `PlotSpec.pages(res, dim, path, per_page=1, every=None)`: each
   mode, frequency, time step or run (the phase: a page every 15°) drawn in turn, one a page or several in a grid
   (4: 2 × 2, 6: 3 × 2), each titled where it stands (`Resolved.heading`: a mode's frequency and order) — many mode
-  shapes, fields, maps or polars in one document.
+  shapes, fields, maps or polars in one document. A title says where it stands once (`Resolved.heading` leaves out
+  what the title says already: a field's "mode 0 (93.2 Hz, m = 0)") and is wrapped to its column, broken between its
+  parts.
 - **Faster choices on large results.** A 2D result's named places are kept (`loudpy.plot.where.places`: a few hundred
   ms each time, asked by every choice); `ResultCache` and `MISSING` moved to `loudpy.plot.cache` (still importable
   from `loudpy.plot.catalog`).
