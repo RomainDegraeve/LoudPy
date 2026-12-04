@@ -13,6 +13,8 @@ versions follow [Semantic Versioning](https://semver.org/) (0.x: the API may sti
   first modes, the 1/3-octave frequencies; a curve at an instant: its phase too, every 30°). Vector figures (SVG,
   cut to what they draw, a slider's frames alike; compressed, unpacked by the page), printable. `loudpy.reporting`: `newest_results`, `kept_plots`, `result_of`,
   `stops`, `masses`, `solve_seconds`.
+- **A half polar's title just above the half it draws** (matplotlib centres half a circle in the square of its axes:
+  the title stood above an empty quarter of it), a title the style names too.
 - **The computation time with every result.** Each study's solve records `meta["solve_seconds"]` (its wall time, with
   the meshes a remeshed sweep makes) and `meta["solved_at"]` (when it started), saved in the file
   (`loudpy.study.base.timed`).

@@ -238,8 +238,27 @@ def polar(d: Data, ax: PolarAxes | None = None, rlim: tuple[float, float] | None
             ax.set_thetamax(90)
     if rlim is not None:
         ax.set_rlim(*rlim)
-    ax.set_title(title or s.quantity.axis_label(), fontsize=9)
+    place = _title_place(ax)
+    if place is None:
+        ax.set_title(title or s.quantity.axis_label(), fontsize=9)
+    else:
+        ax.set_title(title or s.quantity.axis_label(), fontsize=9, y=place[0], pad=place[1])
     return ax
+
+
+def _title_place(ax: PolarAxes) -> tuple[float, float] | None:
+    """Where a polar's title goes (set_title's y, pad): just above the wedge it draws and its angle labels —
+    matplotlib centres a wedge in the square of its axes (half a circle above its centre: the square's middle half,
+    its top at 0.75); None for a full circle (matplotlib's own place, above it)."""
+    import matplotlib as mpl
+    if ax.get_thetamax() - ax.get_thetamin() >= 360:
+        return None
+    theta = np.deg2rad(np.linspace(ax.get_thetamin(), ax.get_thetamax(), 181))
+    phi = ax.get_theta_offset() + ax.get_theta_direction() * theta          # (the angle as drawn: counter-clockwise
+    x, y = np.append(np.cos(phi), 0.0), np.append(np.sin(phi), 0.0)        # from the right, the centre included)
+    size = float(ax.xaxis.get_major_ticks()[0].label1.get_fontsize())
+    pad = float(mpl.rcParams["axes.titlepad"]) + 2 * float(mpl.rcParams["xtick.major.pad"]) + 1.5 * size
+    return 0.5 + float(np.ptp(y)) / (2 * max(float(np.ptp(x)), float(np.ptp(y)))), pad
 
 
 @style.styled

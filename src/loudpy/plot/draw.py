@@ -135,7 +135,9 @@ def _finish(ax, s, polar=False) -> None:
             ax.legend(loc="center left", bbox_to_anchor=(1.02, 0.5), fontsize=7)
         else:
             ax.legend(loc=legend)
-    if s.get("title"):
+    if s.get("title") and polar:
+        ax.title.set_text(s["title"])                   # (a polar's title keeps its place: curves._title_place)
+    elif s.get("title"):
         ax.set_title(s["title"])
 
 

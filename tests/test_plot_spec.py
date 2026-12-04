@@ -76,6 +76,25 @@ def test_a_harmonic_field_at_a_phase(fsi):
     np.testing.assert_array_equal(plain.data.values, fsi.field("p", index=0).values)
 
 
+def test_a_half_polar_has_its_title_above_the_half_it_draws(fsi):
+    """matplotlib centres half a circle in the square of its axes: the title goes just above the half drawn and its
+    angle labels (it stood above the square, an empty quarter of it below) — a title the style names too."""
+    import matplotlib.pyplot as plt
+
+    from loudpy.plot.spec import figure_of
+    spec = {"quantity": "spl", "view": "polar", "axes": ["angle"], "style": {"mirror": True}, "at": {"f": 500.0},
+            "where": {"kind": "arc", "radius": 0.08, "from": 0.0, "to": 90.0, "step": 15.0}}
+    for style, title in (({}, "Sound pressure level"), ({"title": "named"}, "named")):
+        fig = figure_of(PlotSpec.from_dict({**spec, "style": {**spec["style"], **style}}).resolve(fsi))
+        ax = fig.axes[0]
+        fig.canvas.draw()
+        labels = max(t.get_window_extent().y1 for t in ax.xaxis.get_ticklabels() if t.get_text())
+        gap = ax.title.get_window_extent().y0 - labels
+        assert ax.title.get_text().startswith(title) and ax.title.get_position()[1] == pytest.approx(0.75)
+        assert 0 < gap < 0.08 * ax.bbox.height                    # (above the labels, not a quarter of the square)
+        plt.close(fig)
+
+
 def test_a_curve_at_an_instant_keeps_its_range_over_the_period(fsi):
     """A curve shown at one instant (show "instant") is drawn between ± its largest modulus (+5 %) at every phase:
     played, the curve moves, not its axis (it used to fit each instant, the motion then hidden)."""
