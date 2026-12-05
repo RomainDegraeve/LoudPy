@@ -14,6 +14,7 @@ import gmsh
 import numpy as np
 
 from loudpy.errors import MeshError
+from loudpy.geometry.gmsh_session import start_gmsh
 
 log = logging.getLogger("loudpy.mesh")
 
@@ -357,7 +358,7 @@ class MeshManager:
     # =========================================================================
 
     def _initialize_gmsh(self, show_gui: bool) -> None:
-        gmsh.initialize()
+        start_gmsh()
         gmsh.option.setNumber("General.Terminal", 1 if show_gui else 0)
         gmsh.option.setNumber("General.NumThreads", 0)
         gmsh.option.setNumber("Mesh.Algorithm", 6)

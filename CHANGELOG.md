@@ -5,6 +5,10 @@ versions follow [Semantic Versioning](https://semver.org/) (0.x: the API may sti
 
 ## [Unreleased]
 
+- **Fixed: a process that had used gmsh died at its next write to a closed pipe or socket** (exit 141, no message:
+  the interface whose page went away, in the middle of a report). gmsh's initialize sets the broken-pipe signal back
+  to its default and keeps it so; `loudpy.geometry.gmsh_session.start_gmsh` — now the one place gmsh is started —
+  puts it back to ignored, so the write raises BrokenPipeError as Python means it to.
 - **A simulation's report.** `lp.report(doc_or_folder, path=None, frames=30, dpi=150)` writes one self-contained HTML
   file (`<folder>/exports/<name>_report.html`) from the document and each study's newest result: the key numbers
   (first mode of each order, impedance peak and minimum, mass), the model (the 2D section drawn: parts, boundaries,

@@ -4,9 +4,11 @@ gmsh access in one place.
 `gmsh_session()` is a context manager that initialises gmsh, sets quiet defaults and always
 finalises it (even after an error), so no global gmsh state leaks between calls. `gmsh_module()`
 returns the initialised module for code that builds a model step by step (the 3D builders).
+`start_gmsh()` is the one place gmsh is initialised (both above, the 2D mesher, the interface).
 """
 from __future__ import annotations
 
+import sys
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
@@ -14,11 +16,35 @@ from typing import Any
 type Occ = Any          # gmsh's OCC kernel, gmsh.model.occ (as the builders receive it): gmsh ships no types
 
 
+def start_gmsh(interruptible: bool = True) -> Any:
+    """Initialise gmsh (interruptible: gmsh's own Ctrl-C handling while it runs) and put the broken-pipe signal back
+    as Python leaves it, ignored: gmsh's initialize resets SIGPIPE to its default at the C level and keeps it so, and
+    the process then died at its next write to a closed pipe or socket (an interface whose page went away: exit 141,
+    a report lost) instead of getting BrokenPipeError. The module."""
+    import gmsh
+    gmsh.initialize(interruptible=interruptible)
+    _ignore_broken_pipes()
+    return gmsh
+
+
+def _ignore_broken_pipes() -> None:
+    """SIGPIPE ignored, at the C level: from any thread (signal.signal works in the main one only — gmsh is also
+    started on a worker thread: the interface's jobs). Windows has no such signal."""
+    if sys.platform == "win32":
+        return
+    import ctypes
+    import signal
+    libc = ctypes.CDLL(None)
+    libc.signal.restype = ctypes.c_void_p
+    libc.signal.argtypes = [ctypes.c_int, ctypes.c_void_p]
+    libc.signal(int(signal.SIGPIPE), int(signal.SIG_IGN))
+
+
 def gmsh_module():
     """The gmsh module, initialised and quiet (kept open: used by the step-by-step 3D builders)."""
     import gmsh
     if not gmsh.isInitialized():
-        gmsh.initialize()
+        start_gmsh()
     gmsh.option.setNumber("General.Terminal", 0)
     return gmsh
 
@@ -48,7 +74,7 @@ def gmsh_session(terminal: bool = False, threads: int | None = None):
     import gmsh
     owner = not gmsh.isInitialized()
     if owner:
-        gmsh.initialize()
+        start_gmsh()
     try:
         gmsh.option.setNumber("General.Terminal", 1 if terminal else 0)
         if threads is not None:
